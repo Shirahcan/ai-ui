@@ -1,0 +1,196 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { installCapture, forgetWalk } from './capture';
+import { runTabStep } from './runner';
+import { onServer } from './types';
+import type { Walk, WalkAdapter, WalkWriting } from './types';
+
+export interface WalkRuntimeProps {
+  adapter: WalkAdapter;
+  /** How often to ask for the walk while the server takes its steps or Porter writes. */
+  pollMs?: number;
+}
+
+type Phase = 'idle' | 'writing' | 'stepping' | 'server' | 'switching' | 'paused' | 'ended';
+
+const LIVE = ['queued', 'running', 'paused'];
+
+const ENDED: Record<string, string> = {
+  passed: 'Passed. It now counts as the developer pass.',
+  partial: 'Partly checked: some steps need the browser.',
+  failed: 'Failed. A finding was filed with what it saw.',
+  stopped: 'Stopped.',
+  blocked: 'Did not run: a check it builds on failed.',
+};
+
+/**
+ * Porter walking a behaviour check IN THIS TAB (plan register-behaviour-checks-and-walks 04). Mounted once in the
+ * product's shell for testers. On every page load it asks for the live walk and carries on at the cursor: the server
+ * takes its own steps (making test data, paying, checking emails), this tab takes what a person would do and see, and
+ * an `as` step becomes the product's own impersonation, after which the walk resumes here.
+ *
+ * Renders nothing until a walk is live or being written. Pause holds this tab between steps; Stop ends the walk.
+ */
+export function WalkRuntime({ adapter, pollMs = 2000 }: WalkRuntimeProps) {
+  const [walk, setWalk] = useState<Walk | null>(null);
+  const [writing, setWriting] = useState<WalkWriting | null>(null);
+  const [phase, setPhase] = useState<Phase>('idle');
+  const [note, setNote] = useState<string | null>(null);
+  const [hidden, setHidden] = useState(false);
+  const paused = useRef(false);
+  const busy = useRef(false);
+  const lastAction = useRef(0);
+  const alive = useRef(true);
+
+  const tick = useCallback(async () => {
+    if (busy.current) return;
+    busy.current = true;
+    try {
+      const live = await adapter.live();
+      setWriting(live.writing);
+      const w = live.walk;
+      if (!w || w.engine !== 'tab') {
+        setPhase((p) => (p === 'ended' ? p : live.writing ? 'writing' : 'idle'));
+        if (w === null) setWalk((prev) => (prev && LIVE.includes(prev.status) ? null : prev));
+        return;
+      }
+      setWalk(w);
+      setHidden(false);
+      installCapture(w.id);
+      if (w.acting_as && adapter.whoAmI()?.toLowerCase() !== w.acting_as.toLowerCase()) {
+        setPhase('switching');
+        await adapter.actAs(w.acting_as);
+        return;
+      }
+      // Take the tab's steps one after another, until the server's turn, a pause, or the end.
+      let current: Walk = w;
+      while (alive.current && LIVE.includes(current.status)) {
+        const step = current.steps[current.cursor];
+        if (!step || onServer(step)) {
+          setPhase('server');
+          return;
+        }
+        if (paused.current) {
+          setPhase('paused');
+          return;
+        }
+        setPhase('stepping');
+        if (step.verb !== 'expect') lastAction.current = Date.now();
+        const outcome = await runTabStep(step, { adapter, walk: current, since: lastAction.current });
+        current = await adapter.record(current.id, current.cursor, outcome);
+        setWalk(current);
+        if (step.verb === 'goto' && outcome.status === 'passed') {
+          // The page is changing under us: the next tick picks the walk up on the new page.
+          return;
+        }
+      }
+      if (!LIVE.includes(current.status)) {
+        setPhase('ended');
+        forgetWalk(current.id);
+      }
+    } catch (e) {
+      // A refused record (409: out of turn, or the server's step) is picked up again on the next tick.
+      setNote(e instanceof Error ? e.message : String(e));
+    } finally {
+      busy.current = false;
+    }
+  }, [adapter]);
+
+  useEffect(() => {
+    alive.current = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const loop = async () => {
+      await tick();
+      if (alive.current) timer = setTimeout(loop, pollMs);
+    };
+    void loop();
+    return () => {
+      alive.current = false;
+      clearTimeout(timer);
+    };
+  }, [tick, pollMs]);
+
+  const stop = async () => {
+    if (!walk) return;
+    try {
+      const ended = await adapter.stop(walk.id);
+      setWalk(ended);
+      setPhase('ended');
+      forgetWalk(ended.id);
+    } catch (e) {
+      setNote(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const togglePause = () => {
+    paused.current = !paused.current;
+    setPhase(paused.current ? 'paused' : 'stepping');
+    if (!paused.current) void tick();
+  };
+
+  if (hidden || (phase === 'idle' && !walk && !writing) || typeof document === 'undefined') return null;
+
+  const title = (key: string) => adapter.titleOf?.(key) ?? key;
+  const step = walk ? walk.steps[walk.cursor] : undefined;
+  const failedResult = walk?.results.find((r) => r.status === 'failed');
+
+  return createPortal(
+    <div
+      data-walk-overlay=""
+      className="fixed bottom-4 left-4 z-[2147483000] w-[min(380px,calc(100vw-2rem))] rounded-2xl border border-white bg-white/85 p-4 text-sm text-slate-700 shadow-xl backdrop-blur-xl"
+      aria-live="polite"
+    >
+      {walk ? (
+        <>
+          <p className="font-semibold text-slate-900">Porter is walking: {title(walk.unit_key)}</p>
+          {phase === 'ended' ? (
+            <p className={`mt-2 ${walk.status === 'passed' ? 'text-emerald-700' : walk.status === 'failed' ? 'text-red-700' : 'text-slate-600'}`}>
+              {ENDED[walk.status] ?? walk.status}
+              {walk.status === 'failed' && (failedResult?.error ?? walk.error) ? ` ${failedResult?.error ?? walk.error}` : ''}
+            </p>
+          ) : (
+            <>
+              <p className="mt-1 text-xs text-slate-500">
+                Step {Math.min(walk.cursor + 1, walk.steps.length)} of {walk.steps.length}
+                {walk.acting_as ? ` · as ${walk.acting_as}` : ''}
+              </p>
+              {step ? <code className="mt-2 block whitespace-pre-wrap break-words rounded-lg bg-slate-900/5 px-2 py-1 text-xs text-slate-800">{step.raw}</code> : null}
+              <p className="mt-2 text-xs text-slate-500">
+                {phase === 'server' ? 'The server is taking this step…' : phase === 'switching' ? `Switching to ${walk.acting_as}…` : phase === 'paused' ? 'Paused.' : 'Working in this tab…'}
+              </p>
+            </>
+          )}
+          <div className="mt-3 flex gap-2">
+            {phase === 'ended' ? (
+              <button type="button" onClick={() => setHidden(true)} className="whitespace-nowrap rounded-full bg-slate-900/5 px-3 py-1.5 text-xs font-medium text-slate-700 outline-none hover:bg-slate-900/10 focus-visible:ring-2 focus-visible:ring-[#4361EE]">
+                Close
+              </button>
+            ) : (
+              <>
+                <button type="button" onClick={togglePause} className="whitespace-nowrap rounded-full bg-slate-900/5 px-3 py-1.5 text-xs font-medium text-slate-700 outline-none hover:bg-slate-900/10 focus-visible:ring-2 focus-visible:ring-[#4361EE]">
+                  {phase === 'paused' ? 'Resume' : 'Pause'}
+                </button>
+                <button type="button" onClick={() => void stop()} className="whitespace-nowrap rounded-full bg-red-50 px-3 py-1.5 text-xs font-medium text-red-700 outline-none hover:bg-red-100 focus-visible:ring-2 focus-visible:ring-red-400">
+                  Stop
+                </button>
+              </>
+            )}
+          </div>
+        </>
+      ) : writing ? (
+        <>
+          <p className="font-semibold text-slate-900">{writing.state === 'writing' ? 'Porter is writing the walk' : 'Porter could not write the walk'}</p>
+          <p className="mt-1 text-xs text-slate-500">{title(writing.unit_key)}</p>
+          {writing.error ? <p className="mt-2 text-xs text-red-700">{writing.error}</p> : null}
+          {writing.state === 'failed' ? (
+            <button type="button" onClick={() => setHidden(true)} className="mt-3 whitespace-nowrap rounded-full bg-slate-900/5 px-3 py-1.5 text-xs font-medium text-slate-700 outline-none hover:bg-slate-900/10">
+              Close
+            </button>
+          ) : null}
+        </>
+      ) : null}
+      {note ? <p className="mt-2 text-xs text-slate-500">{note}</p> : null}
+    </div>,
+    document.body,
+  );
+}

@@ -1,0 +1,101 @@
+/**
+ * A WALK in the tester's own tab: the server holds the walk (its steps, parsed from BWL, and its cursor); the tab asks
+ * for the live walk on every page load, takes the step at the cursor when it is the tab's, and reports what happened.
+ * Nothing here parses BWL: steps arrive parsed by the one parser (qa-kit), so the two can never disagree.
+ */
+
+/** A target is what a person sees: a role and its accessible name. */
+export type WalkTarget = [role: string, name: string];
+
+export interface WalkStep {
+  line: number;
+  verb: string;
+  args: Record<string, unknown>;
+  /** Where the step runs: `tab`, `server` or `both`. */
+  engine: 'tab' | 'server' | 'both';
+  raw: string;
+}
+
+export type WalkStatus = 'queued' | 'running' | 'paused' | 'passed' | 'partial' | 'failed' | 'blocked' | 'stopped';
+
+export type WalkStepStatus = 'passed' | 'failed' | 'not_checked' | 'skipped';
+
+export interface WalkStepResult {
+  idx: number;
+  status: WalkStepStatus;
+  evidence: Record<string, unknown> | null;
+  error: string | null;
+}
+
+export interface Walk {
+  id: string;
+  unit_key: string;
+  engine: 'api' | 'tab';
+  status: WalkStatus;
+  cursor: number;
+  steps: WalkStep[];
+  acting_as: string | null;
+  error: string | null;
+  saved: Record<string, string>;
+  finding_id: string | null;
+  results: WalkStepResult[];
+  started_at: string | null;
+  ended_at: string | null;
+}
+
+/** While Porter writes a walk (or could not). */
+export interface WalkWriting {
+  unit_key: string;
+  engine: 'api' | 'tab';
+  state: 'writing' | 'failed';
+  error: string | null;
+}
+
+export interface WalkOutcome {
+  status: WalkStepStatus;
+  evidence?: Record<string, unknown>;
+  error?: string;
+}
+
+/**
+ * What the product gives the runtime. Every call is the product's own: its API client (so errors reach its own error
+ * surface), its router, its impersonation.
+ */
+export interface WalkAdapter {
+  live(): Promise<{ walk: Walk | null; writing: WalkWriting | null }>;
+  record(walkId: string, idx: number, outcome: WalkOutcome): Promise<Walk>;
+  stop(walkId: string): Promise<Walk>;
+  /** A stamped SPECIMEN file for `upload` (test:passport ...), in the acting person's name. */
+  specimen(walkId: string, document: string, types: string[] | null): Promise<File>;
+  /** In-app navigation to a path. */
+  navigate(path: string): void;
+  /** The email of the person this tab is signed in as (or impersonating), or null. */
+  whoAmI(): string | null;
+  /** Become this test person (the product's impersonation, a full reload); the walk resumes after it. */
+  actAs(email: string): Promise<void>;
+  /** A line for the walk's title, e.g. the check's title; defaults to the unit key. */
+  titleOf?(unitKey: string): string | undefined;
+}
+
+/** Whether the SERVER takes this step in a tab walk (mirrors ApiWalkEngine::onServer). */
+export function onServer(step: WalkStep): boolean {
+  return (
+    step.engine === 'server' ||
+    step.verb === 'as' ||
+    (step.verb === 'save' && !String(step.args.value ?? '').startsWith('path:'))
+  );
+}
+
+/** Every {name} in a value, from what the walk saved. */
+export function fill<T>(value: T, saved: Record<string, string>): T {
+  if (typeof value === 'string') {
+    return value.replace(/\{([a-z][a-z0-9_]*)\}/g, (m, n: string) => saved[n] ?? m) as T;
+  }
+  if (Array.isArray(value)) {
+    return value.map((v) => fill(v, saved)) as T;
+  }
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fill(v, saved)])) as T;
+  }
+  return value;
+}

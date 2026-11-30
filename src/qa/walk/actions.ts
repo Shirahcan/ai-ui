@@ -1,0 +1,200 @@
+/**
+ * The tab's hands: what a person does to what they see. Each action works on the element {@link find} resolved, fires
+ * the events a real person's input fires (React only sees a value set through the native setter plus an `input`
+ * event), and returns evidence of what it touched.
+ */
+import { find, nameOf, nearby, norm, waitFind } from './targets';
+import type { WalkOutcome, WalkTarget } from './types';
+
+export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+const passed = (evidence: Record<string, unknown>): WalkOutcome => ({ status: 'passed', evidence });
+
+export function missing([role, name]: WalkTarget): WalkOutcome {
+  const seen = nearby(role);
+  return {
+    status: 'failed',
+    evidence: { looked_for: `${role} "${name}"`, page: window.location.pathname, nearby: seen },
+    error: `No ${role} "${name}" on ${window.location.pathname}.${seen.length ? ` The page shows: ${seen.map((s) => `"${s}"`).join(', ')}.` : ''}`,
+  };
+}
+
+async function resolve(target: WalkTarget): Promise<HTMLElement | null> {
+  const el = await waitFind(target[0], target[1]);
+  if (el instanceof HTMLElement) el.scrollIntoView?.({ block: 'center', inline: 'nearest' });
+  return el as HTMLElement | null;
+}
+
+function setNative(el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, value: string): void {
+  const proto = Object.getPrototypeOf(el) as object;
+  const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+  setter ? setter.call(el, value) : (el.value = value);
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  el.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+/** The field a target names: the element itself, or the input its label points at / wraps. */
+function fieldOf(el: HTMLElement): HTMLElement {
+  if (el instanceof HTMLLabelElement) return (el.control as HTMLElement | null) ?? el;
+  return el;
+}
+
+export async function click(target: WalkTarget): Promise<WalkOutcome> {
+  const el = await resolve(target);
+  if (!el) return missing(target);
+  if ((el as HTMLButtonElement).disabled || el.getAttribute('aria-disabled') === 'true') {
+    return { status: 'failed', evidence: { target: nameOf(el) }, error: `${target[0]} "${target[1]}" is there but switched off (disabled).` };
+  }
+  el.click();
+  return passed({ clicked: `${target[0]} "${nameOf(el).trim()}"` });
+}
+
+export async function type(target: WalkTarget, text: string): Promise<WalkOutcome> {
+  const found = await resolve(target);
+  if (!found) return missing(target);
+  const el = fieldOf(found);
+  el.focus();
+  if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+    setNative(el, text);
+  } else if (el.isContentEditable) {
+    // Rich editors (TipTap, ProseMirror) listen for real input: select what is there and insert the words.
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(range);
+    if (!document.execCommand?.('insertText', false, text)) {
+      el.textContent = text;
+      el.dispatchEvent(new InputEvent('input', { bubbles: true, data: text }));
+    }
+  } else {
+    return { status: 'failed', evidence: { target: nameOf(el) }, error: `${target[0]} "${target[1]}" cannot be typed into.` };
+  }
+  return passed({ typed_into: `${target[0]} "${target[1]}"`, length: text.length });
+}
+
+export async function choose(target: WalkTarget, option: string): Promise<WalkOutcome> {
+  const found = await resolve(target);
+  if (!found) return missing(target);
+  const el = fieldOf(found);
+  if (el instanceof HTMLSelectElement) {
+    const opt = Array.from(el.options).find((o) => norm(o.text) === norm(option)) ?? Array.from(el.options).find((o) => norm(o.text).includes(norm(option)));
+    if (!opt) {
+      return { status: 'failed', evidence: { options: Array.from(el.options).map((o) => o.text) }, error: `"${target[1]}" has no option "${option}".` };
+    }
+    setNative(el, opt.value);
+    return passed({ chose: opt.text });
+  }
+  // A custom select (Radix and the like): open it, then pick the option the person would.
+  el.click();
+  const opt = (await waitFind('option', option, 8000)) ?? find('menuitem', option);
+  if (!(opt instanceof HTMLElement)) {
+    return { status: 'failed', evidence: { options: nearby('option') }, error: `"${target[1]}" opened but has no option "${option}".` };
+  }
+  opt.click();
+  return passed({ chose: nameOf(opt).trim() });
+}
+
+export async function setChecked(target: WalkTarget, want: boolean): Promise<WalkOutcome> {
+  const found = await resolve(target);
+  if (!found) return missing(target);
+  const el = fieldOf(found);
+  const isOn = () => (el instanceof HTMLInputElement ? el.checked : el.getAttribute('aria-checked') === 'true' || el.getAttribute('data-state') === 'checked');
+  if (isOn() !== want) el.click();
+  await sleep(50);
+  return isOn() === want
+    ? passed({ [want ? 'checked' : 'unchecked']: `${target[0]} "${target[1]}"` })
+    : { status: 'failed', evidence: {}, error: `"${target[1]}" did not ${want ? 'check' : 'uncheck'}.` };
+}
+
+/** The file input a target means: itself, the input its label points at, or the one inside or beside it. */
+function fileInputOf(el: HTMLElement): HTMLInputElement | null {
+  const field = fieldOf(el);
+  if (field instanceof HTMLInputElement && field.type === 'file') return field;
+  let scope: HTMLElement | null = el;
+  for (let i = 0; i < 4 && scope; i++, scope = scope.parentElement) {
+    const input = scope.querySelector('input[type=file]');
+    if (input instanceof HTMLInputElement) return input;
+  }
+  return null;
+}
+
+export async function upload(target: WalkTarget, file: File): Promise<WalkOutcome> {
+  const found = await resolve(target);
+  if (!found) return missing(target);
+  const input = fileInputOf(found);
+  if (!input) return { status: 'failed', evidence: {}, error: `"${target[1]}" has no file picker.` };
+  const dt = new DataTransfer();
+  dt.items.add(file);
+  input.files = dt.files;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+  return passed({ uploaded: file.name, size: file.size, type: file.type });
+}
+
+/** Draws a short signature stroke across a signing pad (a canvas), with the pointer and mouse events pads listen to. */
+export async function sign(target: WalkTarget): Promise<WalkOutcome> {
+  const found = await resolve(target);
+  if (!found) return missing(target);
+  const canvas = found instanceof HTMLCanvasElement ? found : found.querySelector('canvas');
+  if (!canvas) return { status: 'failed', evidence: {}, error: `"${target[1]}" has no signing pad.` };
+  const box = canvas.getBoundingClientRect();
+  const points = Array.from({ length: 24 }, (_, i) => ({
+    x: box.left + box.width * (0.15 + (0.7 * i) / 23),
+    y: box.top + box.height * (0.5 + 0.25 * Math.sin(i / 2)),
+  }));
+  const fire = (kind: 'down' | 'move' | 'up', p: { x: number; y: number }) => {
+    const init = { bubbles: true, cancelable: true, clientX: p.x, clientY: p.y, pointerId: 1, pointerType: 'mouse', isPrimary: true, buttons: kind === 'up' ? 0 : 1 };
+    canvas.dispatchEvent(new PointerEvent(`pointer${kind}`, init));
+    canvas.dispatchEvent(new MouseEvent(`mouse${kind}`, init));
+  };
+  const [first, ...rest] = points;
+  if (!first) return { status: 'failed', evidence: {}, error: 'The signing pad has no room to draw.' };
+  fire('down', first);
+  for (const p of rest) {
+    fire('move', p);
+    await sleep(8);
+  }
+  fire('up', rest[rest.length - 1] ?? first);
+  return passed({ signed: target[1] });
+}
+
+/** Drags one thing onto another, firing both the HTML drag events and the pointer events dnd libraries use. */
+export async function drag(from: WalkTarget, to: WalkTarget): Promise<WalkOutcome> {
+  const a = await resolve(from);
+  if (!a) return missing(from);
+  const b = await resolve(to);
+  if (!b) return missing(to);
+  const at = (el: HTMLElement) => {
+    const r = el.getBoundingClientRect();
+    return { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+  };
+  const dt = new DataTransfer();
+  a.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, ...at(a), pointerId: 1, isPrimary: true, buttons: 1 }));
+  a.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt, ...at(a) }));
+  for (let i = 1; i <= 8; i++) {
+    const p = at(a), q = at(b);
+    const step = { clientX: p.clientX + ((q.clientX - p.clientX) * i) / 8, clientY: p.clientY + ((q.clientY - p.clientY) * i) / 8 };
+    document.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, ...step, pointerId: 1, isPrimary: true, buttons: 1 }));
+    await sleep(16);
+  }
+  b.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt, ...at(b) }));
+  b.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt, ...at(b) }));
+  a.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt }));
+  b.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, ...at(b), pointerId: 1, isPrimary: true }));
+  return passed({ dragged: from[1], onto: to[1] });
+}
+
+export async function press(key: string): Promise<WalkOutcome> {
+  const el = (document.activeElement as HTMLElement | null) ?? document.body;
+  const init = { key, code: key.length === 1 ? `Key${key.toUpperCase()}` : key, bubbles: true, cancelable: true };
+  const go = el.dispatchEvent(new KeyboardEvent('keydown', init));
+  el.dispatchEvent(new KeyboardEvent('keyup', init));
+  // Enter in a form field submits its form, as a browser would for a real key.
+  if (go && key === 'Enter' && el instanceof HTMLInputElement && el.form) el.form.requestSubmit();
+  return passed({ pressed: key, on: el.tagName.toLowerCase() });
+}
+
+export async function waitFor(target: WalkTarget): Promise<WalkOutcome> {
+  const el = await waitFind(target[0], target[1]);
+  return el ? passed({ appeared: `${target[0]} "${target[1]}"` }) : missing(target);
+}

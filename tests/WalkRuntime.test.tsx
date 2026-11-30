@@ -1,0 +1,137 @@
+import React from 'react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { WalkRuntime } from '../src/qa/walk/WalkRuntime';
+import { find } from '../src/qa/walk/targets';
+import { fromPath } from '../src/qa/walk/runner';
+import type { Walk, WalkAdapter, WalkOutcome, WalkStep } from '../src/qa/walk/types';
+
+const step = (line: number, verb: string, args: Record<string, unknown>, engine: WalkStep['engine'] = 'tab', raw = verb): WalkStep => ({ line, verb, args, engine, raw });
+
+function page() {
+  document.body.innerHTML = `
+    <main>
+      <h2>Payment</h2>
+      <label for="reason">Why two payments</label><input id="reason" />
+      <button aria-label="Ask to pay in instalments" id="ask">Ask</button>
+      <button hidden>Hidden thing</button>
+      <p id="status"></p>
+    </main>`;
+  document.getElementById('ask')!.addEventListener('click', () => {
+    const v = (document.getElementById('reason') as HTMLInputElement).value;
+    document.getElementById('status')!.textContent = `Your request is under review (${v})`;
+  });
+}
+
+afterEach(() => {
+  cleanup();
+  document.body.innerHTML = '';
+  vi.restoreAllMocks();
+});
+
+describe('targets', () => {
+  it('finds what a person sees by role and name, never hidden things', () => {
+    page();
+    expect(find('button', 'Ask to pay in instalments')?.id).toBe('ask');
+    expect(find('textbox', 'why two payments')?.id).toBe('reason');
+    expect(find('heading', 'Payment')?.tagName).toBe('H2');
+    expect(find('button', 'Hidden thing')).toBeNull();
+  });
+
+  it('reads an id from the page path', () => {
+    expect(fromPath('path:3', '/client/cases/abc-1/journey')).toBe('abc-1');
+    expect(fromPath('path:9', '/client/cases')).toBeNull();
+  });
+});
+
+describe('WalkRuntime', () => {
+  it('takes the tab steps at the cursor, reports each, and says when the walk passed', async () => {
+    page();
+    let walk: Walk = {
+      id: 'w1', unit_key: 'behaviour:finance.instalments#request-mkt', engine: 'tab', status: 'running', cursor: 0,
+      steps: [
+        step(1, 'as', { person: 'maria@example.com' }, 'both'),
+        step(2, 'type', { target: ['textbox', 'Why two payments'], value: '{reason}' }),
+        step(3, 'click', { target: ['button', 'Ask to pay in instalments'] }),
+        step(4, 'expect', { what: 'text', words: 'under review (Two payments help)' }, 'tab', 'expect text "under review"'),
+      ],
+      acting_as: 'maria@example.com', error: null, saved: { reason: 'Two payments help' }, finding_id: null, results: [], started_at: null, ended_at: null,
+    };
+    walk.cursor = 1; // the server already took `as`
+    const records: [number, WalkOutcome][] = [];
+    const adapter: WalkAdapter = {
+      live: vi.fn(async () => ({ walk: walk.status === 'running' ? walk : null, writing: null })),
+      record: vi.fn(async (_id, idx, outcome) => {
+        records.push([idx, outcome]);
+        walk = { ...walk, cursor: idx + 1, status: idx + 1 >= walk.steps.length ? 'passed' : 'running' };
+        return walk;
+      }),
+      stop: vi.fn(),
+      specimen: vi.fn(),
+      navigate: vi.fn(),
+      whoAmI: () => 'maria@example.com',
+      actAs: vi.fn(),
+      titleOf: () => 'A marketplace client asks to pay in instalments',
+    };
+
+    await act(async () => {
+      render(<WalkRuntime adapter={adapter} pollMs={50} />);
+    });
+
+    await waitFor(() => expect(screen.getByText(/Passed\. It now counts as the developer pass/)).toBeTruthy());
+    expect(records.map(([i, o]) => [i, o.status])).toEqual([[1, 'passed'], [2, 'passed'], [3, 'passed']]);
+    expect((document.getElementById('reason') as HTMLInputElement).value).toBe('Two payments help');
+    expect(adapter.actAs).not.toHaveBeenCalled();
+  });
+
+  it('switches to the person the walk acts as before taking a step', async () => {
+    const walk: Walk = {
+      id: 'w2', unit_key: 'k', engine: 'tab', status: 'running', cursor: 1, steps: [step(1, 'as', { person: 'x' }, 'both'), step(2, 'click', { target: ['button', 'Go'] })],
+      acting_as: 'maria@example.com', error: null, saved: {}, finding_id: null, results: [], started_at: null, ended_at: null,
+    };
+    const adapter: WalkAdapter = {
+      live: vi.fn(async () => ({ walk, writing: null })), record: vi.fn(), stop: vi.fn(), specimen: vi.fn(), navigate: vi.fn(),
+      whoAmI: () => 'admin@example.com', actAs: vi.fn(async () => undefined),
+    };
+
+    await act(async () => {
+      render(<WalkRuntime adapter={adapter} pollMs={5000} />);
+    });
+
+    await waitFor(() => expect(adapter.actAs).toHaveBeenCalledWith('maria@example.com'));
+    expect(adapter.record).not.toHaveBeenCalled();
+    expect(screen.getByText(/Switching to maria@example.com/)).toBeTruthy();
+  });
+
+  it('a step whose target is missing fails, naming what the page shows instead', async () => {
+    page();
+    let walk: Walk = {
+      id: 'w3', unit_key: 'k', engine: 'tab', status: 'running', cursor: 0, steps: [step(1, 'click', { target: ['button', 'Request instalments'] })],
+      acting_as: null, error: null, saved: {}, finding_id: null, results: [], started_at: null, ended_at: null,
+    };
+    const seen: WalkOutcome[] = [];
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const adapter: WalkAdapter = {
+      live: vi.fn(async () => ({ walk: walk.status === 'running' ? walk : null, writing: null })),
+      record: vi.fn(async (_id, idx, outcome) => {
+        seen.push(outcome);
+        walk = { ...walk, cursor: idx + 1, status: 'failed', results: [{ idx, status: 'failed', evidence: null, error: outcome.error ?? null }] };
+        return walk;
+      }),
+      stop: vi.fn(), specimen: vi.fn(), navigate: vi.fn(), whoAmI: () => null, actAs: vi.fn(),
+    };
+
+    await act(async () => {
+      render(<WalkRuntime adapter={adapter} pollMs={50} />);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(21000);
+    });
+    vi.useRealTimers();
+
+    await waitFor(() => expect(seen).toHaveLength(1));
+    expect(seen[0]?.status).toBe('failed');
+    expect(seen[0]?.error).toContain('No button "Request instalments"');
+    expect(seen[0]?.error).toContain('"Ask to pay in instalments"');
+  });
+});

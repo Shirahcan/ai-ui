@@ -1,0 +1,94 @@
+/**
+ * Takes ONE tab step of a walk: fills its {names} from what the walk saved, does it, and says what happened. The
+ * server's steps never come here ({@link onServer}); `goto` and `as` lead to a page change, after which the runtime
+ * reloads the walk and carries on.
+ */
+import { choose, click, drag, press, setChecked, sign, type, upload, waitFor } from './actions';
+import { expectTab } from './expect';
+import { fill } from './types';
+import type { Walk, WalkAdapter, WalkOutcome, WalkStep, WalkTarget } from './types';
+
+export interface StepContext {
+  adapter: WalkAdapter;
+  walk: Walk;
+  /** When the step before this one started, for `expect request`. */
+  since: number;
+}
+
+/** The id at a position of the current path: path:2 on /client/cases/abc/journey is "abc". */
+export function fromPath(spec: string, pathname: string): string | null {
+  const n = Number(spec.slice('path:'.length));
+  const parts = pathname.split('/').filter(Boolean);
+  const part = Number.isInteger(n) && n >= 1 ? parts[n - 1] : undefined;
+  return part !== undefined ? decodeURIComponent(part) : null;
+}
+
+/** File types a picker accepts, from its `accept` (".pdf,image/*" -> ["pdf","jpg","png"]). */
+function acceptedTypes(): string[] | null {
+  const input = document.querySelector('input[type=file]') as HTMLInputElement | null;
+  const accept = input?.accept?.toLowerCase() ?? '';
+  if (!accept) return null;
+  const types = accept.split(',').flatMap((a) => {
+    const t = a.trim();
+    if (t === 'image/*') return ['jpg', 'png'];
+    if (t.startsWith('.')) return [t.slice(1)];
+    if (t.includes('/')) return [(t.split('/')[1] ?? '').replace('jpeg', 'jpg')].filter(Boolean);
+    return [];
+  });
+  return types.length ? Array.from(new Set(types)) : null;
+}
+
+export async function runTabStep(step: WalkStep, ctx: StepContext): Promise<WalkOutcome> {
+  const args = fill(step.args, ctx.walk.saved);
+  const target = args.target as WalkTarget;
+  try {
+    switch (step.verb) {
+      case 'goto': {
+        const path = String(args.path);
+        if (window.location.pathname !== path.split('?')[0]) ctx.adapter.navigate(path);
+        const arrived = await new Promise<boolean>((resolve) => {
+          const end = Date.now() + 20000;
+          const tick = () => (window.location.pathname === path.split('?')[0] ? resolve(true) : Date.now() > end ? resolve(false) : setTimeout(tick, 150));
+          tick();
+        });
+        return arrived
+          ? { status: 'passed', evidence: { opened: path } }
+          : { status: 'failed', evidence: { wanted: path, at: window.location.pathname }, error: `Could not open ${path}: the browser stayed on ${window.location.pathname}.` };
+      }
+      case 'click':
+        return await click(target);
+      case 'type':
+        return await type(target, String(args.value));
+      case 'choose':
+        return await choose(target, String(args.value));
+      case 'check':
+        return await setChecked(target, true);
+      case 'uncheck':
+        return await setChecked(target, false);
+      case 'upload': {
+        const file = await ctx.adapter.specimen(ctx.walk.id, String(args.document), acceptedTypes());
+        return await upload(target, file);
+      }
+      case 'sign':
+        return await sign(target);
+      case 'drag':
+        return await drag(target, args.to as WalkTarget);
+      case 'press':
+        return await press(String(args.key));
+      case 'wait_for':
+        return await waitFor(target);
+      case 'save': {
+        const value = fromPath(String(args.value), window.location.pathname);
+        return value
+          ? { status: 'passed', evidence: { value } }
+          : { status: 'failed', evidence: { path: window.location.pathname }, error: `${String(args.value)} is not part of ${window.location.pathname}.` };
+      }
+      case 'expect':
+        return await expectTab(args, { walkId: ctx.walk.id, since: ctx.since });
+      default:
+        return { status: 'failed', evidence: {}, error: `The tab does not know how to "${step.verb}".` };
+    }
+  } catch (e) {
+    return { status: 'failed', evidence: { step: step.raw }, error: e instanceof Error ? e.message : String(e) };
+  }
+}
