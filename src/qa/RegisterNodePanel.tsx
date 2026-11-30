@@ -78,7 +78,7 @@ export function RegisterNodePanel({ node, renderActions, nameOf = (id) => id, on
                 ) : (
                   <button type="button" onClick={() => onOpen?.(c.key)} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-[#4361EE]/40">
                     <span className="min-w-0 flex-1 truncate text-sm text-slate-700">{c.title}</span>
-                    <AtomicStrip atomics={c.atomics ?? 0} tested={typeof c.tested === 'number' ? c.tested : 0} max={20} className="shrink-0" />
+                    <AtomicStrip atomics={c.atomics ?? 0} tested={typeof c.tested === 'number' ? c.tested : 0} max={10} wrap={false} className="shrink-0" />
                   </button>
                 )}
               </li>

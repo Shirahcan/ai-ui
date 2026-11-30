@@ -66,16 +66,18 @@ function Branch({ row, depth, fetchNode, onOpen, selectedKey }: { row: Row; dept
       <div className={`flex items-center gap-2 rounded-2xl ${selected ? 'bg-[#4361EE]/10' : 'hover:bg-white/80'}`} style={{ paddingLeft: depth * 16 }}>
         <button type="button" onClick={toggle} className="flex min-w-0 flex-1 items-center gap-2 rounded-2xl px-3 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-[#4361EE]/40">
           <span aria-hidden className={`w-3 shrink-0 text-xs text-slate-400 transition-transform ${leaf ? 'opacity-0' : open ? 'rotate-90' : ''}`}>▸</span>
-          <span className={`min-w-0 flex-1 truncate text-sm ${depth === 0 ? 'font-semibold text-slate-800' : 'text-slate-700'}`}>{row.title}</span>
+          <span title={row.title} className={`min-w-0 flex-1 truncate text-sm ${depth === 0 ? 'font-semibold text-slate-800' : 'text-slate-700'}`}>{row.title}</span>
           {row.excluded ? (
             <span className="shrink-0 text-xs text-slate-400" title={row.excluded}>Not tested here</span>
           ) : (
             <>
-              <AtomicStrip atomics={row.atomics} tested={row.tested} max={depth === 0 ? 40 : 24} className="hidden shrink-0 sm:inline-flex" />
+              <AtomicStrip atomics={row.atomics} tested={row.tested} max={10} wrap={false} className="hidden shrink-0 sm:inline-flex" />
               <span className="w-10 shrink-0 text-right text-xs tabular-nums text-slate-500">{row.atomics > 0 ? `${Math.round((100 * row.tested) / row.atomics)}%` : ''}</span>
             </>
           )}
         </button>
+        {/* A unit opens on its row; the spacer keeps its percentage in line with the rows that have Details. */}
+        {leaf && <span aria-hidden className="mr-2 w-[3.75rem] shrink-0" />}
         {!leaf && (
           <button type="button" onClick={() => onOpen(row.key)} className="mr-2 shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-xs text-[#4361EE] outline-none hover:bg-[#4361EE]/10 focus-visible:ring-2 focus-visible:ring-[#4361EE]/40">
             Details
