@@ -64,15 +64,38 @@ export function foldText(text: string, lines: number): { head: string; hidden: n
   return text.length <= budget && rows.length <= lines ? { head: text, hidden: 0 } : { head, hidden: Math.max(1, total - lines) };
 }
 
-/** Bold runs written as **this** in a reply; nothing else of Markdown is drawn in a terminal. */
+/** Bold runs written as **this** in a reply, and web addresses as links; nothing else of Markdown is drawn in a terminal. */
 function emphasised(text: string): React.ReactNode[] {
   return text.split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
     part.startsWith('**') && part.endsWith('**') && part.length > 4 ? (
       <strong key={i} className="font-semibold text-[var(--term-text)]">{part.slice(2, -2)}</strong>
     ) : (
-      <React.Fragment key={i}>{part}</React.Fragment>
+      <React.Fragment key={i}>{linked(part)}</React.Fragment>
     ),
   );
+}
+
+const URL_PATTERN = /(https?:\/\/[^\s<>"')\]]+)/g;
+
+/**
+ * Web addresses in a line drawn as links that open in a new tab (2026-12-01: an operation that made a file returned
+ * its download link as plain text the tester had to copy). A trailing full stop or comma stays text.
+ */
+export function linked(text: string): React.ReactNode[] {
+  return text.split(URL_PATTERN).map((part, i) => {
+    if (i % 2 === 0) return <React.Fragment key={i}>{part}</React.Fragment>;
+    const url = part.replace(/[.,;:]+$/, '');
+    const tail = part.slice(url.length);
+
+    return (
+      <React.Fragment key={i}>
+        <a href={url} target="_blank" rel="noopener noreferrer" className="break-all text-[var(--term-accent)] underline underline-offset-2">
+          {url.length > 72 ? `${url.slice(0, 60)}…` : url}
+        </a>
+        {tail}
+      </React.Fragment>
+    );
+  });
 }
 
 function FoldToggle({ open, hidden, onToggle }: { open: boolean; hidden: number; onToggle?: () => void }): React.JSX.Element | null {
@@ -321,7 +344,7 @@ export function TerminalLines({ lines, onRewind, onBuildPlan, onDismissPlan, bui
                     </>
                   ) : null}
                   <p className={`mt-1 ${tone}`}>
-                    {waiting && approving === line.key ? 'Approve or decline below.' : operationResult(line.state, line.summary, line.partial)}
+                    {waiting && approving === line.key ? 'Approve or decline below.' : linked(operationResult(line.state, line.summary, line.partial))}
                     {waiting && line.actionable && approving !== line.key && onReopenOperation ? (
                       <button type="button" onClick={() => onReopenOperation(line.turnId)} className={`${TOGGLE} ml-2`}>Approve it now</button>
                     ) : null}
