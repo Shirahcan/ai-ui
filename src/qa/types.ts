@@ -6,6 +6,10 @@
  * Two testing phases: DEVELOPER testing covers every check; UI/UX testing (non-technical testers) then covers only the
  * checks a person sees (pages, journey steps, emails), and only once the developers passed them. `ux` carries the
  * UI/UX numbers; it is 0 of 0 for something technical.
+ *
+ * Since 1.77.0 the tree is a PRODUCT MAP: areas hold features, features hold sub-features and units, and every node
+ * may carry a `description` (what it is and what passing means) and `audiences` (who it is for). A child's `level`
+ * says whether it opens further (a feature) or is a part with checks (a unit).
  */
 export type RegisterLevel = 'suite' | 'feature' | 'unit' | 'atomic';
 
@@ -22,15 +26,22 @@ export interface RegisterShare extends RegisterCount {
   ux?: RegisterCount;
 }
 
-export interface RegisterSuite extends RegisterShare {
+/** What a node is and who it is for (1.77.0; absent from an older API). */
+export interface RegisterWords {
+  description?: string | null;
+  audiences?: string[];
+}
+
+export interface RegisterSuite extends RegisterShare, RegisterWords {
   key: string;
   title: string;
 }
 
-export interface RegisterChild extends Partial<Omit<RegisterShare, 'tested'>> {
+export interface RegisterChild extends Partial<Omit<RegisterShare, 'tested'>>, RegisterWords {
   key: string;
   title: string;
   excluded: string | null;
+  level?: RegisterLevel;
 }
 
 export interface RegisterHolder {
@@ -62,7 +73,16 @@ export interface RegisterRunRow {
 
 export interface RegisterNode {
   /** `visible`: something in it is seen by a person, so it has a UI/UX phase. */
-  unit: { key: string; title: string; level: RegisterLevel; kind: string; excluded: string | null; visible?: boolean };
+  unit: RegisterWords & {
+    key: string;
+    title: string;
+    level: RegisterLevel;
+    kind: string;
+    excluded: string | null;
+    visible?: boolean;
+    /** The areas and features above it, area first. */
+    path?: Array<{ key: string; title: string }>;
+  };
   coverage: RegisterShare;
   /** A check carries `tested` (developers) and `ux_tested` (UI/UX; null when nobody sees it) as booleans. */
   children: Array<RegisterChild & { tested?: boolean | number; ux_tested?: boolean | null }>;
@@ -103,4 +123,26 @@ export const KIND_LABEL: Record<string, string> = {
   operation: 'Porter action',
   porter_tool: 'Porter ability',
   knowledge: 'Porter knowledge',
+  journey: 'Journey',
+  template: 'System template',
+  journey_step_check: 'Step',
+  template_operation: 'Operation',
+  template_content: 'Content check',
 };
+
+/** Who a node is for, in plain words (a register `audience`). */
+export const AUDIENCE_LABEL: Record<string, string> = {
+  client: 'Clients',
+  consultant: 'Consultants',
+  employer: 'Employers',
+  admin: 'Admins',
+  partner: 'Partners',
+  co_counsel: 'Co-counsel',
+  sponsor: 'Sponsors',
+  guest: 'Visitors',
+};
+
+/** Whether a tree row opens further (an area or a feature) rather than being a part with checks. */
+export function opensFurther(level: RegisterLevel | undefined, depth: number): boolean {
+  return level ? level === 'suite' || level === 'feature' : depth < 2;
+}

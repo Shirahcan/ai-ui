@@ -1,7 +1,7 @@
 import React, { useCallback, useState } from 'react';
 
 import { AtomicStrip } from './AtomicStrip';
-import { isAtomicChild, shareFor, type RegisterNode, type RegisterPhase, type RegisterSuite } from './types';
+import { isAtomicChild, opensFurther, shareFor, type RegisterLevel, type RegisterNode, type RegisterPhase, type RegisterSuite } from './types';
 
 export interface RegisterTreeProps {
   suites: RegisterSuite[];
@@ -14,12 +14,12 @@ export interface RegisterTreeProps {
   phase?: RegisterPhase;
 }
 
-type Row = { key: string; title: string; atomics: number; tested: number; excluded: string | null };
+type Row = { key: string; title: string; atomics: number; tested: number; excluded: string | null; description?: string | null; level?: RegisterLevel };
 
 /**
- * The test register as a tree: areas, then their features, then their parts, each loaded when it is opened. Every row
- * carries its progress in `phase` as a strip of checks. Choosing a part hands it to `onOpen`; its checks live in the
- * panel.
+ * The test register as a tree: areas, then their features (and sub-features, at any depth), then their parts, each
+ * loaded when it is opened. Areas and features say in one line what they are. Every row carries its progress in `phase`
+ * as a strip of checks. Choosing a part hands it to `onOpen`; its checks live in the panel.
  */
 export function RegisterTree({ suites, fetchNode, onOpen, selectedKey = null, phase = 'dev' }: RegisterTreeProps): React.JSX.Element {
   if (suites.length === 0) {
@@ -33,7 +33,7 @@ export function RegisterTree({ suites, fetchNode, onOpen, selectedKey = null, ph
   return (
     <ul className="space-y-1" role="tree" aria-label="Test register">
       {suites.map((s) => (
-        <Branch key={s.key} row={{ key: s.key, title: s.title, ...shareFor(s, phase), excluded: null }} depth={0} fetchNode={fetchNode} onOpen={onOpen} selectedKey={selectedKey} phase={phase} />
+        <Branch key={s.key} row={{ key: s.key, title: s.title, ...shareFor(s, phase), excluded: null, description: s.description, level: 'suite' }} depth={0} fetchNode={fetchNode} onOpen={onOpen} selectedKey={selectedKey} phase={phase} />
       ))}
     </ul>
   );
@@ -44,7 +44,7 @@ function Branch({ row, depth, fetchNode, onOpen, selectedKey, phase = 'dev' }: {
   const [children, setChildren] = useState<Row[] | null>(null);
   const [shown, setShown] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const leaf = depth >= 2;
+  const leaf = !opensFurther(row.level, depth);
 
   const toggle = useCallback(() => {
     if (leaf) {
@@ -57,7 +57,7 @@ function Branch({ row, depth, fetchNode, onOpen, selectedKey, phase = 'dev' }: {
       setError(null);
       fetchNode(row.key)
         .then((node) => {
-          setChildren(node.children.filter((c) => !isAtomicChild(c)).map((c) => ({ key: c.key, title: c.title, ...shareFor(c, phase), excluded: c.excluded })));
+          setChildren(node.children.filter((c) => !isAtomicChild(c)).map((c) => ({ key: c.key, title: c.title, ...shareFor(c, phase), excluded: c.excluded, description: c.description, level: c.level })));
           setShown(node.children_shown);
         })
         .catch((e: unknown) => setError(e instanceof Error ? e.message : 'This part of the register could not be read.'));
@@ -71,7 +71,15 @@ function Branch({ row, depth, fetchNode, onOpen, selectedKey, phase = 'dev' }: {
       <div className={`flex items-center gap-2 rounded-2xl ${selected ? 'bg-[#4361EE]/10' : 'hover:bg-white/80'}`} style={{ paddingLeft: depth * 16 }}>
         <button type="button" onClick={toggle} className="flex min-w-0 flex-1 items-center gap-2 rounded-2xl px-3 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-[#4361EE]/40">
           <span aria-hidden className={`w-3 shrink-0 text-xs text-slate-400 transition-transform ${leaf ? 'opacity-0' : open ? 'rotate-90' : ''}`}>▸</span>
-          <span title={row.title} className={`min-w-0 flex-1 truncate text-sm ${depth === 0 ? 'font-semibold text-slate-800' : 'text-slate-700'}`}>{row.title}</span>
+          <span className="min-w-0 flex-1">
+            <span title={row.title} className={`block truncate text-sm ${depth === 0 ? 'font-semibold text-slate-800' : 'text-slate-700'}`}>{row.title}</span>
+            {/* Areas and features say what they are; a part's words live in its panel. */}
+            {!leaf && row.description && (
+              <span title={row.description} className="block truncate text-xs text-slate-500">
+                {row.description}
+              </span>
+            )}
+          </span>
           {row.excluded ? (
             <span className="shrink-0 text-xs text-slate-400" title={row.excluded}>Not tested here</span>
           ) : (

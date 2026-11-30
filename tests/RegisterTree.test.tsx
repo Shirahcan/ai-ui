@@ -81,3 +81,56 @@ describe('RegisterNodePanel', () => {
     expect(screen.getByRole('img', { name: '1 of 3 checks passed' })).toBeTruthy();
   });
 });
+
+describe('The product map (1.77.0)', () => {
+  const area: RegisterNode = {
+    unit: { key: 'suite:applications', title: 'Client applications', level: 'suite', kind: 'suite', excluded: null },
+    coverage: { atomics: 3, tested: 0, percent: 0 },
+    children: [{ key: 'feature:applications.study', title: 'Study', level: 'feature', description: 'Study permits and reapplications.', excluded: null, atomics: 3, tested: 0, percent: 0 }],
+    children_shown: '1 of 1', holders: [], scenarios: [], last_runs: [],
+  };
+  const study: RegisterNode = {
+    unit: { key: 'feature:applications.study', title: 'Study', level: 'feature', kind: 'feature', excluded: null },
+    coverage: { atomics: 3, tested: 0, percent: 0 },
+    children: [
+      { key: 'feature:applications.study.school', title: 'School needs', level: 'feature', excluded: null, atomics: 1, tested: 0, percent: 0 },
+      { key: 'journey:study:visa:client', title: "Study Visa: the client's side", level: 'unit', excluded: null, atomics: 2, tested: 0, percent: 0 },
+    ],
+    children_shown: '2 of 2', holders: [], scenarios: [], last_runs: [],
+  };
+
+  it('shows what an area and a feature are, and opens sub-features at any depth', async () => {
+    const fetchNode = vi.fn(async (key: string) => (key === 'suite:applications' ? area : study));
+    const onOpen = vi.fn();
+    render(<RegisterTree suites={[{ key: 'suite:applications', title: 'Client applications', description: 'Every application a client buys.', atomics: 3, tested: 0, percent: 0 }]} fetchNode={fetchNode} onOpen={onOpen} />);
+
+    expect(screen.getByText('Every application a client buys.')).toBeTruthy();
+    fireEvent.click(screen.getByText('Client applications'));
+    await waitFor(() => expect(screen.getByText('Study permits and reapplications.')).toBeTruthy());
+    fireEvent.click(screen.getByText('Study'));
+    await waitFor(() => expect(screen.getByText('School needs')).toBeTruthy());
+
+    // A sub-feature (depth 2) still opens further; a journey is a part, handed to onOpen.
+    expect(screen.getByText('School needs').closest('li')?.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(screen.getByText("Study Visa: the client's side"));
+    expect(onOpen).toHaveBeenCalledWith('journey:study:visa:client');
+  });
+
+  it('leads a node with where it sits, what it is, who it is for, and each step in words', () => {
+    const journey: RegisterNode = {
+      unit: { key: 'journey:study:visa:client', title: "Study Visa: the client's side", level: 'unit', kind: 'journey', excluded: null,
+        description: 'Walk the journey as the client.', audiences: ['client'],
+        path: [{ key: 'suite:applications', title: 'Client applications' }, { key: 'feature:applications.study', title: 'Study' }] },
+      coverage: { atomics: 1, tested: 0, percent: 0, ux: { atomics: 1, tested: 0, percent: 0 } },
+      children: [{ key: 'journey:study:visa:client#step-01', title: 'Step 1: Eligibility Check', description: 'The client: review the criteria', excluded: null, tested: false, ux_tested: false }],
+      children_shown: '1 of 1', holders: [], scenarios: [], last_runs: [],
+    };
+    render(<RegisterNodePanel node={journey} showKeys={false} phase="ux" />);
+
+    expect(screen.getByText('Client applications › Study · Journey')).toBeTruthy();
+    expect(screen.getByText('Walk the journey as the client.')).toBeTruthy();
+    expect(screen.getByLabelText('Who it is for').textContent).toContain('Clients');
+    expect(screen.getByText('The client: review the criteria')).toBeTruthy();
+    expect(screen.queryByText('journey:study:visa:client')).toBeNull();
+  });
+});

@@ -1,7 +1,7 @@
 import React from 'react';
 
 import { AtomicStrip } from './AtomicStrip';
-import { isAtomicChild, KIND_LABEL, PHASE_LABEL, shareFor, type RegisterNode, type RegisterPhase } from './types';
+import { AUDIENCE_LABEL, isAtomicChild, KIND_LABEL, PHASE_LABEL, shareFor, type RegisterNode, type RegisterPhase } from './types';
 
 export interface RegisterNodePanelProps {
   node: RegisterNode;
@@ -58,8 +58,21 @@ export function RegisterNodePanel({ node, renderActions, nameOf = (id) => id, on
     <section className="space-y-5" aria-label={unit.title}>
       <header className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
-          <p className="text-xs text-slate-500">{kind}</p>
+          <p className="text-xs text-slate-500">
+            {unit.path && unit.path.length > 0 ? `${unit.path.map((p) => p.title).join(' › ')} · ${kind}` : kind}
+          </p>
           <h3 className="mt-0.5 text-lg font-semibold leading-snug text-slate-800">{unit.title}</h3>
+          {unit.description && <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{unit.description}</p>}
+          {unit.audiences && unit.audiences.length > 0 && (
+            <p className="mt-2 flex flex-wrap items-center gap-1.5" aria-label="Who it is for">
+              <span className="text-xs text-slate-500">For</span>
+              {unit.audiences.map((a) => (
+                <span key={a} className="whitespace-nowrap rounded-full bg-[#4361EE]/10 px-2 py-0.5 text-xs text-[#4361EE]">
+                  {AUDIENCE_LABEL[a] ?? a}
+                </span>
+              ))}
+            </p>
+          )}
           {showKeys && <p className="mt-1 break-all text-xs text-slate-400">{unit.key}</p>}
         </div>
         {renderActions?.(node)}
@@ -103,10 +116,17 @@ export function RegisterNodePanel({ node, renderActions, nameOf = (id) => id, on
             {node.children.map((c) => (
               <li key={c.key} className="flex items-center gap-3 py-2">
                 {isAtomicChild(c) ? (
-                  <CheckRow title={c.title} excluded={c.excluded} dev={c.tested === true} ux={c.ux_tested ?? null} phase={phase} />
+                  <CheckRow title={c.title} description={c.description ?? null} excluded={c.excluded} dev={c.tested === true} ux={c.ux_tested ?? null} phase={phase} />
                 ) : (
                   <button type="button" onClick={() => onOpen?.(c.key)} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-[#4361EE]/40">
-                    <span className="min-w-0 flex-1 truncate text-sm text-slate-700">{c.title}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm text-slate-700">{c.title}</span>
+                      {c.description && (
+                        <span title={c.description} className="block truncate text-xs text-slate-500">
+                          {c.description}
+                        </span>
+                      )}
+                    </span>
                     <AtomicStrip {...shareFor(c, phase)} max={10} wrap={false} className="shrink-0" />
                   </button>
                 )}
@@ -165,7 +185,7 @@ export function RegisterNodePanel({ node, renderActions, nameOf = (id) => id, on
 }
 
 /** One check: its developer state, and its UI/UX state when a person sees it. The viewer's phase reads first. */
-function CheckRow({ title, excluded, dev, ux, phase }: { title: string; excluded: string | null; dev: boolean; ux: boolean | null; phase: RegisterPhase }): React.JSX.Element {
+function CheckRow({ title, description, excluded, dev, ux, phase }: { title: string; description: string | null; excluded: string | null; dev: boolean; ux: boolean | null; phase: RegisterPhase }): React.JSX.Element {
   const mine = phase === 'ux' ? ux === true : dev;
   const word = excluded
     ? 'Not tested here'
@@ -186,7 +206,10 @@ function CheckRow({ title, excluded, dev, ux, phase }: { title: string; excluded
   return (
     <>
       <span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-full ${excluded ? 'bg-slate-300' : mine ? 'bg-[#4361EE]' : 'border border-slate-300 bg-white'}`} />
-      <span className="min-w-0 flex-1 text-sm text-slate-700">{title}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm text-slate-700">{title}</span>
+        {description && <span className="block text-xs leading-relaxed text-slate-500">{description}</span>}
+      </span>
       <span className="shrink-0 text-xs text-slate-500">{word}</span>
     </>
   );
