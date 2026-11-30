@@ -44,6 +44,40 @@ export interface RegisterChild extends Partial<Omit<RegisterShare, 'tested'>>, R
   level?: RegisterLevel;
 }
 
+/** What one expectation of a behaviour check is about; a runner knows how to check each. */
+export type ExpectKind = 'http' | 'record' | 'notification' | 'email' | 'banner' | 'visible' | 'toast' | 'console';
+
+export const EXPECT_LABEL: Record<string, string> = {
+  http: 'The request',
+  record: 'The records',
+  notification: 'Who is told',
+  email: 'Email',
+  banner: 'Dashboards',
+  visible: 'On screen',
+  toast: 'Message',
+  console: 'Page errors',
+};
+
+/** A behaviour check: where it starts, where it happens, what is done and what to expect (qa-kit v0.8.0). */
+export interface BehaviourSpec {
+  start: string[];
+  where: string[];
+  do: string[];
+  expect: Array<{ kind: ExpectKind | string; text: string }>;
+  variant?: string;
+}
+
+/** behaviour: what it must do; access: who may reach it (roles, 403/404/422); check: anything else the code says. */
+export type CheckGroup = 'behaviour' | 'access' | 'check';
+
+export interface RegisterCheckFields {
+  kind?: string;
+  group?: CheckGroup;
+  spec?: BehaviourSpec;
+  /** The checks it builds on, by name (keys only for developers). */
+  builds_on?: Array<{ key: string | null; title: string }>;
+}
+
 export interface RegisterHolder {
   unit_key: string;
   tester: string;
@@ -85,7 +119,9 @@ export interface RegisterNode {
   };
   coverage: RegisterShare;
   /** A check carries `tested` (developers) and `ux_tested` (UI/UX; null when nobody sees it) as booleans. */
-  children: Array<RegisterChild & { tested?: boolean | number; ux_tested?: boolean | null }>;
+  children: Array<RegisterChild & RegisterCheckFields & { tested?: boolean | number; ux_tested?: boolean | null }>;
+  /** For a code part: the behaviour checks that exercise it (what the feature must do through it). */
+  exercised_by?: Array<{ key: string | null; title: string; tested: boolean }>;
   children_shown: string;
   holders: RegisterHolder[];
   scenarios: RegisterScenarioRow[];

@@ -1,7 +1,8 @@
 import React from 'react';
 
 import { AtomicStrip } from './AtomicStrip';
-import { AUDIENCE_LABEL, isAtomicChild, KIND_LABEL, PHASE_LABEL, shareFor, type RegisterNode, type RegisterPhase } from './types';
+import { PanelChecks } from './PanelChecks';
+import { AUDIENCE_LABEL, KIND_LABEL, PHASE_LABEL, shareFor, type RegisterNode, type RegisterPhase } from './types';
 
 export interface RegisterNodePanelProps {
   node: RegisterNode;
@@ -16,7 +17,11 @@ export interface RegisterNodePanelProps {
   phase?: RegisterPhase;
   /** Show keys and scenario codes. Off for non-technical testers, who never see them. */
   showKeys?: boolean;
+  /** The product's menu for ONE check (claim, run with Porter, walk it in my browser, ask, copy). */
+  renderCheckActions?: (check: Child, node: RegisterNode) => React.ReactNode;
 }
+
+type Child = RegisterNode['children'][number];
 
 const VERDICT: Record<string, string> = {
   passed: 'bg-emerald-50 text-emerald-700',
@@ -46,7 +51,7 @@ function Progress({ label, atomics, tested, strong }: { label: string; atomics: 
  * part, each check with its state), the scenarios that cover it and its last runs. It never writes: actions come from
  * the product (`renderActions`), which hands them to Porter's confirm cards.
  */
-export function RegisterNodePanel({ node, renderActions, nameOf = (id) => id, onOpenScenario, onOpen, phase = 'dev', showKeys = true }: RegisterNodePanelProps): React.JSX.Element {
+export function RegisterNodePanel({ node, renderActions, nameOf = (id) => id, onOpenScenario, onOpen, phase = 'dev', showKeys = true, renderCheckActions }: RegisterNodePanelProps): React.JSX.Element {
   const { unit, coverage } = node;
   const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '');
   const dev = shareFor(coverage, 'dev');
@@ -107,35 +112,7 @@ export function RegisterNodePanel({ node, renderActions, nameOf = (id) => id, on
         </p>
       )}
 
-      <div>
-        <h4 className="text-sm font-semibold text-slate-700">{unit.level === 'unit' ? 'Checks' : 'Inside it'}</h4>
-        {node.children.length === 0 ? (
-          <p className="mt-2 text-sm text-slate-500">Nothing inside this yet.</p>
-        ) : (
-          <ul className="mt-2 divide-y divide-slate-100">
-            {node.children.map((c) => (
-              <li key={c.key} className="flex items-center gap-3 py-2">
-                {isAtomicChild(c) ? (
-                  <CheckRow title={c.title} description={c.description ?? null} excluded={c.excluded} dev={c.tested === true} ux={c.ux_tested ?? null} phase={phase} />
-                ) : (
-                  <button type="button" onClick={() => onOpen?.(c.key)} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-[#4361EE]/40">
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm text-slate-700">{c.title}</span>
-                      {c.description && (
-                        <span title={c.description} className="block truncate text-xs text-slate-500">
-                          {c.description}
-                        </span>
-                      )}
-                    </span>
-                    <AtomicStrip {...shareFor(c, phase)} max={10} wrap={false} className="shrink-0" />
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-        <p className="mt-1 text-xs text-slate-400">Showing {node.children_shown}.</p>
-      </div>
+      <PanelChecks node={node} phase={phase} onOpen={onOpen} renderCheckActions={renderCheckActions} />
 
       <div>
         <h4 className="text-sm font-semibold text-slate-700">Scenarios</h4>
@@ -181,36 +158,5 @@ export function RegisterNodePanel({ node, renderActions, nameOf = (id) => id, on
         )}
       </div>
     </section>
-  );
-}
-
-/** One check: its developer state, and its UI/UX state when a person sees it. The viewer's phase reads first. */
-function CheckRow({ title, description, excluded, dev, ux, phase }: { title: string; description: string | null; excluded: string | null; dev: boolean; ux: boolean | null; phase: RegisterPhase }): React.JSX.Element {
-  const mine = phase === 'ux' ? ux === true : dev;
-  const word = excluded
-    ? 'Not tested here'
-    : phase === 'ux'
-      ? ux
-        ? 'Tried'
-        : dev
-          ? 'Ready to try'
-          : 'Waiting for the developers'
-      : dev
-        ? ux === null
-          ? 'Passed'
-          : ux
-            ? 'Passed, tried by UI/UX'
-            : 'Passed, UI/UX next'
-        : 'Not tested yet';
-
-  return (
-    <>
-      <span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-full ${excluded ? 'bg-slate-300' : mine ? 'bg-[#4361EE]' : 'border border-slate-300 bg-white'}`} />
-      <span className="min-w-0 flex-1">
-        <span className="block text-sm text-slate-700">{title}</span>
-        {description && <span className="block text-xs leading-relaxed text-slate-500">{description}</span>}
-      </span>
-      <span className="shrink-0 text-xs text-slate-500">{word}</span>
-    </>
   );
 }
