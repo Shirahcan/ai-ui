@@ -77,11 +77,36 @@ function emphasised(text: string): React.ReactNode[] {
 
 const URL_PATTERN = /(https?:\/\/[^\s<>"')\]]+)/g;
 
+const ACTION_PATTERN = /(\[[^\]\n]{1,40}\]\(https?:\/\/[^\s)]+\))/g;
+
 /**
  * Web addresses in a line drawn as links that open in a new tab (2026-12-01: an operation that made a file returned
- * its download link as plain text the tester had to copy). A trailing full stop or comma stays text.
+ * its download link as plain text the tester had to copy). `[Download](url)` is drawn as a button instead: an
+ * operation offers what a person does next ("Download", "Preview") without showing anyone an address (owner
+ * 2026-12-01: "a download (and maybe preview) button ... instead of the URL"). A trailing full stop stays text.
  */
 export function linked(text: string): React.ReactNode[] {
+  return text.split(ACTION_PATTERN).map((chunk, c) => {
+    const action = c % 2 === 1 ? /^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/.exec(chunk) : null;
+    if (action) {
+      return (
+        <a
+          key={`a${c}`}
+          href={action[2]}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mx-0.5 inline-block whitespace-nowrap rounded-full border border-[var(--term-accent)] px-2.5 py-0.5 text-[12px] font-semibold text-[var(--term-accent)] no-underline outline-none hover:bg-[var(--term-accent)] hover:text-[var(--term-bg,#fff)] focus-visible:ring-1 focus-visible:ring-[var(--term-accent)]"
+        >
+          {action[1]}
+        </a>
+      );
+    }
+
+    return <React.Fragment key={`t${c}`}>{addresses(chunk)}</React.Fragment>;
+  });
+}
+
+function addresses(text: string): React.ReactNode[] {
   return text.split(URL_PATTERN).map((part, i) => {
     if (i % 2 === 0) return <React.Fragment key={i}>{part}</React.Fragment>;
     const url = part.replace(/[.,;:]+$/, '');

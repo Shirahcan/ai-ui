@@ -18,6 +18,15 @@ describe('linked', () => {
     expect(screen.getByText(/Made a test passport/).textContent).toMatch(/signature=ab\.$/);
   });
 
+  it('draws [Label](url) as a button and never shows the address', () => {
+    render(<p>{linked('Made a test passport for Lina. [Download](https://api.example.test/d?s=1) [Preview](https://api.example.test/p?s=2)')}</p>);
+
+    const download = screen.getByRole('link', { name: 'Download' });
+    expect(download.getAttribute('href')).toBe('https://api.example.test/d?s=1');
+    expect(screen.getByRole('link', { name: 'Preview' }).getAttribute('href')).toBe('https://api.example.test/p?s=2');
+    expect(screen.queryByText(/api\.example\.test/)).toBeNull();
+  });
+
   it('leaves a line with no address as it was', () => {
     render(<p>{linked('Moved 12 dates on the case.')}</p>);
     expect(screen.queryByRole('link')).toBeNull();
