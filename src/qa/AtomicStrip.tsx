@@ -1,9 +1,9 @@
 import React from 'react';
 
 /**
- * Coverage drawn as its atomic units, one cell each: tested in the accent, untested in slate. A tester sees WHICH
- * share is untested at a glance, not only a percentage. Past `max` cells it groups atoms per cell (a cell is tested
- * when every atom in it is), and says so in its label.
+ * Coverage drawn as its checks, one mark each: passed in the accent, not yet in slate. A tester sees WHICH share is
+ * left at a glance, not only a percentage. Past `max` marks it groups checks per mark (a mark is filled when every
+ * check in it passed), and says so in its label.
  */
 export function AtomicStrip({ atomics, tested, max = 40, wrap = true, className = '' }: { atomics: number; tested: number; max?: number; /** False keeps it on one line, for a row whose label needs the width. */ wrap?: boolean; className?: string }): React.JSX.Element {
   if (atomics <= 0) {
@@ -12,7 +12,7 @@ export function AtomicStrip({ atomics, tested, max = 40, wrap = true, className 
   const cells = Math.min(atomics, max);
   const per = atomics / cells;
   const full = Math.floor(tested / per);
-  const label = `${tested} of ${atomics} atomic unit${atomics === 1 ? '' : 's'} tested${per > 1 ? `, about ${Math.round(per)} per mark` : ''}`;
+  const label = `${tested} of ${atomics} check${atomics === 1 ? '' : 's'} passed${per > 1 ? `, about ${Math.round(per)} per mark` : ''}`;
 
   return (
     <span role="img" aria-label={label} title={label} className={`inline-flex ${wrap ? 'flex-wrap' : 'flex-nowrap'} items-center gap-[2px] ${className}`}>

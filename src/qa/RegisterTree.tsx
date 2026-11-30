@@ -1,38 +1,45 @@
 import React, { useCallback, useState } from 'react';
 
 import { AtomicStrip } from './AtomicStrip';
-import { isAtomicChild, type RegisterNode, type RegisterSuite } from './types';
+import { isAtomicChild, shareFor, type RegisterNode, type RegisterPhase, type RegisterSuite } from './types';
 
 export interface RegisterTreeProps {
   suites: RegisterSuite[];
-  /** Loads a suite's features or a feature's units (the product's register API). */
+  /** Loads an area's features or a feature's parts (the product's register API). */
   fetchNode: (key: string) => Promise<RegisterNode>;
-  /** A unit (or any row) was chosen: the product shows its panel. */
+  /** A part (or any row) was chosen: the product shows its panel. */
   onOpen: (key: string) => void;
   selectedKey?: string | null;
+  /** Which testing the rows show: developer testing (every check) or UI/UX testing (what a person sees). */
+  phase?: RegisterPhase;
 }
 
 type Row = { key: string; title: string; atomics: number; tested: number; excluded: string | null };
 
 /**
- * The test register as a tree: suites, then their features, then their units, each loaded when it is opened. Every row
- * carries its coverage as an atomic strip. Choosing a unit hands it to `onOpen`; its atomic units live in the panel.
+ * The test register as a tree: areas, then their features, then their parts, each loaded when it is opened. Every row
+ * carries its progress in `phase` as a strip of checks. Choosing a part hands it to `onOpen`; its checks live in the
+ * panel.
  */
-export function RegisterTree({ suites, fetchNode, onOpen, selectedKey = null }: RegisterTreeProps): React.JSX.Element {
+export function RegisterTree({ suites, fetchNode, onOpen, selectedKey = null, phase = 'dev' }: RegisterTreeProps): React.JSX.Element {
   if (suites.length === 0) {
-    return <p className="px-3 py-6 text-sm text-slate-500">The register is empty. Read the code into it (qa:register-extract), then come back.</p>;
+    return (
+      <p className="px-3 py-6 text-sm text-slate-500">
+        {phase === 'ux' ? 'Nothing is ready for you to try yet. It shows here once the developers have tested it.' : 'The register is empty. A developer fills it from the code; then come back.'}
+      </p>
+    );
   }
 
   return (
     <ul className="space-y-1" role="tree" aria-label="Test register">
       {suites.map((s) => (
-        <Branch key={s.key} row={{ ...s, excluded: null }} depth={0} fetchNode={fetchNode} onOpen={onOpen} selectedKey={selectedKey} />
+        <Branch key={s.key} row={{ key: s.key, title: s.title, ...shareFor(s, phase), excluded: null }} depth={0} fetchNode={fetchNode} onOpen={onOpen} selectedKey={selectedKey} phase={phase} />
       ))}
     </ul>
   );
 }
 
-function Branch({ row, depth, fetchNode, onOpen, selectedKey }: { row: Row; depth: number } & Omit<RegisterTreeProps, 'suites'>): React.JSX.Element {
+function Branch({ row, depth, fetchNode, onOpen, selectedKey, phase = 'dev' }: { row: Row; depth: number } & Omit<RegisterTreeProps, 'suites'>): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const [children, setChildren] = useState<Row[] | null>(null);
   const [shown, setShown] = useState('');
@@ -50,14 +57,12 @@ function Branch({ row, depth, fetchNode, onOpen, selectedKey }: { row: Row; dept
       setError(null);
       fetchNode(row.key)
         .then((node) => {
-          setChildren(node.children.filter((c) => !isAtomicChild(c)).map((c) => ({
-            key: c.key, title: c.title, atomics: c.atomics ?? 0, tested: typeof c.tested === 'number' ? c.tested : 0, excluded: c.excluded,
-          })));
+          setChildren(node.children.filter((c) => !isAtomicChild(c)).map((c) => ({ key: c.key, title: c.title, ...shareFor(c, phase), excluded: c.excluded })));
           setShown(node.children_shown);
         })
         .catch((e: unknown) => setError(e instanceof Error ? e.message : 'This part of the register could not be read.'));
     }
-  }, [leaf, open, children, fetchNode, onOpen, row.key]);
+  }, [leaf, open, children, fetchNode, onOpen, row.key, phase]);
 
   const selected = selectedKey === row.key;
 
@@ -76,7 +81,7 @@ function Branch({ row, depth, fetchNode, onOpen, selectedKey }: { row: Row; dept
             </>
           )}
         </button>
-        {/* A unit opens on its row; the spacer keeps its percentage in line with the rows that have Details. */}
+        {/* A part opens on its row; the spacer keeps its percentage in line with the rows that have Details. */}
         {leaf && <span aria-hidden className="mr-2 w-[3.75rem] shrink-0" />}
         {!leaf && (
           <button type="button" onClick={() => onOpen(row.key)} className="mr-2 shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-xs text-[#4361EE] outline-none hover:bg-[#4361EE]/10 focus-visible:ring-2 focus-visible:ring-[#4361EE]/40">
@@ -89,7 +94,7 @@ function Branch({ row, depth, fetchNode, onOpen, selectedKey }: { row: Row; dept
           {error && <li className="px-3 py-2 text-xs text-red-600" style={{ paddingLeft: (depth + 1) * 16 + 12 }}>{error}</li>}
           {children === null && !error && <li className="px-3 py-2 text-xs text-slate-400" style={{ paddingLeft: (depth + 1) * 16 + 12 }}>Loading…</li>}
           {children?.length === 0 && <li className="px-3 py-2 text-xs text-slate-400" style={{ paddingLeft: (depth + 1) * 16 + 12 }}>Nothing under this yet.</li>}
-          {children?.map((c) => <Branch key={c.key} row={c} depth={depth + 1} fetchNode={fetchNode} onOpen={onOpen} selectedKey={selectedKey} />)}
+          {children?.map((c) => <Branch key={c.key} row={c} depth={depth + 1} fetchNode={fetchNode} onOpen={onOpen} selectedKey={selectedKey} phase={phase} />)}
           {children && shown && !shown.startsWith(`${children.length} of ${children.length}`) && (
             <li className="px-3 py-1 text-xs text-slate-400" style={{ paddingLeft: (depth + 1) * 16 + 12 }}>Showing {shown}. Ask Porter for the rest by name.</li>
           )}

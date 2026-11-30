@@ -28,7 +28,7 @@ describe('RegisterTree', () => {
     const onOpen = vi.fn();
     render(<RegisterTree suites={[{ key: 'suite:lmia', title: 'LMIA application', atomics: 4, tested: 1, percent: 25 }]} fetchNode={fetchNode} onOpen={onOpen} />);
 
-    expect(screen.getByRole('img', { name: '1 of 4 atomic units tested' })).toBeTruthy();
+    expect(screen.getByRole('img', { name: '1 of 4 checks passed' })).toBeTruthy();
     fireEvent.click(screen.getByText('LMIA application'));
     await waitFor(() => expect(screen.getByText('Roles')).toBeTruthy());
     expect(fetchNode).toHaveBeenCalledWith('suite:lmia');
@@ -46,11 +46,38 @@ describe('RegisterNodePanel', () => {
   it('shows each atomic unit with its state, the holder, a failed draft and the run that filed a finding', () => {
     render(<RegisterNodePanel node={unit} nameOf={(id) => (id === 'u1' ? 'Sofia' : id)} renderActions={() => <button type="button">Actions</button>} />);
 
-    expect(screen.getByText('Tested')).toBeTruthy();
-    expect(screen.getByText('Untested')).toBeTruthy();
-    expect(screen.getByText(/Sofia holds this until/)).toBeTruthy();
+    expect(screen.getByText('Passed')).toBeTruthy();
+    expect(screen.getByText('Not tested yet')).toBeTruthy();
+    expect(screen.getByText(/Sofia is testing this for developer testing until/)).toBeTruthy();
+    expect(screen.getByText('route:POST roles')).toBeTruthy();
     expect(screen.getByText(/The draft failed: AI is switched off/)).toBeTruthy();
-    expect(screen.getByText('Finding filed')).toBeTruthy();
+    expect(screen.getByText('Problem reported')).toBeTruthy();
     expect(screen.getByText('Actions')).toBeTruthy();
+  });
+
+  it('shows a non-technical tester only their phase, in plain words, with no keys', () => {
+    const page: RegisterNode = {
+      unit: { key: 'page:/client/notes', title: 'Notes page', level: 'unit', kind: 'page', excluded: null, visible: true },
+      coverage: { atomics: 2, tested: 2, percent: 100, ux: { atomics: 2, tested: 1, percent: 50 } },
+      children: [
+        { key: 'page:/client/notes#state:empty', title: 'Says what to do when there is nothing yet', excluded: null, tested: true, ux_tested: true },
+        { key: 'page:/client/notes#state:error', title: 'Explains a failure', excluded: null, tested: true, ux_tested: false },
+      ],
+      children_shown: '2 of 2', holders: [], scenarios: [{ key: 'CLI-NOTE-001', title: 'Open your notes', status: 'approved', priority: 'P1', version: 2, drafting: false, drafting_error: null }], last_runs: [],
+    };
+    render(<RegisterNodePanel node={page} phase="ux" showKeys={false} />);
+
+    expect(screen.getByText('Page')).toBeTruthy();
+    expect(screen.getByText(/UI\/UX testing: 1 of 2 checks passed/)).toBeTruthy();
+    expect(screen.getByText('Tried')).toBeTruthy();
+    expect(screen.getByText('Ready to try')).toBeTruthy();
+    expect(screen.getByText('Ready')).toBeTruthy();
+    expect(screen.queryByText('page:/client/notes')).toBeNull();
+    expect(screen.queryByText('CLI-NOTE-001')).toBeNull();
+  });
+
+  it('draws the tree in the UI/UX phase from its own numbers', () => {
+    render(<RegisterTree phase="ux" suites={[{ key: 's', title: 'Client journey', atomics: 9, tested: 9, percent: 100, ux: { atomics: 3, tested: 1, percent: 33 } }]} fetchNode={vi.fn()} onOpen={vi.fn()} />);
+    expect(screen.getByRole('img', { name: '1 of 3 checks passed' })).toBeTruthy();
   });
 });
