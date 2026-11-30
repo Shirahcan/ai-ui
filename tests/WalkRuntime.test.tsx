@@ -1,7 +1,7 @@
 import React from 'react';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { WalkRuntime } from '../src/qa/walk/WalkRuntime';
+import { WalkRuntime, WALK_NUDGE_EVENT } from '../src/qa/walk/WalkRuntime';
 import { find } from '../src/qa/walk/targets';
 import { fromPath } from '../src/qa/walk/runner';
 import type { Walk, WalkAdapter, WalkOutcome, WalkStep } from '../src/qa/walk/types';
@@ -133,5 +133,33 @@ describe('WalkRuntime', () => {
     expect(seen[0]?.status).toBe('failed');
     expect(seen[0]?.error).toContain('No button "Request instalments"');
     expect(seen[0]?.error).toContain('"Ask to pay in instalments"');
+  });
+});
+
+describe('WalkRuntime polling', () => {
+  it('asks rarely while nothing runs, and at once when nudged', async () => {
+    vi.useFakeTimers();
+    try {
+      const live = vi.fn(async () => ({ walk: null, writing: null }));
+      const adapter = { live, record: vi.fn(), stop: vi.fn(), specimen: vi.fn(), navigate: vi.fn(), whoAmI: () => null, actAs: vi.fn() } as unknown as WalkAdapter;
+      render(<WalkRuntime adapter={adapter} pollMs={1000} idlePollMs={15000} />);
+      await vi.advanceTimersByTimeAsync(10);
+      expect(live).toHaveBeenCalledTimes(1);
+
+      // Idle: no second ask within 14 seconds, where an active walk would have been asked 14 times.
+      await vi.advanceTimersByTimeAsync(14000);
+      expect(live).toHaveBeenCalledTimes(1);
+
+      // A walk started on this page: the runtime asks now, and keeps one timer, not two.
+      await act(async () => {
+        window.dispatchEvent(new Event(WALK_NUDGE_EVENT));
+      });
+      await vi.advanceTimersByTimeAsync(10);
+      expect(live).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(15000);
+      expect(live).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

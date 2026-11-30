@@ -8,7 +8,7 @@ export { CheckRow, PanelChecks } from './PanelChecks';
 export type { RegisterNodePanelProps } from './RegisterNodePanel';
 export { AUDIENCE_LABEL, EXPECT_LABEL, isAtomicChild, KIND_LABEL, opensFurther, PHASE_LABEL, shareFor } from './types';
 export type { BehaviourSpec, CheckGroup, ExpectKind, RegisterCheckFields, RegisterChild, RegisterCount, RegisterHolder, RegisterLevel, RegisterNode, RegisterPhase, RegisterRunRow, RegisterScenarioRow, RegisterShare, RegisterSuite, RegisterWords } from './types';
-export { WalkRuntime } from './walk/WalkRuntime';
+export { WalkRuntime, WALK_NUDGE_EVENT } from './walk/WalkRuntime';
 export type { WalkRuntimeProps } from './walk/WalkRuntime';
 export { onServer as walkStepOnServer } from './walk/types';
 export type { Walk, WalkAdapter, WalkOutcome, WalkStatus, WalkStep, WalkStepResult, WalkStepStatus, WalkTarget, WalkWriting } from './walk/types';

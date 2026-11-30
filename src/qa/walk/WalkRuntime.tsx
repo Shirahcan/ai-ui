@@ -9,7 +9,12 @@ export interface WalkRuntimeProps {
   adapter: WalkAdapter;
   /** How often to ask for the walk while the server takes its steps or Porter writes. */
   pollMs?: number;
+  /** How often to ask when nothing is running: every admin page mounts this, so idle asks stay rare (1.80.0). */
+  idlePollMs?: number;
 }
+
+/** Fire this on window after starting a walk, so the runtime asks at once rather than at its next idle tick. */
+export const WALK_NUDGE_EVENT = 'qa-walk:nudge';
 
 type Phase = 'idle' | 'writing' | 'stepping' | 'server' | 'switching' | 'paused' | 'ended';
 
@@ -31,7 +36,7 @@ const ENDED: Record<string, string> = {
  *
  * Renders nothing until a walk is live or being written. Pause holds this tab between steps; Stop ends the walk.
  */
-export function WalkRuntime({ adapter, pollMs = 2000 }: WalkRuntimeProps) {
+export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: WalkRuntimeProps) {
   const [walk, setWalk] = useState<Walk | null>(null);
   const [writing, setWriting] = useState<WalkWriting | null>(null);
   const [phase, setPhase] = useState<Phase>('idle');
@@ -41,12 +46,15 @@ export function WalkRuntime({ adapter, pollMs = 2000 }: WalkRuntimeProps) {
   const busy = useRef(false);
   const lastAction = useRef(0);
   const alive = useRef(true);
+  // Whether the last ask found something running (a tab walk, or Porter writing one): then ask often.
+  const active = useRef(false);
 
   const tick = useCallback(async () => {
     if (busy.current) return;
     busy.current = true;
     try {
       const live = await adapter.live();
+      active.current = live.writing?.state === 'writing' || (live.walk !== null && LIVE.includes(live.walk.status));
       setWriting(live.writing);
       const w = live.walk;
       if (!w || w.engine !== 'tab') {
@@ -100,15 +108,27 @@ export function WalkRuntime({ adapter, pollMs = 2000 }: WalkRuntimeProps) {
     alive.current = true;
     let timer: ReturnType<typeof setTimeout>;
     const loop = async () => {
+      clearTimeout(timer);
       await tick();
-      if (alive.current) timer = setTimeout(loop, pollMs);
+      // A nudge can overlap a running loop: only ever one timer pending.
+      clearTimeout(timer);
+      if (alive.current) timer = setTimeout(loop, active.current ? pollMs : idlePollMs);
     };
+    // A walk just started here, or the tab came back into view: ask now.
+    const now = () => void loop();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') now();
+    };
+    window.addEventListener(WALK_NUDGE_EVENT, now);
+    document.addEventListener('visibilitychange', onVisible);
     void loop();
     return () => {
       alive.current = false;
       clearTimeout(timer);
+      window.removeEventListener(WALK_NUDGE_EVENT, now);
+      document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [tick, pollMs]);
+  }, [tick, pollMs, idlePollMs]);
 
   const stop = async () => {
     if (!walk) return;
