@@ -151,7 +151,9 @@ export function CheckRow({ check, phase }: { check: Child; phase: RegisterPhase 
           : ux
             ? 'Passed, tried by UI/UX'
             : 'Passed, UI/UX next'
-        : 'Not tested yet';
+        : check.runnable === false
+          ? 'Porter cannot run this yet'
+          : 'Not tested yet';
 
   return (
     <>

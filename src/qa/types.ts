@@ -119,9 +119,11 @@ export interface RegisterNode {
   };
   coverage: RegisterShare;
   /** A check carries `tested` (developers) and `ux_tested` (UI/UX; null when nobody sees it) as booleans. */
-  children: Array<RegisterChild & RegisterCheckFields & { tested?: boolean | number; ux_tested?: boolean | null }>;
+  children: Array<RegisterChild & RegisterCheckFields & { tested?: boolean | number; ux_tested?: boolean | null; runnable?: boolean }>;
   /** For a code part: the behaviour checks that exercise it (what the feature must do through it). */
   exercised_by?: Array<{ key: string | null; title: string; tested: boolean }>;
+  /** Checks under this whose kind Porter cannot run yet (named, never counted silently as work nobody can do). */
+  cannot_run?: number;
   children_shown: string;
   holders: RegisterHolder[];
   scenarios: RegisterScenarioRow[];
