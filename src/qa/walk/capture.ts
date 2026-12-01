@@ -114,6 +114,10 @@ export function consoleErrors(id: string): string[] {
 export function forgetWalk(id: string): void {
   try {
     sessionStorage.removeItem(KEY(id));
+    // The steps this tab took (kept so a refused record is re-sent, never acted out twice): done with them now.
+    Object.keys(sessionStorage)
+      .filter((k) => k.startsWith(`qa-walk-done:${id}:`))
+      .forEach((k) => sessionStorage.removeItem(k));
   } catch {
     // nothing kept
   }

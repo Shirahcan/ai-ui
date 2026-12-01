@@ -163,3 +163,49 @@ describe('WalkRuntime polling', () => {
     }
   });
 });
+
+describe('WalkRuntime never acts out a step twice (owner 2026-12-01: "Send request" fired 4 times)', () => {
+  it('two mounted copies and a refused record still click once', async () => {
+    sessionStorage.clear();
+    document.body.innerHTML = `<main><button id="send">Send request</button></main>`;
+    let clicks = 0;
+    document.getElementById('send')!.addEventListener('click', () => {
+      clicks += 1;
+    });
+    let walk: Walk = {
+      id: 'w-twice', unit_key: 'behaviour:x', engine: 'tab', status: 'running', cursor: 0,
+      steps: [step(1, 'click', { target: ['button', 'Send request'] })],
+      acting_as: null, error: null, saved: {}, finding_id: null, results: [], started_at: null, ended_at: null,
+    };
+    let refused = false;
+    const adapter: WalkAdapter = {
+      live: vi.fn(async () => ({ walk: walk.status === 'running' ? walk : null, writing: null })),
+      record: vi.fn(async (_id, idx) => {
+        if (!refused) {
+          refused = true; // the first record is refused, as a stale copy's would be
+          throw new Error('This walk is at step 1, not 0: reload to resume.');
+        }
+        walk = { ...walk, cursor: idx + 1, status: 'passed' };
+        return walk;
+      }),
+      stop: vi.fn(),
+      specimen: vi.fn(),
+      navigate: vi.fn(),
+      whoAmI: () => null,
+      actAs: vi.fn(),
+      titleOf: () => 'Send',
+    };
+
+    await act(async () => {
+      render(
+        <>
+          <WalkRuntime adapter={adapter} pollMs={30} />
+          <WalkRuntime adapter={adapter} pollMs={30} />
+        </>,
+      );
+    });
+    await waitFor(() => expect(walk.status).toBe('passed'), { timeout: 3000 });
+    expect(clicks).toBe(1);
+    expect(adapter.record).toHaveBeenCalledTimes(2);
+  });
+});

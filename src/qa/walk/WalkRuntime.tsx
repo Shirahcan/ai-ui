@@ -5,7 +5,7 @@ import { runTabStep } from './runner';
 import { screenWords, type ScreenWords } from './screen';
 import { shoot } from './shot';
 import { onServer } from './types';
-import type { Walk, WalkAdapter, WalkWriting } from './types';
+import type { Walk, WalkAdapter, WalkOutcome, WalkWriting } from './types';
 
 export interface WalkRuntimeProps {
   adapter: WalkAdapter;
@@ -21,6 +21,33 @@ export const WALK_NUDGE_EVENT = 'qa-walk:nudge';
 type Phase = 'idle' | 'writing' | 'stepping' | 'server' | 'switching' | 'paused' | 'ended';
 
 const LIVE = ['queued', 'running', 'paused'];
+
+/**
+ * ONE walk loop per tab, shared by every mounted copy of the runtime (a layout swap during impersonation can mount two
+ * for a moment). With a per-copy flag both copies took the same step: a click fired twice, and the second request was
+ * refused (owner 2026-12-01: "Send request" fired 4 times and the walk failed on the 409).
+ */
+let tabBusy = false;
+
+const DONE = (walkId: string, idx: number) => `qa-walk-done:${walkId}:${idx}`;
+
+/** The outcome of a step this tab already took, so a refused record re-sends it instead of acting again. */
+function tookAlready(walkId: string, idx: number): WalkOutcome | null {
+  try {
+    const raw = sessionStorage.getItem(DONE(walkId, idx));
+    return raw ? (JSON.parse(raw) as WalkOutcome) : null;
+  } catch {
+    return null;
+  }
+}
+
+function remember(walkId: string, idx: number, outcome: WalkOutcome): void {
+  try {
+    sessionStorage.setItem(DONE(walkId, idx), JSON.stringify(outcome));
+  } catch {
+    // Storage full or blocked: the walk still runs, it just cannot guard a retry.
+  }
+}
 
 const ENDED: Record<string, string> = {
   passed: 'Passed. It now counts as the developer pass.',
@@ -45,15 +72,14 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
   const [note, setNote] = useState<string | null>(null);
   const [hidden, setHidden] = useState(false);
   const paused = useRef(false);
-  const busy = useRef(false);
   const lastAction = useRef(0);
   const alive = useRef(true);
   // Whether the last ask found something running (a tab walk, or Porter writing one): then ask often.
   const active = useRef(false);
 
   const tick = useCallback(async () => {
-    if (busy.current) return;
-    busy.current = true;
+    if (tabBusy) return;
+    tabBusy = true;
     try {
       const live = await adapter.live();
       active.current = live.writing?.state === 'writing' || (live.walk !== null && LIVE.includes(live.walk.status));
@@ -85,18 +111,24 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
           return;
         }
         setPhase('stepping');
-        if (step.verb !== 'expect') lastAction.current = Date.now();
-        const ran = await runTabStep(step, { adapter, walk: current, since: lastAction.current });
-        // What the page showed after the step, so Porter writes the next walk from the screen's real words.
-        let screen: ScreenWords | null = null;
-        try {
-          screen = screenWords();
-        } catch {
-          screen = null;
-        }
-        const outcome = screen ? { ...ran, evidence: { ...ran.evidence, screen } } : ran;
         const idx = current.cursor;
         const walkId = current.id;
+        // A step this tab already took (its record was refused, then retried) is re-sent, never acted out again: a
+        // second click on "Send request" is a second request.
+        let outcome = tookAlready(walkId, idx);
+        if (outcome === null) {
+          if (step.verb !== 'expect') lastAction.current = Date.now();
+          const ran = await runTabStep(step, { adapter, walk: current, since: lastAction.current });
+          // What the page showed after the step, so Porter writes the next walk from the screen's real words.
+          let screen: ScreenWords | null = null;
+          try {
+            screen = screenWords();
+          } catch {
+            screen = null;
+          }
+          outcome = screen ? { ...ran, evidence: { ...ran.evidence, screen } } : ran;
+          remember(walkId, idx, outcome);
+        }
         current = await adapter.record(walkId, idx, outcome);
         if (adapter.screenshot) {
           const keep = adapter.screenshot.bind(adapter);
@@ -119,7 +151,7 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
       // A refused record (409: out of turn, or the server's step) is picked up again on the next tick.
       setNote(e instanceof Error ? e.message : String(e));
     } finally {
-      busy.current = false;
+      tabBusy = false;
     }
   }, [adapter]);
 
