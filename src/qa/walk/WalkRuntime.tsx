@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { installCapture, forgetWalk } from './capture';
 import { runTabStep } from './runner';
-import { screenWords, type ScreenWords } from './screen';
+import { pageControls, screenWords, type ScreenWords } from './screen';
 import { shoot } from './shot';
 import { onServer } from './types';
 import type { Walk, WalkAdapter, WalkOutcome, WalkWriting } from './types';
@@ -18,7 +18,10 @@ export interface WalkRuntimeProps {
 /** Fire this on window after starting a walk, so the runtime asks at once rather than at its next idle tick. */
 export const WALK_NUDGE_EVENT = 'qa-walk:nudge';
 
-type Phase = 'idle' | 'writing' | 'stepping' | 'server' | 'switching' | 'paused' | 'ended';
+type Phase = 'idle' | 'writing' | 'stepping' | 'repairing' | 'server' | 'switching' | 'paused' | 'ended';
+
+/** Steps that act on the page: a miss on one of them can be repaired in place. */
+const ACTIONS = ['click', 'type', 'choose', 'check', 'uncheck', 'upload', 'sign', 'drag', 'press'];
 
 const LIVE = ['queued', 'running', 'paused'];
 
@@ -130,6 +133,25 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
         if (outcome === null) {
           if (step.verb !== 'expect') lastAction.current = Date.now();
           const ran = await runTabStep(step, { adapter, walk: current, since: lastAction.current });
+          // The step named something the page does not have: Porter repairs it in place from what the page offers,
+          // and the walk carries on from here (owner 2026-12-01), instead of the whole walk starting again.
+          if (ran.status === 'failed' && ACTIONS.includes(step.verb) && ran.evidence?.looked_for && adapter.repair) {
+            setPhase('repairing');
+            let repaired = false;
+            try {
+              repaired = await adapter.repair(walkId, idx, { error: ran.error, evidence: ran.evidence, page: pageControls() });
+            } catch {
+              repaired = false;
+            }
+            if (repaired) {
+              const again = (await adapter.live()).walk;
+              if (again && again.id === walkId) {
+                current = again;
+                setWalk(again);
+                continue;
+              }
+            }
+          }
           // What the page showed after the step, so Porter writes the next walk from the screen's real words.
           let screen: ScreenWords | null = null;
           try {
@@ -240,7 +262,7 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
               </p>
               {step ? <code className="mt-2 block whitespace-pre-wrap break-words rounded-lg bg-slate-900/5 px-2 py-1 text-xs text-slate-800">{step.raw}</code> : null}
               <p className="mt-2 text-xs text-slate-500">
-                {phase === 'server' ? 'The server is taking this step…' : phase === 'switching' ? `Switching to ${walk.acting_as}…` : phase === 'paused' ? 'Paused.' : 'Working in this tab…'}
+                {phase === 'repairing' ? 'That step named something this page does not have. Repairing it from what the page offers…' : phase === 'server' ? 'The server is taking this step…' : phase === 'switching' ? `Switching to ${walk.acting_as}…` : phase === 'paused' ? 'Paused.' : 'Working in this tab…'}
               </p>
             </>
           )}

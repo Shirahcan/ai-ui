@@ -266,3 +266,49 @@ describe('WalkRuntime leaves the test person when a walk is over (owner 2026-12-
     await waitFor(() => expect(leave).toHaveBeenCalledTimes(1), { timeout: 3000 });
   });
 });
+
+describe('a missed step is repaired in place (owner 2026-12-01)', () => {
+  it('asks Porter with what the page offers, takes the repaired step at the same place, and never records the miss', async () => {
+    page();
+    let walk: Walk = {
+      id: 'w-rep', unit_key: 'behaviour:finance.instalments#approved-mkt', engine: 'tab', status: 'running', cursor: 0,
+      steps: [
+        step(1, 'click', { target: ['link', 'Send my request'] }, 'tab', 'click link "Send my request"'),
+        step(2, 'expect', { what: 'text', words: 'under review' }, 'tab', 'expect text "under review"'),
+      ],
+      acting_as: null, error: null, saved: {}, finding_id: null, results: [], started_at: null, ended_at: null,
+    };
+    const records: [number, WalkOutcome][] = [];
+    let asked: { page: string } | null = null;
+    const adapter: WalkAdapter = {
+      live: vi.fn(async () => ({ walk: walk.status === 'running' ? walk : null, writing: null })),
+      record: vi.fn(async (_id, idx, outcome) => {
+        records.push([idx, outcome]);
+        walk = { ...walk, cursor: idx + 1, status: idx + 1 >= walk.steps.length ? 'passed' : 'running' };
+        return walk;
+      }),
+      repair: vi.fn(async (_id, idx, failed) => {
+        asked = failed;
+        // The server put the repaired line in place of the missed one.
+        const steps = [...walk.steps];
+        steps.splice(idx, 1, step(1, 'click', { target: ['button', 'Ask to pay in instalments'] }, 'tab', 'click button "Ask to pay in instalments"'));
+        walk = { ...walk, steps };
+        return true;
+      }),
+      stop: vi.fn(),
+      specimen: vi.fn(),
+      navigate: vi.fn(),
+      whoAmI: () => null,
+      actAs: vi.fn(),
+      titleOf: () => 'An admin approves a marketplace request',
+    };
+
+    await act(async () => {
+      render(<WalkRuntime adapter={adapter} pollMs={50} />);
+    });
+    await waitFor(() => expect(walk.status).toBe('passed'), { timeout: 30000 });
+
+    expect(asked!.page).toContain('button "Ask to pay in instalments"');
+    expect(records.map(([idx, o]) => [idx, o.status])).toEqual([[0, 'passed'], [1, 'passed']]);
+  }, 40000);
+});

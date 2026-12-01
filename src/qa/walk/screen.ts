@@ -27,6 +27,40 @@ export interface ScreenWords {
   words: string[];
 }
 
+/**
+ * What the page offers RIGHT NOW, for a repair (owner 2026-12-01): every named control by role, the open dialog first,
+ * then the page's main content, then the rest (navigation). One `role "name"` per line under a heading.
+ */
+export function pageControls(limit = 160): string {
+  const dialog = Array.from(document.querySelectorAll('[role=dialog], [role=alertdialog]')).filter(visible).pop() ?? null;
+  const main = document.querySelector('main');
+  const parts: Array<[string, ParentNode | null]> = [
+    ['In the open dialog', dialog],
+    ['On the page', main],
+    ['Around it (navigation and the rest)', document],
+  ];
+  const seen = new Set<Element>();
+  const out: string[] = [`Page: ${window.location.pathname}`];
+  let count = 0;
+  for (const [title, root] of parts) {
+    if (!root) continue;
+    const lines: string[] = [];
+    for (const [role, selector] of ROLES) {
+      if (role === 'message') continue;
+      for (const el of Array.from(root.querySelectorAll(selector))) {
+        if (count >= limit || seen.has(el) || !visible(el)) continue;
+        seen.add(el);
+        const name = nameOf(el).replace(/\s+/g, ' ').trim().slice(0, 120);
+        if (!name) continue;
+        lines.push(`${role} "${name}"`);
+        count++;
+      }
+    }
+    if (lines.length) out.push(`${title}:`, ...lines);
+  }
+  return out.join('\n');
+}
+
 export function screenWords(limit = 80): ScreenWords {
   const seen = new Set<string>();
   const words: string[] = [];

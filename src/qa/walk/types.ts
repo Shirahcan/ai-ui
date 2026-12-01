@@ -82,6 +82,12 @@ export interface WalkAdapter {
    * tester's again (owner 2026-12-01: runs clean up when done or failed). Called once per walk.
    */
   leave?(): Promise<void>;
+  /**
+   * A step that acts on the page could not find what it named: ask Porter to repair it IN PLACE from what the page
+   * offers (owner 2026-12-01). Resolves true when the walk's steps were repaired (the runtime reads the walk again and
+   * takes the new step at the same place), false when it could not be (the miss is then recorded as before).
+   */
+  repair?(walkId: string, idx: number, failed: { error?: string; evidence: Record<string, unknown>; page: string }): Promise<boolean>;
 }
 
 /** Whether the SERVER takes this step in a tab walk (mirrors ApiWalkEngine::onServer). */
