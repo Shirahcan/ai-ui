@@ -126,8 +126,10 @@ export interface RegisterNode {
   cannot_run?: number;
   children_shown: string;
   holders: RegisterHolder[];
-  scenarios: RegisterScenarioRow[];
-  last_runs: RegisterRunRow[];
+  /** Legacy (owner 2026-12-01: no longer shown); still served for older readers. */
+  scenarios?: RegisterScenarioRow[];
+  /** Legacy (owner 2026-12-01: no longer shown). */
+  last_runs?: RegisterRunRow[];
 }
 
 /** A check (atomic child) carries `tested` as a boolean; any other child carries counts. */

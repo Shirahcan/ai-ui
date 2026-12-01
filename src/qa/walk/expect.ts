@@ -83,7 +83,9 @@ export async function expectTab(args: Record<string, unknown>, ctx: ExpectContex
       const words = String(args.words);
       const hit = () => toasts(ctx.since).some((t) => norm(t.textContent).includes(norm(words)));
       if (await until(hit)) return { status: 'passed', evidence: { toast: words } };
-      const shown = [...new Set(toasts(ctx.since).map((t) => (t.textContent ?? '').trim()).filter(Boolean))];
+      // A toast's title and description are separate nodes: join their words with a space ("Request sent. We'll email you").
+      const words_of = (t: Element) => Array.from(t.querySelectorAll('*')).filter((n) => n.children.length === 0).map((n) => (n.textContent ?? '').trim()).filter(Boolean).join(' ') || (t.textContent ?? '').trim();
+      const shown = [...new Set(toasts(ctx.since).map(words_of).filter(Boolean))];
       // The words may be on the page as an inline notice: then the WALK expected the wrong kind of thing, not the product.
       const inline = pageText().includes(norm(words));
       return {

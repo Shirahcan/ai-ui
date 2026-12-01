@@ -43,15 +43,17 @@ describe('RegisterTree', () => {
 });
 
 describe('RegisterNodePanel', () => {
-  it('shows each atomic unit with its state, the holder, a failed draft and the run that filed a finding', () => {
+  it('shows each atomic unit with its state and the holder, and no longer the legacy scenarios or their runs', () => {
     render(<RegisterNodePanel node={unit} nameOf={(id) => (id === 'u1' ? 'Sofia' : id)} renderActions={() => <button type="button">Actions</button>} />);
 
     expect(screen.getByText('Passed')).toBeTruthy();
     expect(screen.getByText('Not tested yet')).toBeTruthy();
     expect(screen.getByText(/Sofia is testing this for developer testing until/)).toBeTruthy();
     expect(screen.getByText('route:POST roles')).toBeTruthy();
-    expect(screen.getByText(/The draft failed: AI is switched off/)).toBeTruthy();
-    expect(screen.getByText('Problem reported')).toBeTruthy();
+    // Owner 2026-12-01: the legacy scenarios section and its runs were removed.
+    expect(screen.queryByText(/The draft failed/)).toBeNull();
+    expect(screen.queryByText('Problem reported')).toBeNull();
+    expect(screen.queryByText('Scenarios')).toBeNull();
     expect(screen.getByText('Actions')).toBeTruthy();
   });
 
@@ -71,7 +73,7 @@ describe('RegisterNodePanel', () => {
     expect(screen.getByText(/UI\/UX testing: 1 of 2 checks passed/)).toBeTruthy();
     expect(screen.getByText('Tried')).toBeTruthy();
     expect(screen.getByText('Ready to try')).toBeTruthy();
-    expect(screen.getByText('Ready')).toBeTruthy();
+    expect(screen.queryByText('Open your notes')).toBeNull();
     expect(screen.queryByText('page:/client/notes')).toBeNull();
     expect(screen.queryByText('CLI-NOTE-001')).toBeNull();
   });
