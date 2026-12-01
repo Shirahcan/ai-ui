@@ -16,3 +16,13 @@ describe('a slow request is waited for, never called missing (2026-12-01)', () =
     expect(out.evidence).toMatchObject({ request: 'POST /api/proxy/v1/client/cases/c1/journey/instalment-unlock-request -> 200' });
   }, 30_000);
 });
+
+describe('browser notices are not page errors (2026-12-01)', () => {
+  it('ignores the ResizeObserver loop notice and keeps a real error', async () => {
+    const { consoleErrors, installCapture: install } = await import('../src/qa/walk/capture');
+    install('w-ro');
+    window.dispatchEvent(new ErrorEvent('error', { message: 'ResizeObserver loop completed with undelivered notifications.' }));
+    window.dispatchEvent(new ErrorEvent('error', { message: 'TypeError: x is undefined' }));
+    expect(consoleErrors('w-ro')).toEqual(['TypeError: x is undefined']);
+  });
+});

@@ -51,11 +51,20 @@ function seen(method: string, url: string, status: number): void {
   if (requests.length > 300) requests.splice(0, requests.length - 300);
 }
 
+/**
+ * Browser notices that arrive as an `error` event but are not a fault of the page: the ResizeObserver loop notice is
+ * the browser saying it deferred a resize to the next frame (spec-defined, harmless, never seen by the user). It failed
+ * a walk on a page with no error at all (2026-12-01).
+ */
+const NOT_A_FAULT = [/^ResizeObserver loop (completed with undelivered notifications|limit exceeded)/];
+
 function keepError(args: unknown[]): void {
   if (!walkId) return;
+  const said = args.map((a) => (a instanceof Error ? a.message : typeof a === 'string' ? a : JSON.stringify(a))).join(' ');
+  if (NOT_A_FAULT.some((re) => re.test(said.trim()))) return;
   try {
     const list = JSON.parse(sessionStorage.getItem(KEY(walkId)) ?? '[]') as string[];
-    list.push(args.map((a) => (a instanceof Error ? a.message : typeof a === 'string' ? a : JSON.stringify(a))).join(' ').slice(0, 500));
+    list.push(said.slice(0, 500));
     sessionStorage.setItem(KEY(walkId), JSON.stringify(list.slice(-50)));
   } catch {
     // storage blocked or full: the expectation then reads what this page saw only
