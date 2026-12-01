@@ -3,19 +3,60 @@
  * the events a real person's input fires (React only sees a value set through the native setter plus an `input`
  * event), and returns evidence of what it touched.
  */
-import { find, nameOf, nearby, norm, waitFind } from './targets';
+import { find, insideRole, nameOf, nearby, norm, visible, waitFind } from './targets';
 import type { WalkOutcome, WalkTarget } from './types';
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const passed = (evidence: Record<string, unknown>): WalkOutcome => ({ status: 'passed', evidence });
 
+export interface A11yDefect {
+  role: string;
+  name: string;
+  element: string;
+  why: string;
+}
+
+/**
+ * A control a person can SEE but a screen reader cannot reach as what it is (plan walk-reliability 05a): the walk
+ * looked for `button "Submit"` by its role, missed it, and the page has "Submit" on a clickable `<div>`. That is an
+ * accessibility defect in its own right, whatever the walk was meant to prove.
+ */
+export function lookalike(role: string, name: string): A11yDefect | null {
+  const want = norm(name);
+  if (!want) return null;
+  if (['button', 'link', 'tab', 'menuitem', 'checkbox', 'radio', 'switch'].includes(role)) {
+    const el = Array.from(document.body.querySelectorAll('div, span, li, td, p, svg, img, label'))
+      .filter((e) => visible(e) && !insideRole(e, role))
+      .find((e) => {
+        if (norm((e as HTMLElement).innerText ?? e.textContent) !== want) return false;
+        const style = window.getComputedStyle(e);
+        return style.cursor === 'pointer' || e.hasAttribute('tabindex') || e.hasAttribute('onclick');
+      });
+    if (el) {
+      return { role, name, element: `<${el.tagName.toLowerCase()}> with the words "${name}"`, why: `It looks and acts like a ${role}, but a screen reader does not announce it as one, and a keyboard may not reach it.` };
+    }
+  }
+  if (['textbox', 'combobox'].includes(role)) {
+    const field = Array.from(document.body.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]), textarea, select'))
+      .filter((e) => visible(e) && !norm(nameOf(e)))
+      .find((e) => norm(e.parentElement?.textContent).includes(want));
+    if (field) {
+      return { role, name, element: `<${field.tagName.toLowerCase()}> beside the words "${name}"`, why: 'The field has no label, so a screen reader announces it without a name.' };
+    }
+  }
+  return null;
+}
+
 export function missing([role, name]: WalkTarget): WalkOutcome {
   const seen = nearby(role);
+  const a11y = lookalike(role, name);
   return {
     status: 'failed',
-    evidence: { looked_for: `${role} "${name}"`, page: window.location.pathname, nearby: seen },
-    error: `No ${role} "${name}" on ${window.location.pathname}.${seen.length ? ` The page shows: ${seen.map((s) => `"${s}"`).join(', ')}.` : ''}`,
+    evidence: { looked_for: `${role} "${name}"`, page: window.location.pathname, nearby: seen, ...(a11y ? { a11y } : {}) },
+    error:
+      `No ${role} "${name}" on ${window.location.pathname}.${seen.length ? ` The page shows: ${seen.map((s) => `"${s}"`).join(', ')}.` : ''}` +
+      (a11y ? ` There is ${a11y.element}: ${a11y.why}` : ''),
   };
 }
 

@@ -87,6 +87,11 @@ export function find(role: string, name: string, root: ParentNode = document): E
   );
 }
 
+/** Whether an element (or one around it) is announced as this role. */
+export function insideRole(el: Element, role: string): boolean {
+  return el.closest(IMPLICIT[role] ?? `[role=${role}]`) !== null;
+}
+
 /** Up to `ms`, until the target is there (pages render after their data arrives). */
 export async function waitFind(role: string, name: string, ms = 20000): Promise<Element | null> {
   const until = Date.now() + ms;

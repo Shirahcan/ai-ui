@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { installCapture, forgetWalk } from './capture';
 import { runTabStep } from './runner';
+import { screenWords, type ScreenWords } from './screen';
+import { shoot } from './shot';
 import { onServer } from './types';
 import type { Walk, WalkAdapter, WalkWriting } from './types';
 
@@ -84,8 +86,25 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
         }
         setPhase('stepping');
         if (step.verb !== 'expect') lastAction.current = Date.now();
-        const outcome = await runTabStep(step, { adapter, walk: current, since: lastAction.current });
-        current = await adapter.record(current.id, current.cursor, outcome);
+        const ran = await runTabStep(step, { adapter, walk: current, since: lastAction.current });
+        // What the page showed after the step, so Porter writes the next walk from the screen's real words.
+        let screen: ScreenWords | null = null;
+        try {
+          screen = screenWords();
+        } catch {
+          screen = null;
+        }
+        const outcome = screen ? { ...ran, evidence: { ...ran.evidence, screen } } : ran;
+        const idx = current.cursor;
+        const walkId = current.id;
+        current = await adapter.record(walkId, idx, outcome);
+        if (adapter.screenshot) {
+          const keep = adapter.screenshot.bind(adapter);
+          // Fire and forget: a picture is evidence, never a reason to stall or fail the walk.
+          void shoot()
+            .then((image) => (image ? keep(walkId, idx, image) : undefined))
+            .catch(() => undefined);
+        }
         setWalk(current);
         if (step.verb === 'goto' && outcome.status === 'passed') {
           // The page is changing under us: the next tick picks the walk up on the new page.

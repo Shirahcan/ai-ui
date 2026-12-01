@@ -42,10 +42,36 @@ function keepError(args: unknown[]): void {
   }
 }
 
+/** A message (toast, status, alert) and when it first appeared; one already standing when the walk began is 0. */
+export const MESSAGES = '[data-sonner-toast], [role=status], [role=alert], .toast, [data-radix-toast-viewport] li';
+const firstSeen = new WeakMap<Element, number>();
+
+function noteMessages(root: ParentNode, at: number): void {
+  if (root instanceof Element && root.matches(MESSAGES) && !firstSeen.has(root)) firstSeen.set(root, at);
+  root.querySelectorAll?.(MESSAGES).forEach((el) => {
+    if (!firstSeen.has(el)) firstSeen.set(el, at);
+  });
+}
+
+/** When this message first appeared (ms), 0 when it was already on the page as the walk began (a standing banner). */
+export function appearedAt(el: Element): number {
+  return firstSeen.get(el) ?? 0;
+}
+
 export function installCapture(forWalk: string): void {
   walkId = forWalk;
   if (installed || typeof window === 'undefined') return;
   installed = true;
+
+  // Plan walk-reliability 03: a missed toast once listed the standing "You're impersonating" banner as what the page
+  // "said". Messages present now are standing; one that appears later is a reply to something the walk did.
+  noteMessages(document, 0);
+  if (typeof MutationObserver !== 'undefined') {
+    new MutationObserver((changes) => {
+      const at = Date.now();
+      for (const c of changes) c.addedNodes.forEach((n) => n instanceof Element && noteMessages(n, at));
+    }).observe(document.body, { childList: true, subtree: true });
+  }
 
   const realFetch = window.fetch.bind(window);
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {

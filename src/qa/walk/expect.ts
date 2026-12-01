@@ -4,13 +4,12 @@
  * looked for and what it found instead.
  */
 import { missing, sleep } from './actions';
-import { consoleErrors, requestsSince } from './capture';
+import { MESSAGES, appearedAt, consoleErrors, requestsSince } from './capture';
 import { nearby, norm, waitFind } from './targets';
 import type { WalkOutcome, WalkTarget } from './types';
 
 const WAIT = 10000;
 
-const TOASTS = '[data-sonner-toast], [role=status], [role=alert], .toast, [data-radix-toast-viewport] li';
 
 /** The page's words, never the walk's own overlay (it shows the step being checked, words and all). */
 function pageText(): string {
@@ -20,7 +19,9 @@ function pageText(): string {
   return norm(parts.join(' '));
 }
 
-const toasts = () => Array.from(document.querySelectorAll(TOASTS)).filter((t) => !t.closest('[data-walk-overlay]'));
+/** Messages the page showed as a REPLY: a standing banner (there before the walk began) never counts. */
+const toasts = () =>
+  Array.from(document.querySelectorAll(MESSAGES)).filter((t) => !t.closest('[data-walk-overlay]') && (t.matches('[data-sonner-toast]') || appearedAt(t) > 0));
 
 async function until(test: () => boolean, ms = WAIT): Promise<boolean> {
   const end = Date.now() + ms;
@@ -79,7 +80,16 @@ export async function expectTab(args: Record<string, unknown>, ctx: ExpectContex
       const hit = () => toasts().some((t) => norm(t.textContent).includes(norm(words)));
       if (await until(hit)) return { status: 'passed', evidence: { toast: words } };
       const shown = toasts().map((t) => (t.textContent ?? '').trim()).filter(Boolean);
-      return { status: 'failed', evidence: { looked_for: words, toasts: shown }, error: `No message saying "${words}" appeared.${shown.length ? ` It said: ${shown.join(' / ')}` : ''}` };
+      // The words may be on the page as an inline notice: then the WALK expected the wrong kind of thing, not the product.
+      const inline = pageText().includes(norm(words));
+      return {
+        status: 'failed',
+        evidence: { looked_for: words, toasts: shown, on_page_not_as_message: inline },
+        error:
+          `No message saying "${words}" appeared.` +
+          (shown.length ? ` It said: ${shown.join(' / ')}.` : '') +
+          (inline ? ` "${words}" is on the page, but not as a message (an inline notice): expect text instead.` : ''),
+      };
     }
     case 'request': {
       const method = String(args.method);

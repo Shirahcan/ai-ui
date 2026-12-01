@@ -75,6 +75,8 @@ export interface WalkAdapter {
   actAs(email: string): Promise<void>;
   /** A line for the walk's title, e.g. the check's title; defaults to the unit key. */
   titleOf?(unitKey: string): string | undefined;
+  /** Keep a picture of the tab after a step (optional: without it the walk runs with no screenshots). */
+  screenshot?(walkId: string, idx: number, image: Blob): Promise<void>;
 }
 
 /** Whether the SERVER takes this step in a tab walk (mirrors ApiWalkEngine::onServer). */
