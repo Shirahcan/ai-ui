@@ -135,3 +135,15 @@ describe('a section is found by its heading before the same word in a menu (2026
     expect(out.status).toBe('passed');
   });
 });
+
+describe('the section the words are really in (2026-12-01)', () => {
+  it('names it when the walk looked in the wrong one', async () => {
+    document.body.innerHTML = `
+      <header><h1>Study permit application / Payment</h1></header>
+      <div role="region" aria-label="Your instalment request"><p>Your request to pay in instalments was approved.</p></div>`;
+    installCapture('w-found');
+    const out = await expectTab({ what: 'text', words: 'Your request to pay in instalments was approved', within: 'Payment' }, { walkId: 'w-found', since: Date.now() });
+    expect(out.status).toBe('failed');
+    expect(out.evidence?.found_in).toBe('Your instalment request');
+  }, 30_000);
+});

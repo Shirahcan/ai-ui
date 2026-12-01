@@ -56,6 +56,19 @@ function region(anchor: string): HTMLElement | null {
 
 const regionText = (el: HTMLElement) => norm(el.innerText ?? el.textContent ?? '');
 
+/**
+ * The NAME of the section the words are really in: the labelled region (or the heading of the container) closest around
+ * them. Lets a walk that named the wrong section be corrected in place to the right one, the words unchanged.
+ */
+function namedSectionOf(words: string): string | null {
+  const want = norm(words);
+  const holders = Array.from(document.querySelectorAll('[role="region"][aria-label],section[aria-label],[role="alert"][aria-label],[role="status"][aria-label]'))
+    .filter((el) => !el.closest('[data-walk-overlay]') && regionText(el as HTMLElement).includes(want)) as HTMLElement[];
+  // The innermost one: a labelled block inside a labelled page section names the block.
+  const inner = holders.find((el) => !holders.some((o) => o !== el && el.contains(o)));
+  return inner?.getAttribute('aria-label')?.trim() || null;
+}
+
 /** Messages the page showed as a REPLY: a standing banner (there before the walk began) never counts. */
 const toasts = (since = 0) => {
   const now = Array.from(document.querySelectorAll(MESSAGES)).filter((t) => !t.closest('[data-walk-overlay]') && (t.matches('[data-sonner-toast]') || appearedAt(t) > 0));
@@ -95,7 +108,8 @@ export async function expectTab(args: Record<string, unknown>, ctx: ExpectContex
         const el = region(within);
         return el === null
           ? { status: 'failed', evidence: { looked_for: words, within, page: location.pathname }, error: `There is no banner, card or section with "${within}" on ${location.pathname}.` }
-          : { status: 'failed', evidence: { looked_for: words, within, it_shows: regionText(el).slice(0, 400) }, error: `"${words}" is not in the "${within}" banner, card or section.` };
+          : { status: 'failed', evidence: { looked_for: words, within, it_shows: regionText(el).slice(0, 400), ...(namedSectionOf(words) ? { found_in: namedSectionOf(words) } : {}) },
+              error: `"${words}" is not in the "${within}" banner, card or section.` + (namedSectionOf(words) ? ` It is in "${namedSectionOf(words)}".` : '') };
       }
       return (await until(() => pageText().includes(norm(words))))
         ? { status: 'passed', evidence: { found: words } }
