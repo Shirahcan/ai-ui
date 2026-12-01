@@ -52,6 +52,14 @@ function remember(walkId: string, idx: number, outcome: WalkOutcome): void {
   }
 }
 
+function forget(walkId: string, idx: number): void {
+  try {
+    sessionStorage.removeItem(DONE(walkId, idx));
+  } catch {
+    // Nothing remembered to forget.
+  }
+}
+
 const ENDED: Record<string, string> = {
   passed: 'Passed. It now counts as the developer pass.',
   partial: 'Partly checked: some steps need the browser.',
@@ -163,6 +171,10 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
           remember(walkId, idx, outcome);
         }
         current = await adapter.record(walkId, idx, outcome);
+        // The server corrected this step in place and handed it back (owner 2026-12-01: "wasn't it able to correct
+        // in-place?"): what this tab remembered is the OLD line's outcome. Forget it, so the corrected line is taken,
+        // not the old miss re-sent.
+        if (LIVE.includes(current.status) && current.cursor === idx) forget(walkId, idx);
         if (adapter.screenshot) {
           const keep = adapter.screenshot.bind(adapter);
           // Fire and forget: a picture is evidence, never a reason to stall or fail the walk.

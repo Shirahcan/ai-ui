@@ -312,3 +312,41 @@ describe('a missed step is repaired in place (owner 2026-12-01)', () => {
     expect(records.map(([idx, o]) => [idx, o.status])).toEqual([[0, 'passed'], [1, 'passed']]);
   }, 40000);
 });
+
+describe('a step the server corrects in place is taken again, not re-sent as the old miss (owner 2026-12-01)', () => {
+  it('runs the corrected line after the server hands the same step back', async () => {
+    document.body.innerHTML = '<header><h1>Study permit application / Payment</h1></header><div role="region" aria-label="Your instalment request"><p>Your request was approved</p></div>';
+    let walk: Walk = {
+      id: 'w-fix', unit_key: 'behaviour:finance.instalments#approved-mkt', engine: 'tab', status: 'running', cursor: 0,
+      steps: [step(1, 'expect', { what: 'text', words: 'Your request was approved', within: 'Payment' }, 'tab', 'expect text "Your request was approved" in "Payment"')],
+      acting_as: null, error: null, saved: {}, finding_id: null, results: [], started_at: null, ended_at: null,
+    };
+    const records: [number, string][] = [];
+    const adapter: WalkAdapter = {
+      live: vi.fn(async () => ({ walk: walk.status === 'running' ? walk : null, writing: null })),
+      record: vi.fn(async (_id, idx, outcome) => {
+        records.push([idx, outcome.status]);
+        if (outcome.status === 'failed' && records.length === 1) {
+          // The server corrects the section name and re-opens the walk on the same step.
+          walk = { ...walk, cursor: idx, steps: [step(1, 'expect', { what: 'text', words: 'Your request was approved', within: 'Your instalment request' }, 'tab')] };
+          return walk;
+        }
+        walk = { ...walk, cursor: idx + 1, status: outcome.status === 'passed' ? 'passed' : 'failed' };
+        return walk;
+      }),
+      stop: vi.fn(),
+      specimen: vi.fn(),
+      navigate: vi.fn(),
+      whoAmI: () => null,
+      actAs: vi.fn(),
+      titleOf: () => 'An admin approves a marketplace request',
+    };
+
+    await act(async () => {
+      render(<WalkRuntime adapter={adapter} pollMs={50} />);
+    });
+    await waitFor(() => expect(walk.status).not.toBe('running'), { timeout: 40000 });
+
+    expect(records).toEqual([[0, 'failed'], [0, 'passed']]);
+  }, 50000);
+});
