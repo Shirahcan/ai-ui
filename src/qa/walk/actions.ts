@@ -3,7 +3,7 @@
  * the events a real person's input fires (React only sees a value set through the native setter plus an `input`
  * event), and returns evidence of what it touched.
  */
-import { find, insideRole, nameOf, nearby, norm, visible, waitFind } from './targets';
+import { find, insideRole, isClickable, nameOf, nearby, norm, otherKind, visible, waitFind } from './targets';
 import type { WalkOutcome, WalkTarget } from './types';
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -27,7 +27,8 @@ export function lookalike(role: string, name: string): A11yDefect | null {
   if (!want) return null;
   if (['button', 'link', 'tab', 'menuitem', 'checkbox', 'radio', 'switch'].includes(role)) {
     const el = Array.from(document.body.querySelectorAll('div, span, li, td, p, svg, img, label'))
-      .filter((e) => visible(e) && !insideRole(e, role))
+      // Words INSIDE a real control (a dropdown's chosen value, a button's label) are that control, not a lookalike.
+      .filter((e) => visible(e) && !insideRole(e, role) && !e.closest(CONTROLS))
       .find((e) => {
         if (norm((e as HTMLElement).innerText ?? e.textContent) !== want) return false;
         const style = window.getComputedStyle(e);
@@ -50,15 +51,28 @@ export function lookalike(role: string, name: string): A11yDefect | null {
 
 export function missing([role, name]: WalkTarget): WalkOutcome {
   const seen = nearby(role);
-  const a11y = lookalike(role, name);
+  // The same name as another kind: the WALK named the wrong kind, which is not a product fault.
+  const twin = otherKind(role, name);
+  const a11y = twin ? null : lookalike(role, name);
   return {
     status: 'failed',
-    evidence: { looked_for: `${role} "${name}"`, page: window.location.pathname, nearby: seen, ...(a11y ? { a11y } : {}) },
+    evidence: {
+      looked_for: `${role} "${name}"`,
+      page: window.location.pathname,
+      nearby: seen,
+      ...(twin ? { wrong_kind: { asked: role, is: twin[0], name: nameOf(twin[1]).trim() || name } } : {}),
+      ...(a11y ? { a11y } : {}),
+    },
     error:
-      `No ${role} "${name}" on ${window.location.pathname}.${seen.length ? ` The page shows: ${seen.map((s) => `"${s}"`).join(', ')}.` : ''}` +
+      `No ${role} "${name}" on ${window.location.pathname}.` +
+      (twin ? ` There is a ${twin[0]} ${twin[0] === 'combobox' ? `showing "${name}"` : `"${name}"`}: the walk named the wrong kind${twin[0] === 'combobox' ? ' (choose it from that dropdown)' : ''}.` : '') +
+      (seen.length ? ` The page shows: ${seen.map((s) => `"${s}"`).join(', ')}.` : '') +
       (a11y ? ` There is ${a11y.element}: ${a11y.why}` : ''),
   };
 }
+
+/** Real controls: words inside one belong to it. */
+const CONTROLS = 'button, a[href], select, [role=button], [role=link], [role=combobox], [role=tab], [role=option], [role=menuitem], [role=radio], [role=checkbox], [role=switch]';
 
 async function resolve(target: WalkTarget): Promise<HTMLElement | null> {
   const el = await waitFind(target[0], target[1]);
@@ -81,13 +95,23 @@ function fieldOf(el: HTMLElement): HTMLElement {
 }
 
 export async function click(target: WalkTarget): Promise<WalkOutcome> {
-  const el = await resolve(target);
+  let el = await resolve(target);
+  let as: string | null = null;
+  if (!el) {
+    // A person clicks what has the name, whatever its kind: link "Receivables" on a page whose Receivables is a tab
+    // is the same click (2026-12-01). Only between clickable kinds; anything else stays a miss that names the twin.
+    const twin = otherKind(target[0], target[1], ['button', 'link', 'tab', 'menuitem']);
+    if (twin && isClickable(twin[0]) && twin[1] instanceof HTMLElement) {
+      el = twin[1];
+      as = twin[0];
+    }
+  }
   if (!el) return missing(target);
   if ((el as HTMLButtonElement).disabled || el.getAttribute('aria-disabled') === 'true') {
     return { status: 'failed', evidence: { target: nameOf(el) }, error: `${target[0]} "${target[1]}" is there but switched off (disabled).` };
   }
   el.click();
-  return passed({ clicked: `${target[0]} "${nameOf(el).trim()}"` });
+  return passed({ clicked: `${as ?? target[0]} "${nameOf(el).trim()}"`, ...(as ? { named_as: target[0] } : {}) });
 }
 
 export async function type(target: WalkTarget, text: string): Promise<WalkOutcome> {

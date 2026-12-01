@@ -54,6 +54,12 @@ export function nameOf(el: Element): string {
     const ph = el.getAttribute('placeholder');
     if (ph) return ph;
   }
+  // A button is labelable too: a dropdown's trigger (Radix renders <button role=combobox>) is named by its <label for>,
+  // as a screen reader names it, not by the value it shows (2026-12-01: "Second payment" was taken for its name).
+  if (el instanceof HTMLButtonElement && el.labels && el.labels.length > 0) {
+    const labels = Array.from(el.labels).map((l) => l.textContent ?? '').join(' ');
+    if (norm(labels)) return labels;
+  }
   if (el instanceof HTMLImageElement) return el.alt;
   const text = (el as HTMLElement).innerText ?? el.textContent ?? '';
   if (norm(text)) return text;
@@ -103,10 +109,42 @@ export async function waitFind(role: string, name: string, ms = 20000): Promise<
 }
 
 /** What the page offers near a missing target, so a failure says what the person would have seen instead. */
+/**
+ * What else of this kind the page offers, closest first: an open dialog, then the page's main content, then the rest
+ * (2026-12-01: a miss inside Finance listed the sidebar's links, which told the walk nothing).
+ */
 export function nearby(role: string, limit = 8): string[] {
-  return candidates(role, document)
+  const dialog = Array.from(document.querySelectorAll('[role=dialog], [role=alertdialog]')).filter(visible).pop();
+  const root: ParentNode = dialog ?? document.querySelector('main') ?? document;
+  return candidates(role, root)
     .filter(visible)
     .map((el) => nameOf(el).replace(/\s+/g, ' ').trim())
     .filter(Boolean)
     .slice(0, limit);
+}
+
+/** Kinds a person clicks: one with the asked name under another of these is the same thing, named by the wrong kind. */
+const CLICKABLE = ['button', 'link', 'tab', 'menuitem'];
+
+/**
+ * The same name under ANOTHER kind (2026-12-01: a walk asked for link "Receivables" on a page whose "Receivables" is a
+ * tab, and for a radio "Second payment" that is an option of a dropdown). The kind and the element, or null.
+ */
+export function otherKind(role: string, name: string, kinds: string[] = [...CLICKABLE, 'combobox', 'radio', 'checkbox', 'option']): [string, Element] | null {
+  for (const kind of kinds) {
+    if (kind === role) continue;
+    const el = find(kind, name);
+    // Named by what it IS: a <button role=combobox> is a dropdown, not a button.
+    if (el && visible(el)) return [el.getAttribute('role') ?? kind, el];
+  }
+  // A dropdown SHOWING the words (its chosen value) is the control to choose from.
+  if (role === 'radio' || role === 'option') {
+    const box = Array.from(document.querySelectorAll('select, [role=combobox]')).filter(visible).find((e) => norm((e as HTMLElement).innerText ?? e.textContent).includes(norm(name)));
+    if (box) return ['combobox', box];
+  }
+  return null;
+}
+
+export function isClickable(kind: string): boolean {
+  return CLICKABLE.includes(kind);
 }
