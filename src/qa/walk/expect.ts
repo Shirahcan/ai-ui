@@ -4,7 +4,7 @@
  * looked for and what it found instead.
  */
 import { missing, sleep } from './actions';
-import { MESSAGES, appearedAt, consoleErrors, requestsSince } from './capture';
+import { MESSAGES, appearedAt, consoleErrors, messagesSince, requestsSince } from './capture';
 import { nearby, norm, waitFind } from './targets';
 import type { WalkOutcome, WalkTarget } from './types';
 
@@ -20,8 +20,12 @@ function pageText(): string {
 }
 
 /** Messages the page showed as a REPLY: a standing banner (there before the walk began) never counts. */
-const toasts = () =>
-  Array.from(document.querySelectorAll(MESSAGES)).filter((t) => !t.closest('[data-walk-overlay]') && (t.matches('[data-sonner-toast]') || appearedAt(t) > 0));
+const toasts = (since = 0) => {
+  const now = Array.from(document.querySelectorAll(MESSAGES)).filter((t) => !t.closest('[data-walk-overlay]') && (t.matches('[data-sonner-toast]') || appearedAt(t) > 0));
+  // ...and the replies that came and went since the walk's last action (a toast lasts a few seconds).
+  const gone = since > 0 ? messagesSince(since).filter((t) => !now.includes(t)) : [];
+  return [...now, ...gone];
+};
 
 async function until(test: () => boolean, ms = WAIT): Promise<boolean> {
   const end = Date.now() + ms;
@@ -77,9 +81,9 @@ export async function expectTab(args: Record<string, unknown>, ctx: ExpectContex
     }
     case 'toast': {
       const words = String(args.words);
-      const hit = () => toasts().some((t) => norm(t.textContent).includes(norm(words)));
+      const hit = () => toasts(ctx.since).some((t) => norm(t.textContent).includes(norm(words)));
       if (await until(hit)) return { status: 'passed', evidence: { toast: words } };
-      const shown = toasts().map((t) => (t.textContent ?? '').trim()).filter(Boolean);
+      const shown = [...new Set(toasts(ctx.since).map((t) => (t.textContent ?? '').trim()).filter(Boolean))];
       // The words may be on the page as an inline notice: then the WALK expected the wrong kind of thing, not the product.
       const inline = pageText().includes(norm(words));
       return {

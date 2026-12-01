@@ -55,3 +55,21 @@ describe('a missed target names an accessibility defect (plan walk-reliability 0
     expect(missing(['button', 'Submit']).evidence).not.toHaveProperty('a11y');
   });
 });
+
+describe('a toast that came and went still counts (2026-12-01: "Request sent" showed and was missed)', () => {
+  it('finds a reply shown after the action even when it is gone when the walk looks', async () => {
+    document.body.innerHTML = '<main><p>Payment</p></main>';
+    installCapture('w-gone');
+    const since = Date.now();
+    const toast = document.createElement('li');
+    toast.setAttribute('data-sonner-toast', '');
+    toast.textContent = 'Request sent';
+    document.body.appendChild(toast);
+    await new Promise((r) => setTimeout(r, 20)); // the observer notes it
+    toast.remove(); // a toast lasts a few seconds; the walk looks after recording and a screenshot
+
+    const out = await expectTab({ what: 'toast', words: 'Request sent' }, { walkId: 'w-gone', since });
+
+    expect(out.status).toBe('passed');
+  });
+});

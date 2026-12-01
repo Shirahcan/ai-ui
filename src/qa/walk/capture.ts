@@ -45,12 +45,30 @@ function keepError(args: unknown[]): void {
 /** A message (toast, status, alert) and when it first appeared; one already standing when the walk began is 0. */
 export const MESSAGES = '[data-sonner-toast], [role=status], [role=alert], .toast, [data-radix-toast-viewport] li';
 const firstSeen = new WeakMap<Element, number>();
+/**
+ * Every message that APPEARED while the walk ran, kept after it is gone: a toast shows for a few seconds, and the walk
+ * records a step and keeps a screenshot before it looks (2026-12-01: "Request sent" was shown and then missed).
+ * A removed element keeps its text, so it is read when the walk looks. The last 50 only.
+ */
+const appeared: Array<{ el: Element; at: number }> = [];
+
+function note(el: Element, at: number): void {
+  if (firstSeen.has(el)) return;
+  firstSeen.set(el, at);
+  if (at > 0) {
+    appeared.push({ el, at });
+    if (appeared.length > 50) appeared.shift();
+  }
+}
 
 function noteMessages(root: ParentNode, at: number): void {
-  if (root instanceof Element && root.matches(MESSAGES) && !firstSeen.has(root)) firstSeen.set(root, at);
-  root.querySelectorAll?.(MESSAGES).forEach((el) => {
-    if (!firstSeen.has(el)) firstSeen.set(el, at);
-  });
+  if (root instanceof Element && root.matches(MESSAGES)) note(root, at);
+  root.querySelectorAll?.(MESSAGES).forEach((el) => note(el, at));
+}
+
+/** The messages that appeared at or after `since` (ms), whether or not they are still on the page. */
+export function messagesSince(since: number): Element[] {
+  return appeared.filter((m) => m.at >= since).map((m) => m.el);
 }
 
 /** When this message first appeared (ms), 0 when it was already on the page as the walk began (a standing banner). */
