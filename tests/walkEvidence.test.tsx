@@ -123,3 +123,15 @@ describe('one entry by its own address (2026-12-01)', () => {
     expect(out.error).toContain('still links to /admin/cases/c-1/instalment-request');
   });
 });
+
+describe('a section is found by its heading before the same word in a menu (2026-12-01)', () => {
+  it('reads the payment step, not the menu that also says Payment', async () => {
+    document.body.innerHTML = `
+      <nav><a href="/client/payments">Payment</a></nav>
+      <ol><li>Documents</li><li>Payment</li></ol>
+      <section class="rounded-[2rem] border"><h2>Payment</h2><p>Your request to pay in instalments was approved</p></section>`;
+    installCapture('w-head');
+    const out = await expectTab({ what: 'text', words: 'Your request to pay in instalments was approved', within: 'Payment' }, { walkId: 'w-head', since: Date.now() });
+    expect(out.status).toBe('passed');
+  });
+});

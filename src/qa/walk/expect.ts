@@ -40,6 +40,15 @@ function region(anchor: string): HTMLElement | null {
     }
     return el as HTMLElement;
   };
+  // A heading or a labelled region NAMES a section, and wins over the same words in a menu or a step list
+  // (2026-12-01: `in "Payment"` landed on the side menu, not the payment step). Exact before partial.
+  const named = Array.from(document.querySelectorAll('h1,h2,h3,h4,h5,h6,[role="heading"],legend,[aria-label]'))
+    .filter((el) => !el.closest('[data-walk-overlay]') && !el.closest('nav,[role="navigation"]')) as HTMLElement[];
+  const label = (el: HTMLElement) => norm(el.matches('[aria-label]') && !el.matches('h1,h2,h3,h4,h5,h6,[role="heading"],legend') ? el.getAttribute('aria-label') ?? '' : el.innerText ?? el.textContent ?? '');
+  const heading = (el: HTMLElement) => el.matches('h1,h2,h3,h4,h5,h6,[role="heading"],legend');
+  const own = (el: HTMLElement) => (heading(el) ? ((el.closest(CONTAINER) as HTMLElement | null) ?? el.parentElement ?? el) : el);
+  const pick = named.find((el) => label(el) === want) ?? named.find((el) => heading(el) && label(el).includes(want)) ?? named.find((el) => !heading(el) && label(el).includes(want));
+  if (pick) return own(pick);
   const found = document.body ? find(document.body) : null;
   if (!found) return null;
   return (found.closest(CONTAINER) as HTMLElement | null) ?? found.parentElement ?? found;
