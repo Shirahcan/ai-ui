@@ -6,6 +6,21 @@
 import { toJpeg } from 'html-to-image';
 
 const MAX_WIDTH = 1280;
+/** A 1x1 transparent GIF, drawn where an image could not be loaded. */
+const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+
+/**
+ * An image from another site: re-fetching it to draw the picture is refused by CORS (a red console error in the
+ * tester's tab, e.g. ui-avatars.com), so it is left out of the picture.
+ */
+function crossOrigin(node: Node): boolean {
+  if (!(node instanceof HTMLImageElement)) return false;
+  try {
+    return new URL(node.currentSrc || node.src, window.location.href).origin !== window.location.origin;
+  } catch {
+    return false;
+  }
+}
 
 function dataUrlToBlob(url: string): Blob {
   const [head, body = ''] = url.split(',');
@@ -32,11 +47,15 @@ export async function shoot(): Promise<Blob | null> {
       skipFonts: true,
       cacheBust: false,
       backgroundColor: '#ffffff',
+      // A broken image (a 404 avatar) otherwise rejects the WHOLE capture: draw a blank in its place instead.
+      imagePlaceholder: BLANK,
       style: window.scrollY > 0 ? { transform: `translateY(-${window.scrollY}px)` } : undefined,
-      filter: (node) => !(node instanceof Element && node.hasAttribute('data-walk-overlay')),
+      filter: (node) => !(node instanceof Element && node.hasAttribute('data-walk-overlay')) && !crossOrigin(node),
     });
     return dataUrlToBlob(url);
-  } catch {
+  } catch (e) {
+    // Said, not thrown: a missing picture must be explainable, but it never fails the step.
+    console.warn('[walk] no screenshot for this step:', e instanceof Error ? e.message : String(e));
     return null;
   }
 }
