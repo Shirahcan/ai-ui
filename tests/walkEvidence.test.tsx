@@ -73,3 +73,53 @@ describe('a toast that came and went still counts (2026-12-01: "Request sent" sh
     expect(out.status).toBe('passed');
   });
 });
+
+describe('words inside one banner (2026-12-01)', () => {
+  const banner = (names: string[]) => `
+    <div class="rounded-[2rem] border p-5"><p>2 clients are waiting on a payment-plan decision</p>
+      ${names.map((n) => `<div class="rounded-2xl border"><p>${n}</p><button>Answer</button></div>`).join('')}</div>
+    <div class="rounded-[2rem] border p-5"><p>Live Pulse</p><p>Ana Marketplace joined</p></div>`;
+
+  it('finds this client in the banner, and only there', async () => {
+    document.body.innerHTML = banner(['Maria Garcia', 'Ana Marketplace']);
+    installCapture('w-in');
+    const out = await expectTab({ what: 'text', words: 'Ana Marketplace', within: 'waiting on a payment-plan decision' }, { walkId: 'w-in', since: Date.now() });
+    expect(out.status).toBe('passed');
+  });
+
+  it('passes "no longer listed" while other clients keep the banner, even when the name is elsewhere on the page', async () => {
+    document.body.innerHTML = banner(['Maria Garcia']);
+    const out = await expectTab({ what: 'no_text', words: 'Ana Marketplace', within: 'waiting on a payment-plan decision' }, { walkId: 'w-in', since: Date.now() });
+    expect(out.status).toBe('passed');
+  });
+
+  it('fails when the client is still listed, saying what the banner shows', async () => {
+    document.body.innerHTML = banner(['Maria Garcia', 'Ana Marketplace']);
+    const out = await expectTab({ what: 'no_text', words: 'Ana Marketplace', within: 'waiting on a payment-plan decision' }, { walkId: 'w-in', since: Date.now() });
+    expect(out.status).toBe('failed');
+    expect(out.error).toContain('still in the "waiting on a payment-plan decision" banner');
+  });
+});
+
+describe('one entry by its own address (2026-12-01)', () => {
+  const banner = (cases: string[]) => `
+    <div class="rounded-[2rem] border p-5"><p>2 clients are waiting on a payment-plan decision</p>
+      ${cases.map((c) => `<div class="rounded-2xl border"><p>Ana Marketplace</p><a href="/admin/cases/${c}/instalment-request">Answer</a></div>`).join('')}</div>
+    <a href="/admin/cases/c-1/instalment-request">Also linked from elsewhere</a>`;
+
+  it('tells this case from the same client\'s other case', async () => {
+    document.body.innerHTML = banner(['c-2']);
+    installCapture('w-link');
+    const gone = await expectTab({ what: 'no_link_to', href: '/admin/cases/c-1/instalment-request', within: 'waiting on a payment-plan decision' }, { walkId: 'w-link', since: Date.now() });
+    expect(gone.status).toBe('passed');
+    const other = await expectTab({ what: 'link_to', href: '/admin/cases/c-2/instalment-request', within: 'waiting on a payment-plan decision' }, { walkId: 'w-link', since: Date.now() });
+    expect(other.status).toBe('passed');
+  });
+
+  it('fails while this case is still listed', async () => {
+    document.body.innerHTML = banner(['c-1', 'c-2']);
+    const out = await expectTab({ what: 'no_link_to', href: '/admin/cases/c-1/instalment-request', within: 'waiting on a payment-plan decision' }, { walkId: 'w-link', since: Date.now() });
+    expect(out.status).toBe('failed');
+    expect(out.error).toContain('still links to /admin/cases/c-1/instalment-request');
+  });
+});

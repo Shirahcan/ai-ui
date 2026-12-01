@@ -19,6 +19,34 @@ function pageText(): string {
   return norm(parts.join(' '));
 }
 
+/** What counts as one banner, card or section around a heading's words: semantic first, then a bordered card. */
+const CONTAINER =
+  'section,article,aside,[role="region"],[role="alert"],[role="status"],[role="dialog"],[role="group"],li,tr,fieldset,form,[class*="rounded-"][class*="border"]';
+
+/**
+ * The banner, card or section whose text holds `anchor` (its heading, usually), for `expect text "X" in "<anchor>"`
+ * (2026-12-01: "this client is no longer in the waiting banner" while other clients still wait in it). The deepest
+ * element holding the words, then its closest container. Null when no such words are on the page.
+ */
+function region(anchor: string): HTMLElement | null {
+  const want = norm(anchor);
+  // The FIRST deepest element holding the words, top of the page down, as a person reads it.
+  const find = (el: Element): HTMLElement | null => {
+    if (el.hasAttribute('data-walk-overlay')) return null;
+    if (!norm((el as HTMLElement).innerText ?? el.textContent ?? '').includes(want)) return null;
+    for (const child of Array.from(el.children)) {
+      const hit = find(child);
+      if (hit) return hit;
+    }
+    return el as HTMLElement;
+  };
+  const found = document.body ? find(document.body) : null;
+  if (!found) return null;
+  return (found.closest(CONTAINER) as HTMLElement | null) ?? found.parentElement ?? found;
+}
+
+const regionText = (el: HTMLElement) => norm(el.innerText ?? el.textContent ?? '');
+
 /** Messages the page showed as a REPLY: a standing banner (there before the walk began) never counts. */
 const toasts = (since = 0) => {
   const now = Array.from(document.querySelectorAll(MESSAGES)).filter((t) => !t.closest('[data-walk-overlay]') && (t.matches('[data-sonner-toast]') || appearedAt(t) > 0));
@@ -48,6 +76,18 @@ export async function expectTab(args: Record<string, unknown>, ctx: ExpectContex
   switch (what) {
     case 'text': {
       const words = String(args.words);
+      if (args.within) {
+        const within = String(args.within);
+        const inside = () => {
+          const el = region(within);
+          return el !== null && regionText(el).includes(norm(words));
+        };
+        if (await until(inside)) return { status: 'passed', evidence: { found: words, within } };
+        const el = region(within);
+        return el === null
+          ? { status: 'failed', evidence: { looked_for: words, within, page: location.pathname }, error: `There is no banner, card or section with "${within}" on ${location.pathname}.` }
+          : { status: 'failed', evidence: { looked_for: words, within, it_shows: regionText(el).slice(0, 400) }, error: `"${words}" is not in the "${within}" banner, card or section.` };
+      }
       return (await until(() => pageText().includes(norm(words))))
         ? { status: 'passed', evidence: { found: words } }
         : { status: 'failed', evidence: { looked_for: words, page: location.pathname, headings: nearby('heading') }, error: `"${words}" is not on ${location.pathname}.` };
@@ -55,9 +95,44 @@ export async function expectTab(args: Record<string, unknown>, ctx: ExpectContex
     case 'no_text': {
       const words = String(args.words);
       await sleep(1000);
+      if (args.within) {
+        // Gone from THAT banner: the banner itself may stay, listing other people, or be gone altogether.
+        const within = String(args.within);
+        const el = region(within);
+        if (el === null) return { status: 'passed', evidence: { absent: words, within, banner: 'not shown at all' } };
+        return regionText(el).includes(norm(words))
+          ? { status: 'failed', evidence: { found: words, within, it_shows: regionText(el).slice(0, 400) }, error: `"${words}" is still in the "${within}" banner, card or section, and it should not be.` }
+          : { status: 'passed', evidence: { absent: words, within } };
+      }
       return pageText().includes(norm(words))
         ? { status: 'failed', evidence: { found: words }, error: `"${words}" is on the page, and it should not be.` }
         : { status: 'passed', evidence: { absent: words } };
+    }
+    case 'link_to':
+    case 'no_link_to': {
+      // One entry of a list, by the address its own button goes to (2026-12-01: "checking against the specific URL of
+      // the CTA ... if the client has more than 1 requests"). The address names THIS case, so nobody else's entry,
+      // and none of the same client's other cases, can stand in for it.
+      const href = String(args.href);
+      const within = args.within ? String(args.within) : null;
+      const links = () => {
+        const scope: ParentNode | null = within ? region(within) : document;
+        if (!scope) return [] as string[];
+        return Array.from(scope.querySelectorAll('a[href]'))
+          .filter((a) => !a.closest('[data-walk-overlay]'))
+          .map((a) => new URL((a as HTMLAnchorElement).href, location.href).pathname + new URL((a as HTMLAnchorElement).href, location.href).search);
+      };
+      const has = () => links().some((h) => h.includes(href));
+      const where = within ? ` in the "${within}" banner, card or section` : ` on ${location.pathname}`;
+      if (what === 'link_to') {
+        if (await until(has)) return { status: 'passed', evidence: { links_to: href, ...(within ? { within } : {}) } };
+        return { status: 'failed', evidence: { looked_for: href, ...(within ? { within } : {}), links_there: links().slice(0, 12) },
+          error: within && !region(within) ? `There is no banner, card or section with "${within}" on ${location.pathname}.` : `Nothing${where} links to ${href}.` };
+      }
+      await sleep(1000);
+      return has()
+        ? { status: 'failed', evidence: { found: href, ...(within ? { within } : {}) }, error: `Something${where} still links to ${href}, and it should not.` }
+        : { status: 'passed', evidence: { absent: href, ...(within ? { within, banner: region(within) ? 'shown' : 'not shown at all' } : {}) } };
     }
     case 'visible': {
       const target = args.target as WalkTarget;
