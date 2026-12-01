@@ -73,6 +73,8 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
   const [hidden, setHidden] = useState(false);
   const paused = useRef(false);
   const lastAction = useRef(0);
+  // The tab walk this tab was taking, so its end is noticed even when the server ended it.
+  const liveTabWalk = useRef<string | null>(null);
   const alive = useRef(true);
   // Whether the last ask found something running (a tab walk, or Porter writing one): then ask often.
   const active = useRef(false);
@@ -85,6 +87,14 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
       active.current = live.writing?.state === 'writing' || (live.walk !== null && LIVE.includes(live.walk.status));
       setWriting(live.writing);
       const w = live.walk;
+      if (liveTabWalk.current && (!w || w.id !== liveTabWalk.current)) {
+        // The walk this tab was taking ended elsewhere (the server's step failed, a stop): leave it the same way.
+        const ended = liveTabWalk.current;
+        liveTabWalk.current = null;
+        forgetWalk(ended);
+        // A batch's next walk already in this tab switches people itself: leave only when nothing follows.
+        if (!w || w.engine !== 'tab' || !LIVE.includes(w.status)) await adapter.leave?.();
+      }
       if (!w || w.engine !== 'tab') {
         setPhase((p) => (p === 'ended' ? p : live.writing ? 'writing' : 'idle'));
         if (w === null) setWalk((prev) => (prev && LIVE.includes(prev.status) ? null : prev));
@@ -92,6 +102,7 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
       }
       setWalk(w);
       setHidden(false);
+      liveTabWalk.current = w.id;
       installCapture(w.id);
       if (w.acting_as && adapter.whoAmI()?.toLowerCase() !== w.acting_as.toLowerCase()) {
         setPhase('switching');
@@ -146,6 +157,8 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
       if (!LIVE.includes(current.status)) {
         setPhase('ended');
         forgetWalk(current.id);
+        liveTabWalk.current = null;
+        await adapter.leave?.();
       }
     } catch (e) {
       // A refused record (409: out of turn, or the server's step) is picked up again on the next tick.

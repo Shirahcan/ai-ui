@@ -77,6 +77,11 @@ export interface WalkAdapter {
   titleOf?(unitKey: string): string | undefined;
   /** Keep a picture of the tab after a step (optional: without it the walk runs with no screenshots). */
   screenshot?(walkId: string, idx: number, image: Blob): Promise<void>;
+  /**
+   * The walk is over (passed, failed, stopped, or ended by the server): end any impersonation so the tab is the
+   * tester's again (owner 2026-12-01: runs clean up when done or failed). Called once per walk.
+   */
+  leave?(): Promise<void>;
 }
 
 /** Whether the SERVER takes this step in a tab walk (mirrors ApiWalkEngine::onServer). */

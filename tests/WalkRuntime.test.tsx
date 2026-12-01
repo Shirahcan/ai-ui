@@ -209,3 +209,60 @@ describe('WalkRuntime never acts out a step twice (owner 2026-12-01: "Send reque
     expect(adapter.record).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('WalkRuntime leaves the test person when a walk is over (owner 2026-12-01: clean up when done or failed)', () => {
+  const adapterFor = (get: () => Walk | null, leave: () => Promise<void>): WalkAdapter => ({
+    live: vi.fn(async () => ({ walk: get(), writing: null })),
+    record: vi.fn(async () => {
+      throw new Error('not used');
+    }),
+    stop: vi.fn(),
+    specimen: vi.fn(),
+    navigate: vi.fn(),
+    whoAmI: () => 'maria@example.com',
+    actAs: vi.fn(),
+    leave,
+  });
+
+  it('leaves once when its last step ends the walk', async () => {
+    sessionStorage.clear();
+    document.body.innerHTML = `<main><h2>Payment</h2></main>`;
+    let walk: Walk | null = {
+      id: 'w-leave', unit_key: 'behaviour:x', engine: 'tab', status: 'running', cursor: 0,
+      steps: [step(1, 'expect', { what: 'text', words: 'Payment' }, 'tab', 'expect text "Payment"')],
+      acting_as: 'maria@example.com', error: null, saved: {}, finding_id: null, results: [], started_at: null, ended_at: null,
+    };
+    const leave = vi.fn(async () => undefined);
+    const adapter = adapterFor(() => (walk && walk.status === 'running' ? walk : null), leave);
+    adapter.record = vi.fn(async (_id, idx) => {
+      walk = { ...walk!, cursor: idx + 1, status: 'failed' };
+      return walk;
+    });
+
+    await act(async () => {
+      render(<WalkRuntime adapter={adapter} pollMs={30} />);
+    });
+    await waitFor(() => expect(leave).toHaveBeenCalledTimes(1), { timeout: 3000 });
+    await new Promise((r) => setTimeout(r, 150));
+    expect(leave).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves when the server ends the walk this tab was taking', async () => {
+    sessionStorage.clear();
+    document.body.innerHTML = `<main></main>`;
+    let walk: Walk | null = {
+      id: 'w-server-end', unit_key: 'behaviour:x', engine: 'tab', status: 'running', cursor: 0,
+      steps: [step(1, 'expect', { what: 'email', to: 'x' }, 'server', 'expect email')],
+      acting_as: 'maria@example.com', error: null, saved: {}, finding_id: null, results: [], started_at: null, ended_at: null,
+    };
+    const leave = vi.fn(async () => undefined);
+    const adapter = adapterFor(() => walk, leave);
+
+    await act(async () => {
+      render(<WalkRuntime adapter={adapter} pollMs={30} />);
+    });
+    await waitFor(() => expect(adapter.live).toHaveBeenCalled());
+    walk = null; // the server's step failed and ended it
+    await waitFor(() => expect(leave).toHaveBeenCalledTimes(1), { timeout: 3000 });
+  });
+});
