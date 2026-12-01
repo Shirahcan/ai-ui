@@ -4,7 +4,7 @@
  * looked for and what it found instead.
  */
 import { missing, sleep } from './actions';
-import { MESSAGES, appearedAt, consoleErrors, messagesSince, requestsSince } from './capture';
+import { MESSAGES, appearedAt, consoleErrors, messagesSince, requestsSince, stillSending } from './capture';
 import { nearby, norm, waitFind } from './targets';
 import type { WalkOutcome, WalkTarget } from './types';
 
@@ -102,7 +102,10 @@ export async function expectTab(args: Record<string, unknown>, ctx: ExpectContex
       const path = String(args.path);
       const status = Number(args.status);
       const match = () => requestsSince(ctx.since).filter((r) => r.method === method && r.path.includes(path));
+      const wanted = (r: { method: string; path: string }) => r.method === method && r.path.includes(path);
       await until(() => match().length > 0);
+      // Still on its way: wait for the answer (up to a minute) rather than call a slow request a missing one.
+      if (match().length === 0 && stillSending(wanted)) await until(() => match().length > 0 || !stillSending(wanted), 60_000);
       const hits = match();
       const last = hits[hits.length - 1];
       if (!last) {

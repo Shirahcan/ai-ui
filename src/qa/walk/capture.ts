@@ -26,6 +26,26 @@ function pathOf(url: string): string {
   }
 }
 
+/**
+ * Requests sent and not answered yet. A request is SEEN only when it answers, so a slow one (an instalment request
+ * that notifies every admin took longer than the wait, 2026-12-01: the button still read "Sending...") looked like no
+ * request at all. An expectation keeps waiting while a matching one is still on its way.
+ */
+const inFlight = new Map<number, { method: string; path: string }>();
+let nextFlight = 0;
+
+function started(method: string, url: string): number {
+  const id = ++nextFlight;
+  inFlight.set(id, { method: method.toUpperCase(), path: pathOf(url) });
+  return id;
+}
+
+/** Whether a request matching the test is still on its way. */
+export function stillSending(test: (r: { method: string; path: string }) => boolean): boolean {
+  for (const r of inFlight.values()) if (test(r)) return true;
+  return false;
+}
+
 function seen(method: string, url: string, status: number): void {
   requests.push({ method: method.toUpperCase(), path: pathOf(url), status, at: Date.now() });
   if (requests.length > 300) requests.splice(0, requests.length - 300);
@@ -95,15 +115,25 @@ export function installCapture(forWalk: string): void {
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
     const url = input instanceof Request ? input.url : String(input);
-    const res = await realFetch(input, init);
-    seen(method, url, res.status);
-    return res;
+    const flight = started(method, url);
+    try {
+      const res = await realFetch(input, init);
+      seen(method, url, res.status);
+      return res;
+    } finally {
+      inFlight.delete(flight);
+    }
   };
 
   const open = XMLHttpRequest.prototype.open;
   XMLHttpRequest.prototype.open = function (this: XMLHttpRequest & { __walk?: [string, string] }, method: string, url: string | URL, ...rest: unknown[]) {
     this.__walk = [method, String(url)];
-    this.addEventListener('loadend', () => this.__walk && seen(this.__walk[0], this.__walk[1], this.status));
+    let flight: number | null = null;
+    this.addEventListener('loadstart', () => { flight = started(method, String(url)); });
+    this.addEventListener('loadend', () => {
+      if (flight !== null) inFlight.delete(flight);
+      if (this.__walk) seen(this.__walk[0], this.__walk[1], this.status);
+    });
     return (open as (...a: unknown[]) => void).call(this, method, url, ...rest);
   } as typeof XMLHttpRequest.prototype.open;
 
