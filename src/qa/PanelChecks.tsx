@@ -44,6 +44,8 @@ export function PanelChecks({ node, phase, onOpen, renderCheckActions }: PanelCh
                   <span className="min-w-0 flex-1 text-sm text-slate-700">{e.title}</span>
                 )}
                 <span className="shrink-0 text-xs text-slate-500">{e.tested ? 'Passed' : 'Not tested yet'}</span>
+                {/* The same actions as the check itself (run, walk, claim), so it can be acted on from the code part it runs through. */}
+                {e.key ? renderCheckActions?.({ key: e.key, title: e.title, level: 'atomic', group: 'behaviour', tested: e.tested } as Child, node) : null}
               </li>
             ))}
           </ul>
