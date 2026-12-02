@@ -16,7 +16,21 @@ export interface WalkStep {
   raw: string;
 }
 
-export type WalkStatus = 'queued' | 'running' | 'paused' | 'passed' | 'partial' | 'failed' | 'blocked' | 'stopped';
+export type WalkStatus = 'queued' | 'running' | 'paused' | 'guided' | 'passed' | 'partial' | 'failed' | 'blocked' | 'stopped';
+
+/**
+ * A guided run ("Run it myself", 2026-12-02): the setup ran, and the TESTER now tests by hand from the start page. What
+ * the check asks them to do and to see, and the test documents it uses, all in the check's own words.
+ */
+export interface WalkGuide {
+  title: string;
+  where: string[];
+  do: string[];
+  expect: string[];
+  files: { document: string; label: string }[];
+}
+
+export type GuidedVerdict = 'passed' | 'failed' | 'blocked' | 'abandon';
 
 export type WalkStepStatus = 'passed' | 'failed' | 'not_checked' | 'skipped';
 
@@ -39,6 +53,8 @@ export interface Walk {
   saved: Record<string, string>;
   finding_id: string | null;
   results: WalkStepResult[];
+  /** Set on a guided run. */
+  guided?: WalkGuide | null;
   started_at: string | null;
   ended_at: string | null;
 }
@@ -87,11 +103,16 @@ export interface WalkAdapter {
    * offers (owner 2026-12-01). Resolves true when the walk's steps were repaired (the runtime reads the walk again and
    * takes the new step at the same place), false when it could not be (the miss is then recorded as before).
    *
-   * A missed `expect text|no_text|toast` goes here too, to be JUDGED (owner 2026-12-02): the page may say the same in
+   * A missed `expect text|no_text|toast|no_console_errors` goes here too, to be JUDGED (owner 2026-12-02): the page may say the same in
    * other words or another section (the step comes back rewritten: true), or the words found belong to something else
    * (`{ pass }`: the step passes with that evidence, marked as judged by Porter).
    */
   repair?(walkId: string, idx: number, failed: { error?: string; evidence: Record<string, unknown>; page: string }): Promise<boolean | { pass: Record<string, unknown> }>;
+  /**
+   * The tester's own verdict on a guided run (a comment is required for failed and blocked; `ticked` are the indexes of
+   * the expectations they saw). Resolves the ended walk and, for failed or blocked, the finding it filed.
+   */
+  finishGuided?(walkId: string, verdict: GuidedVerdict, comment: string, ticked: number[]): Promise<{ walk: Walk; finding_id: string | null }>;
 }
 
 /** Whether the SERVER takes this step in a tab walk (mirrors ApiWalkEngine::onServer). */

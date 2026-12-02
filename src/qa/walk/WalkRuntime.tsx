@@ -4,6 +4,7 @@ import { installCapture, forgetWalk } from './capture';
 import { runTabStep } from './runner';
 import { pageControls, pageForJudge, screenWords, type ScreenWords } from './screen';
 import { shoot } from './shot';
+import { GuidedCard } from './GuidedCard';
 import { onServer } from './types';
 import type { Walk, WalkAdapter, WalkOutcome, WalkWriting } from './types';
 
@@ -18,15 +19,15 @@ export interface WalkRuntimeProps {
 /** Fire this on window after starting a walk, so the runtime asks at once rather than at its next idle tick. */
 export const WALK_NUDGE_EVENT = 'qa-walk:nudge';
 
-type Phase = 'idle' | 'writing' | 'stepping' | 'repairing' | 'server' | 'switching' | 'paused' | 'ended';
+type Phase = 'idle' | 'writing' | 'stepping' | 'repairing' | 'server' | 'switching' | 'paused' | 'guided' | 'ended';
 
 /** Steps that act on the page: a miss on one of them can be repaired in place. */
 const ACTIONS = ['click', 'type', 'choose', 'check', 'uncheck', 'upload', 'sign', 'drag', 'press'];
 
 /** Expectations Porter may judge when their exact words miss (owner 2026-12-02). */
-const JUDGED = ['text', 'no_text', 'toast'];
+const JUDGED = ['text', 'no_text', 'toast', 'no_console_errors'];
 
-const LIVE = ['queued', 'running', 'paused'];
+const LIVE = ['queued', 'running', 'paused', 'guided'];
 
 /**
  * ONE walk loop per tab, shared by every mounted copy of the runtime (a layout swap during impersonation can mount two
@@ -62,6 +63,14 @@ function forget(walkId: string, idx: number): void {
     // Nothing remembered to forget.
   }
 }
+
+/** A guided run, after the tester's own verdict. */
+const GUIDED_ENDED: Record<string, string> = {
+  passed: 'Recorded as passed. Your test data is being cleaned up.',
+  failed: 'Recorded as failed. Your test data is being cleaned up.',
+  blocked: 'Recorded as blocked. Your test data is being cleaned up.',
+  stopped: 'Abandoned. Your test data is being cleaned up.',
+};
 
 const ENDED: Record<string, string> = {
   passed: 'Passed. It now counts as the developer pass.',
@@ -126,6 +135,11 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
       // Take the tab's steps one after another, until the server's turn, a pause, or the end.
       let current: Walk = w;
       while (alive.current && LIVE.includes(current.status)) {
+        // A guided run's setup is done: the tester takes it from here, on the card.
+        if (current.status === 'guided') {
+          setPhase('guided');
+          return;
+        }
         const step = current.steps[current.cursor];
         if (!step || onServer(step)) {
           setPhase('server');
@@ -257,6 +271,16 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
   if (hidden || (phase === 'idle' && !walk && !writing) || typeof document === 'undefined') return null;
 
   const title = (key: string) => adapter.titleOf?.(key) ?? key;
+
+  // The tester's verdict ended a guided run: clean-up follows on the server; the tab leaves the person it became.
+  const guidedEnded = (ended: Walk, findingId: string | null) => {
+    setWalk(ended);
+    setPhase('ended');
+    setNote(findingId ? 'A finding was filed with your words.' : null);
+    liveTabWalk.current = null;
+    forgetWalk(ended.id);
+    void adapter.leave?.();
+  };
   const step = walk ? walk.steps[walk.cursor] : undefined;
   const failedResult = walk?.results.find((r) => r.status === 'failed');
 
@@ -266,12 +290,14 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
       className="fixed bottom-4 left-4 z-[2147483000] w-[min(380px,calc(100vw-2rem))] rounded-2xl border border-white bg-white/85 p-4 text-sm text-slate-700 shadow-xl backdrop-blur-xl"
       aria-live="polite"
     >
-      {walk ? (
+      {walk && walk.status === 'guided' && phase !== 'ended' ? (
+        <GuidedCard walk={walk} adapter={adapter} title={title(walk.unit_key)} onEnded={guidedEnded} />
+      ) : walk ? (
         <>
-          <p className="font-semibold text-slate-900">Porter is walking: {title(walk.unit_key)}</p>
+          <p className="font-semibold text-slate-900">{walk.guided ? 'Setting up your test' : 'Porter is walking'}: {title(walk.unit_key)}</p>
           {phase === 'ended' ? (
             <p className={`mt-2 ${walk.status === 'passed' ? 'text-emerald-700' : walk.status === 'failed' ? 'text-red-700' : 'text-slate-600'}`}>
-              {ENDED[walk.status] ?? walk.status}
+              {(walk.guided ? GUIDED_ENDED[walk.status] : undefined) ?? ENDED[walk.status] ?? walk.status}
               {walk.status === 'failed' && (failedResult?.error ?? walk.error) ? ` ${failedResult?.error ?? walk.error}` : ''}
             </p>
           ) : (

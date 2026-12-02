@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WalkRuntime, WALK_NUDGE_EVENT } from '../src/qa/walk/WalkRuntime';
 import { find } from '../src/qa/walk/targets';
@@ -398,7 +398,47 @@ describe('a missed text check is judged by Porter (owner 2026-12-02)', () => {
     });
     await waitFor(() => expect(walk.status).not.toBe('running'), { timeout: 40000 });
 
-    expect(records[0][1].status).toBe('passed');
-    expect(records[0][1].evidence?.judged_by_porter).toBe('Another client is waiting.');
+    expect(records[0]![1].status).toBe('passed');
+    expect(records[0]![1].evidence?.judged_by_porter).toBe('Another client is waiting.');
   }, 50000);
+});
+
+describe('a guided run shows the tester card and takes their verdict (owner 2026-12-02)', () => {
+  it('lists what to do, the files and the expectations, and finishes with the tester\'s words', async () => {
+    document.body.innerHTML = '<main><p>Payment step</p></main>';
+    let walk: Walk = {
+      id: 'w-guided', unit_key: 'behaviour:finance.instalments#request-mkt', engine: 'tab', status: 'guided', cursor: 1,
+      steps: [step(1, 'goto', { path: '/client/dashboard' }, 'tab', 'goto /client/dashboard')],
+      acting_as: null, error: null, saved: {}, finding_id: null, results: [], started_at: null, ended_at: null,
+      guided: { title: 'A client asks', where: [], do: ['Press "Request a plan"'], expect: ['Under review', 'Admins are emailed'], files: [{ document: 'test:passport', label: 'Test passport' }] },
+    };
+    const finishGuided = vi.fn(async (_id: string, verdict: string, comment: string, ticked: number[]) => {
+      walk = { ...walk, status: verdict === 'failed' ? 'failed' : 'passed' };
+      return { walk, finding_id: verdict === 'failed' ? 'f-1' : null, comment, ticked };
+    });
+    const adapter: WalkAdapter = {
+      live: vi.fn(async () => ({ walk: walk.status === 'guided' ? walk : null, writing: null })),
+      record: vi.fn(), stop: vi.fn(), specimen: vi.fn(), navigate: vi.fn(), whoAmI: () => null, actAs: vi.fn(), titleOf: () => 'A client asks',
+      leave: vi.fn(async () => undefined), finishGuided,
+    };
+
+    await act(async () => {
+      render(<WalkRuntime adapter={adapter} pollMs={50} />);
+    });
+    await waitFor(() => expect(screen.getByText('Your test: A client asks')).toBeTruthy());
+    expect(screen.getByText('Test passport')).toBeTruthy();
+    expect(screen.getByText('Press "Request a plan"')).toBeTruthy();
+
+    fireEvent.click(screen.getByLabelText('Admins are emailed'));
+    fireEvent.click(screen.getByRole('button', { name: 'Failed' }));
+    expect((screen.getByRole('button', { name: 'Finish' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('What happened (needed)'), { target: { value: 'No banner.' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
+    });
+
+    await waitFor(() => expect(finishGuided).toHaveBeenCalledWith('w-guided', 'failed', 'No banner.', [1]));
+    await waitFor(() => expect(screen.getByText(/Recorded as failed/)).toBeTruthy());
+    expect(adapter.leave).toHaveBeenCalled();
+  }, 30000);
 });
