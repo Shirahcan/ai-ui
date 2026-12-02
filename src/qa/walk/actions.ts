@@ -110,8 +110,30 @@ export async function click(target: WalkTarget): Promise<WalkOutcome> {
   if ((el as HTMLButtonElement).disabled || el.getAttribute('aria-disabled') === 'true') {
     return { status: 'failed', evidence: { target: nameOf(el) }, error: `${target[0]} "${target[1]}" is there but switched off (disabled).` };
   }
-  el.click();
+  pressLikeAPerson(el);
   return passed({ clicked: `${as ?? target[0]} "${nameOf(el).trim()}"`, ...(as ? { named_as: target[0] } : {}) });
+}
+
+/**
+ * A press the way a person's mouse makes it: pointer and mouse down, then up, then the click (2026-12-02). A bare
+ * `click()` never opens a Radix menu, select or tab, which act on pointerdown: the walk "clicked" a row's actions
+ * button, no menu opened, and the next step's menu item was not there. Handlers that only listen for click still get
+ * exactly one.
+ */
+function pressLikeAPerson(el: HTMLElement): void {
+  const r = el.getBoundingClientRect();
+  const at = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true, cancelable: true, button: 0 };
+  // Where PointerEvent is missing (older engines, jsdom), a MouseEvent of the same type still reaches the listener.
+  const pointer = (type: string, init: MouseEventInit) =>
+    typeof PointerEvent !== 'undefined'
+      ? new PointerEvent(type, { ...init, pointerId: 1, pointerType: 'mouse', isPrimary: true })
+      : new MouseEvent(type, init);
+  el.dispatchEvent(pointer('pointerdown', { ...at, buttons: 1 }));
+  el.dispatchEvent(new MouseEvent('mousedown', { ...at, buttons: 1 }));
+  el.dispatchEvent(pointer('pointerup', at));
+  el.dispatchEvent(new MouseEvent('mouseup', at));
+  // Still in the page: a pointerdown handler can remove or replace the element (a menu that re-renders its trigger).
+  if (el.isConnected) el.click();
 }
 
 export async function type(target: WalkTarget, text: string): Promise<WalkOutcome> {
