@@ -5,6 +5,7 @@ import { runTabStep } from './runner';
 import { pageControls, pageForJudge, screenWords, type ScreenWords } from './screen';
 import { shoot } from './shot';
 import { GuidedCard } from './GuidedCard';
+import { flows, readAutoplay, writeAutoplay } from './autoplay';
 import { onServer } from './types';
 import type { Walk, WalkAdapter, WalkOutcome, WalkWriting } from './types';
 
@@ -19,7 +20,7 @@ export interface WalkRuntimeProps {
 /** Fire this on window after starting a walk, so the runtime asks at once rather than at its next idle tick. */
 export const WALK_NUDGE_EVENT = 'qa-walk:nudge';
 
-type Phase = 'idle' | 'writing' | 'stepping' | 'repairing' | 'server' | 'switching' | 'paused' | 'guided' | 'ended';
+type Phase = 'idle' | 'writing' | 'stepping' | 'repairing' | 'server' | 'switching' | 'paused' | 'waiting' | 'guided' | 'ended';
 
 /** Steps that act on the page: a miss on one of them can be repaired in place. */
 const ACTIONS = ['click', 'type', 'choose', 'check', 'uncheck', 'upload', 'sign', 'drag', 'press'];
@@ -95,6 +96,10 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
   const [note, setNote] = useState<string | null>(null);
   const [hidden, setHidden] = useState(false);
   const paused = useRef(false);
+  // Autoplay OFF (owner 2026-12-02): the step a Next released, so it is taken once and the walk then waits again.
+  const [autoplay, setAutoplay] = useState(readAutoplay);
+  const autoplayRef = useRef(autoplay);
+  const released = useRef<string | null>(null);
   const lastAction = useRef(0);
   // The tab walk this tab was taking, so its end is noticed even when the server ended it.
   const liveTabWalk = useRef<string | null>(null);
@@ -149,9 +154,15 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
           setPhase('paused');
           return;
         }
-        setPhase('stepping');
         const idx = current.cursor;
         const walkId = current.id;
+        // Autoplay OFF: the tester presses Next before each step a person would watch; setup, the server's steps and
+        // time-sensitive checks still run straight on ({@link flows}).
+        if (!autoplayRef.current && !flows(current.steps, idx) && released.current !== `${walkId}:${idx}`) {
+          setPhase('waiting');
+          return;
+        }
+        setPhase('stepping');
         // A step this tab already took (its record was refused, then retried) is re-sent, never acted out again: a
         // second click on "Send request" is a second request.
         let outcome = tookAlready(walkId, idx);
@@ -199,10 +210,13 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
         if (LIVE.includes(current.status) && current.cursor === idx) forget(walkId, idx);
         if (adapter.screenshot) {
           const keep = adapter.screenshot.bind(adapter);
-          // Fire and forget: a picture is evidence, never a reason to stall or fail the walk.
-          void shoot()
+          // A picture is evidence, never a reason to fail the walk. With autoplay on it is fire and forget; with it off
+          // the next step may wait for Next, so the picture is kept first ("including screenshot if applicable").
+          const shot = shoot()
             .then((image) => (image ? keep(walkId, idx, image) : undefined))
             .catch(() => undefined);
+          const next = current.steps[current.cursor];
+          if (!autoplayRef.current && next && LIVE.includes(current.status) && !flows(current.steps, current.cursor)) await shot;
         }
         setWalk(current);
         if (step.verb === 'goto' && outcome.status === 'passed') {
@@ -262,6 +276,21 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
     }
   };
 
+  const next = () => {
+    if (!walk) return;
+    released.current = `${walk.id}:${walk.cursor}`;
+    setPhase('stepping');
+    void tick();
+  };
+
+  const toggleAutoplay = () => {
+    const on = !autoplayRef.current;
+    autoplayRef.current = on;
+    setAutoplay(on);
+    writeAutoplay(on);
+    if (on && phase === 'waiting') void tick();
+  };
+
   const togglePause = () => {
     paused.current = !paused.current;
     setPhase(paused.current ? 'paused' : 'stepping');
@@ -282,6 +311,8 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
     void adapter.leave?.();
   };
   const step = walk ? walk.steps[walk.cursor] : undefined;
+  const lastDone = walk ? [...walk.results].reverse().find((r) => r.idx < walk.cursor) : undefined;
+  const lastStep = lastDone && walk ? walk.steps[lastDone.idx] : undefined;
   const failedResult = walk?.results.find((r) => r.status === 'failed');
 
   return createPortal(
@@ -306,10 +337,33 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
                 Step {Math.min(walk.cursor + 1, walk.steps.length)} of {walk.steps.length}
                 {walk.acting_as ? ` · as ${walk.acting_as}` : ''}
               </p>
-              {step ? <code className="mt-2 block whitespace-pre-wrap break-words rounded-lg bg-slate-900/5 px-2 py-1 text-xs text-slate-800">{step.raw}</code> : null}
+              {phase === 'waiting' && lastStep ? (
+                <p className="mt-2 text-xs text-slate-600">
+                  Done ({lastDone?.status === 'passed' ? 'passed' : lastDone?.status.replace('_', ' ')}): <code className="break-words text-slate-800">{lastStep.raw}</code>
+                </p>
+              ) : null}
+              {step ? (
+                <>
+                  {phase === 'waiting' ? <p className="mt-2 text-xs font-medium text-slate-700">Next:</p> : null}
+                  <code className="mt-1 block whitespace-pre-wrap break-words rounded-lg bg-slate-900/5 px-2 py-1 text-xs text-slate-800">{step.raw}</code>
+                </>
+              ) : null}
               <p className="mt-2 text-xs text-slate-500">
-                {phase === 'repairing' ? 'That step named something this page does not have. Repairing it from what the page offers…' : phase === 'server' ? 'The server is taking this step…' : phase === 'switching' ? `Switching to ${walk.acting_as}…` : phase === 'paused' ? 'Paused.' : 'Working in this tab…'}
+                {phase === 'waiting' ? 'Look at the page, then press Next.' : phase === 'repairing' ? 'That step named something this page does not have. Repairing it from what the page offers…' : phase === 'server' ? 'The server is taking this step…' : phase === 'switching' ? `Switching to ${walk.acting_as}…` : phase === 'paused' ? 'Paused.' : 'Working in this tab…'}
               </p>
+              <label className="mt-2 flex w-fit cursor-pointer items-center gap-2 text-xs text-slate-700">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={autoplay}
+                  aria-label="Autoplay"
+                  onClick={toggleAutoplay}
+                  className={`relative h-5 w-9 shrink-0 rounded-full outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[#4361EE] ${autoplay ? 'bg-[#4361EE]' : 'bg-slate-300'}`}
+                >
+                  <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${autoplay ? 'left-[18px]' : 'left-0.5'}`} />
+                </button>
+                <span>Autoplay {autoplay ? 'on: every step runs by itself' : 'off: one step at a time'}</span>
+              </label>
             </>
           )}
           <div className="mt-3 flex gap-2">
@@ -319,6 +373,11 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
               </button>
             ) : (
               <>
+                {phase === 'waiting' ? (
+                  <button type="button" onClick={next} className="whitespace-nowrap rounded-full bg-[#4361EE] px-4 py-1.5 text-xs font-semibold text-white outline-none hover:bg-[#3651d4] focus-visible:ring-2 focus-visible:ring-[#4361EE]">
+                    Next
+                  </button>
+                ) : null}
                 <button type="button" onClick={togglePause} className="whitespace-nowrap rounded-full bg-slate-900/5 px-3 py-1.5 text-xs font-medium text-slate-700 outline-none hover:bg-slate-900/10 focus-visible:ring-2 focus-visible:ring-[#4361EE]">
                   {phase === 'paused' ? 'Resume' : 'Pause'}
                 </button>

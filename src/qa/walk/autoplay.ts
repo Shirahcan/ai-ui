@@ -1,0 +1,66 @@
+/**
+ * Autoplay for a walk in the tester's tab (owner 2026-12-02): ON (the default) Porter takes every step by itself; OFF it
+ * takes one step, keeps its picture, and waits for the tester's Next. Some steps never wait, because stopping before
+ * them either means nothing to a person or loses what the step is there to see:
+ *
+ * - the server's own steps (making test data, paying, checking an email), and the walk's leading setup;
+ * - `save` lines (bookkeeping);
+ * - time-sensitive checks: `wait_for`, `expect toast|request|no_console_errors`, and any `expect` that follows an
+ *   action straight away (or follows another such check). A flash after a click is gone by the time a person reads
+ *   the card and presses Next.
+ *
+ * Clean-up happens on the server after the walk ends, so it never waits either.
+ */
+import { onServer } from './types';
+import type { WalkStep } from './types';
+
+/** Lines that set the stage before the first thing a person would do. */
+const SETUP = ['server', 'save', 'as', 'goto'];
+
+/** Steps that act on the page: what follows one straight away is its immediate result. */
+const ACTIONS = ['click', 'type', 'choose', 'check', 'uncheck', 'upload', 'sign', 'drag', 'press'];
+
+/** Checks that are about a moment, not a state: always taken at once. */
+const MOMENTARY = ['toast', 'request', 'no_console_errors'];
+
+const KEY = 'qa-walk:autoplay';
+
+/** Whether this step is taken without waiting for Next. */
+export function flows(steps: WalkStep[], idx: number): boolean {
+  const step = steps[idx];
+  if (!step) return true;
+  if (onServer(step) || step.verb === 'save') return true;
+  if (steps.slice(0, idx + 1).every((s) => SETUP.includes(s.verb))) return true;
+  if (step.verb === 'wait_for') return true;
+  if (step.verb !== 'expect') return false;
+  if (MOMENTARY.includes(String((step.args as { what?: unknown }).what))) return true;
+  // Straight after an action, or after a check that itself followed one: the action's immediate result.
+  for (let i = idx - 1; i >= 0; i--) {
+    const before = steps[i];
+    if (!before || onServer(before) || before.verb === 'save') continue;
+    if (ACTIONS.includes(before.verb)) return true;
+    if (before.verb === 'expect' || before.verb === 'wait_for') {
+      if (!flows(steps, i)) return false;
+      continue;
+    }
+    return false;
+  }
+  return false;
+}
+
+/** The tester's choice in this browser; ON when never chosen or when storage is unavailable. */
+export function readAutoplay(): boolean {
+  try {
+    return window.localStorage.getItem(KEY) !== 'off';
+  } catch {
+    return true;
+  }
+}
+
+export function writeAutoplay(on: boolean): void {
+  try {
+    window.localStorage.setItem(KEY, on ? 'on' : 'off');
+  } catch {
+    // Not remembered: the choice still holds for this page.
+  }
+}
