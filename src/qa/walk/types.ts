@@ -111,8 +111,9 @@ export interface WalkAdapter {
   /**
    * The tester's own verdict on a guided run (a comment is required for failed and blocked; `ticked` are the indexes of
    * the expectations they saw). Resolves the ended walk and, for failed or blocked, the finding it filed.
+   * `screenshot` is the picture the tester attached (a JPEG data URL), kept with the finding as its own copy.
    */
-  finishGuided?(walkId: string, verdict: GuidedVerdict, comment: string, ticked: number[]): Promise<{ walk: Walk; finding_id: string | null }>;
+  finishGuided?(walkId: string, verdict: GuidedVerdict, comment: string, ticked: number[], screenshot?: string | null): Promise<{ walk: Walk; finding_id: string | null }>;
 }
 
 /** Whether the SERVER takes this step in a tab walk (mirrors ApiWalkEngine::onServer). */

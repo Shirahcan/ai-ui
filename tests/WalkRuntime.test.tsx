@@ -438,7 +438,7 @@ describe('a guided run shows the tester card and takes their verdict (owner 2026
       fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
     });
 
-    await waitFor(() => expect(finishGuided).toHaveBeenCalledWith('w-guided', 'failed', 'No banner.', [1]));
+    await waitFor(() => expect(finishGuided).toHaveBeenCalledWith('w-guided', 'failed', 'No banner.', [1], null));
     await waitFor(() => expect(screen.getByText(/Recorded as failed/)).toBeTruthy());
     expect(adapter.leave).toHaveBeenCalled();
   }, 30000);
