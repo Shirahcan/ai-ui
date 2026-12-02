@@ -6,6 +6,7 @@ import { pageControls, pageForJudge, screenWords, type ScreenWords } from './scr
 import { shoot } from './shot';
 import { GuidedCard } from './GuidedCard';
 import { flows, readAutoplay, writeAutoplay } from './autoplay';
+import { NoteComposer } from './NoteComposer';
 import { onServer } from './types';
 import type { Walk, WalkAdapter, WalkOutcome, WalkWriting } from './types';
 
@@ -318,7 +319,7 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
   return createPortal(
     <div
       data-walk-overlay=""
-      className="fixed bottom-4 left-4 z-[2147483000] w-[min(380px,calc(100vw-2rem))] rounded-2xl border border-white bg-white/85 p-4 text-sm text-slate-700 shadow-xl backdrop-blur-xl"
+      className="fixed bottom-4 left-4 z-[2147483000] max-h-[calc(100vh-2rem)] w-[min(380px,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-white bg-white/85 p-4 text-sm text-slate-700 shadow-xl backdrop-blur-xl"
       aria-live="polite"
     >
       {walk && walk.status === 'guided' && phase !== 'ended' ? (
@@ -387,6 +388,7 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
               </>
             )}
           </div>
+          {adapter.addNote ? <NoteComposer walkId={walk.id} onSave={adapter.addNote.bind(adapter)} /> : null}
         </>
       ) : writing ? (
         <>

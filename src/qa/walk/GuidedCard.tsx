@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { shoot } from './shot';
+import { NoteComposer } from './NoteComposer';
 import { fill } from './types';
 import type { GuidedVerdict, Walk, WalkAdapter } from './types';
 
@@ -251,6 +252,7 @@ export function GuidedCard({ walk, adapter, title, onEnded }: {
         {note ? <p className="text-xs text-red-700">{note}</p> : null}
       </div>
 
+      {adapter.addNote ? <NoteComposer walkId={walk.id} onSave={adapter.addNote.bind(adapter)} /> : null}
       <div className="mt-3 flex shrink-0 flex-wrap gap-2">
         <button
           type="button"

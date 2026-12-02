@@ -12,4 +12,4 @@ export { WalkRuntime, WALK_NUDGE_EVENT } from './walk/WalkRuntime';
 export { GuidedCard } from './walk/GuidedCard';
 export type { WalkRuntimeProps } from './walk/WalkRuntime';
 export { onServer as walkStepOnServer } from './walk/types';
-export type { GuidedVerdict, Walk, WalkAdapter, WalkGuide, WalkOutcome, WalkStatus, WalkStep, WalkStepResult, WalkStepStatus, WalkTarget, WalkWriting } from './walk/types';
+export type { GuidedVerdict, Walk, WalkAdapter, WalkNote, WalkNoteKind, WalkGuide, WalkOutcome, WalkStatus, WalkStep, WalkStepResult, WalkStepStatus, WalkTarget, WalkWriting } from './walk/types';

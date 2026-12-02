@@ -77,6 +77,17 @@ export interface WalkOutcome {
  * What the product gives the runtime. Every call is the product's own: its API client (so errors reach its own error
  * surface), its router, its impersonation.
  */
+export type WalkNoteKind = 'confusing' | 'idea' | 'content' | 'bug';
+
+/** What a tester noticed during a walk: text, an optional kind, the page they were on, a picture and any files. */
+export interface WalkNote {
+  text: string;
+  kind: WalkNoteKind | null;
+  page: string;
+  picture: Blob | null;
+  files: File[];
+}
+
 export interface WalkAdapter {
   live(): Promise<{ walk: Walk | null; writing: WalkWriting | null }>;
   record(walkId: string, idx: number, outcome: WalkOutcome): Promise<Walk>;
@@ -114,6 +125,11 @@ export interface WalkAdapter {
    * `screenshot` is the picture the tester attached (a JPEG data URL), kept with the finding as its own copy.
    */
   finishGuided?(walkId: string, verdict: GuidedVerdict, comment: string, ticked: number[], screenshot?: string | null): Promise<{ walk: Walk; finding_id: string | null }>;
+  /**
+   * A tester's note, added from the walk card at any moment, even mid-walk (testing meeting 2026-12-02). Not tied to a
+   * check. Without it the card shows no "Add note".
+   */
+  addNote?(walkId: string, note: WalkNote): Promise<void>;
 }
 
 /** Whether the SERVER takes this step in a tab walk (mirrors ApiWalkEngine::onServer). */
