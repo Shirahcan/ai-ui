@@ -30,7 +30,9 @@ export function flows(steps: WalkStep[], idx: number): boolean {
   const step = steps[idx];
   if (!step) return true;
   if (onServer(step) || step.verb === 'save') return true;
-  if (steps.slice(0, idx + 1).every((s) => SETUP.includes(s.verb))) return true;
+  // The opening stretch: the server making the test data (a `call` included) and the start page. Mirrors the guided
+  // run's setup (Portify GuidedRun::setupOf).
+  if (steps.slice(0, idx + 1).every((s) => SETUP.includes(s.verb) || onServer(s))) return true;
   if (step.verb === 'wait_for') return true;
   if (step.verb !== 'expect') return false;
   if (MOMENTARY.includes(String((step.args as { what?: unknown }).what))) return true;

@@ -325,7 +325,7 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
         <GuidedCard walk={walk} adapter={adapter} title={title(walk.unit_key)} onEnded={guidedEnded} />
       ) : walk ? (
         <>
-          <p className="font-semibold text-slate-900">{walk.guided ? 'Setting up your test' : 'Porter is walking'}: {title(walk.unit_key)}</p>
+          <p className="font-semibold text-slate-900">{walk.guided ? (phase === 'ended' ? 'Your test' : 'Setting up your test') : 'Porter is walking'}: {title(walk.unit_key)}</p>
           {phase === 'ended' ? (
             <p className={`mt-2 ${walk.status === 'passed' ? 'text-emerald-700' : walk.status === 'failed' ? 'text-red-700' : 'text-slate-600'}`}>
               {(walk.guided ? GUIDED_ENDED[walk.status] : undefined) ?? ENDED[walk.status] ?? walk.status}

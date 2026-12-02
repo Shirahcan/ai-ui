@@ -40,6 +40,18 @@ describe('flows (which steps never wait for Next)', () => {
     expect(flows(steps, 9)).toBe(true); // bookkeeping
     expect(flows(steps, 10)).toBe(true); // waiting for something to appear
   });
+
+  it('counts the server making data with a call as setup, so the page it opens next runs straight on', () => {
+    const opening = [
+      step(1, 'as', { person: 'x' }, 'both'),
+      step(2, 'call', { method: 'POST', path: '/api/x' }, 'server'),
+      step(3, 'expect', { what: 'request' }, 'server'),
+      step(4, 'goto', { path: '/x' }),
+      step(5, 'type', { target: ['textbox', 'Search'], value: 'v' }),
+    ];
+    expect([0, 1, 2, 3].map((i) => flows(opening, i))).toEqual([true, true, true, true]);
+    expect(flows(opening, 4)).toBe(false);
+  });
 });
 
 describe('WalkRuntime autoplay', () => {
