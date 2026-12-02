@@ -7,6 +7,11 @@ export interface BehaviourCheckProps {
   spec: BehaviourSpec;
   buildsOn?: Array<{ key: string | null; title: string }>;
   dev: boolean;
+  /**
+   * Its walk is VERIFIED (written from the code, or a run of it passed): shown as a badge, so a tester knows which walks
+   * are known to work (owner 2026-12-02: testers see every walk, verified ones clearly marked). Undefined: no badge.
+   */
+  walkVerified?: boolean;
   ux: boolean | null;
   phase: RegisterPhase;
   /** The product's menu for this one check (claim, run with Porter, walk it in my browser, ask, copy). */
@@ -35,7 +40,7 @@ function List({ items, ordered }: { items: string[]; ordered?: boolean }): React
  * A behaviour check reads as a test anybody can follow: where it starts, where it happens, what is done, what to
  * expect and what it builds on. Closed it is one line with its state; open it is the whole test. It never writes.
  */
-export function BehaviourCheck({ title, spec, buildsOn = [], dev, ux, phase, actions, onOpen, defaultOpen = false }: BehaviourCheckProps): React.JSX.Element {
+export function BehaviourCheck({ title, spec, buildsOn = [], dev, ux, phase, actions, onOpen, defaultOpen = false, walkVerified }: BehaviourCheckProps): React.JSX.Element {
   const [open, setOpen] = useState(defaultOpen);
   const id = useId();
   const mine = phase === 'ux' ? ux === true : dev;
@@ -52,7 +57,17 @@ export function BehaviourCheck({ title, spec, buildsOn = [], dev, ux, phase, act
           onClick={() => setOpen((o) => !o)}
           className="min-w-0 flex-1 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-[#4361EE]/40"
         >
-          <span className="block text-sm font-medium text-slate-800">{title}</span>
+          <span className="block text-sm font-medium text-slate-800">
+            {title}
+            {walkVerified !== undefined && (
+              <span
+                className={`ml-2 inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 align-middle text-[11px] font-medium ${walkVerified ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' : 'bg-amber-50 text-amber-700 ring-1 ring-amber-200'}`}
+                title={walkVerified ? 'Its walk is known to work: written from the code or passed' : 'Its walk is not verified yet: a stop on a step may not be a fault of the product'}
+              >
+                {walkVerified ? 'Verified walk' : 'Walk not verified'}
+              </span>
+            )}
+          </span>
           <span className="mt-0.5 block text-xs text-slate-500">
             {spec.variant ? `${VARIANT[spec.variant] ?? spec.variant} · ` : ''}
             {spec.expect.length} thing{spec.expect.length === 1 ? '' : 's'} to expect{buildsOn.length > 0 ? ' · builds on another check' : ''}

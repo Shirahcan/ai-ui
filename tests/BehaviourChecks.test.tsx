@@ -57,3 +57,16 @@ describe('behaviour checks in the panel', () => {
     expect(screen.getByRole('button', { name: 'A marketplace client asks to pay in instalments' })).toBeTruthy();
   });
 });
+
+describe('a check marks whether its walk is verified (owner 2026-12-02)', () => {
+  it('reads "Verified walk" or "Walk not verified", and nothing when the product does not say', async () => {
+    const { BehaviourCheck } = await import('../src/qa/BehaviourCheck');
+    const spec = { start: [], where: [], do: ['Press it'], expect: [{ kind: 'visible', text: 'Done' }] };
+    const { rerender } = render(<BehaviourCheck title="A check" spec={spec as never} dev={false} ux={null} phase="ux" walkVerified />);
+    expect(screen.getByText('Verified walk')).toBeTruthy();
+    rerender(<BehaviourCheck title="A check" spec={spec as never} dev={false} ux={null} phase="ux" walkVerified={false} />);
+    expect(screen.getByText('Walk not verified')).toBeTruthy();
+    rerender(<BehaviourCheck title="A check" spec={spec as never} dev={false} ux={null} phase="ux" />);
+    expect(screen.queryByText(/walk/i)).toBeNull();
+  });
+});
