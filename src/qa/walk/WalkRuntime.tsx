@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { installCapture, forgetWalk } from './capture';
 import { runTabStep } from './runner';
-import { pageControls, screenWords, type ScreenWords } from './screen';
+import { pageControls, pageForJudge, screenWords, type ScreenWords } from './screen';
 import { shoot } from './shot';
 import { onServer } from './types';
 import type { Walk, WalkAdapter, WalkOutcome, WalkWriting } from './types';
@@ -22,6 +22,9 @@ type Phase = 'idle' | 'writing' | 'stepping' | 'repairing' | 'server' | 'switchi
 
 /** Steps that act on the page: a miss on one of them can be repaired in place. */
 const ACTIONS = ['click', 'type', 'choose', 'check', 'uncheck', 'upload', 'sign', 'drag', 'press'];
+
+/** Expectations Porter may judge when their exact words miss (owner 2026-12-02). */
+const JUDGED = ['text', 'no_text', 'toast'];
 
 const LIVE = ['queued', 'running', 'paused'];
 
@@ -140,18 +143,23 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
         let outcome = tookAlready(walkId, idx);
         if (outcome === null) {
           if (step.verb !== 'expect') lastAction.current = Date.now();
-          const ran = await runTabStep(step, { adapter, walk: current, since: lastAction.current });
+          let ran = await runTabStep(step, { adapter, walk: current, since: lastAction.current });
           // The step named something the page does not have: Porter repairs it in place from what the page offers,
           // and the walk carries on from here (owner 2026-12-01), instead of the whole walk starting again.
-          if (ran.status === 'failed' && ACTIONS.includes(step.verb) && ran.evidence?.looked_for && adapter.repair) {
+          // A missed text check is JUDGED the same way (owner 2026-12-02): Porter reads the page and the check, and the
+          // step comes back in the page's own words, or passes as "a different thing", or the miss stands.
+          const judged = step.verb === 'expect' && JUDGED.includes(String((step.args as { what?: unknown }).what));
+          if (ran.status === 'failed' && adapter.repair && ((ACTIONS.includes(step.verb) && ran.evidence?.looked_for) || judged)) {
             setPhase('repairing');
-            let repaired = false;
+            let repaired: boolean | { pass: Record<string, unknown> } = false;
             try {
-              repaired = await adapter.repair(walkId, idx, { error: ran.error, evidence: ran.evidence, page: pageControls() });
+              repaired = await adapter.repair(walkId, idx, { error: ran.error, evidence: ran.evidence ?? {}, page: judged ? pageForJudge() : pageControls() });
             } catch {
               repaired = false;
             }
-            if (repaired) {
+            if (typeof repaired === 'object') {
+              ran = { status: 'passed', evidence: { ...repaired.pass } };
+            } else if (repaired) {
               const again = (await adapter.live()).walk;
               if (again && again.id === walkId) {
                 current = again;

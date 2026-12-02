@@ -86,8 +86,12 @@ export interface WalkAdapter {
    * A step that acts on the page could not find what it named: ask Porter to repair it IN PLACE from what the page
    * offers (owner 2026-12-01). Resolves true when the walk's steps were repaired (the runtime reads the walk again and
    * takes the new step at the same place), false when it could not be (the miss is then recorded as before).
+   *
+   * A missed `expect text|no_text|toast` goes here too, to be JUDGED (owner 2026-12-02): the page may say the same in
+   * other words or another section (the step comes back rewritten: true), or the words found belong to something else
+   * (`{ pass }`: the step passes with that evidence, marked as judged by Porter).
    */
-  repair?(walkId: string, idx: number, failed: { error?: string; evidence: Record<string, unknown>; page: string }): Promise<boolean>;
+  repair?(walkId: string, idx: number, failed: { error?: string; evidence: Record<string, unknown>; page: string }): Promise<boolean | { pass: Record<string, unknown> }>;
 }
 
 /** Whether the SERVER takes this step in a tab walk (mirrors ApiWalkEngine::onServer). */

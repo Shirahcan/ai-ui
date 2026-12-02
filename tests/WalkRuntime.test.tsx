@@ -350,3 +350,55 @@ describe('a step the server corrects in place is taken again, not re-sent as the
     expect(records).toEqual([[0, 'failed'], [0, 'passed']]);
   }, 50000);
 });
+
+describe('a missed text check is judged by Porter (owner 2026-12-02)', () => {
+  const base = (steps: WalkStep[]): Walk => ({
+    id: 'w-judge', unit_key: 'behaviour:finance.instalments#approved-mkt', engine: 'tab', status: 'running', cursor: 0, steps,
+    acting_as: null, error: null, saved: {}, finding_id: null, results: [], started_at: null, ended_at: null,
+  });
+  const adapterFor = (get: () => Walk, set: (w: Walk) => void, repair: WalkAdapter['repair'], records: [number, WalkOutcome][]): WalkAdapter => ({
+    live: vi.fn(async () => ({ walk: get().status === 'running' ? get() : null, writing: null })),
+    record: vi.fn(async (_id, idx, outcome) => {
+      records.push([idx, outcome]);
+      set({ ...get(), cursor: idx + 1, status: outcome.status === 'passed' ? (idx + 1 >= get().steps.length ? 'passed' : 'running') : 'failed' });
+      return get();
+    }),
+    repair,
+    stop: vi.fn(), specimen: vi.fn(), navigate: vi.fn(), whoAmI: () => null, actAs: vi.fn(), titleOf: () => 'x',
+  });
+
+  it('takes the step again in the page\'s own words when Porter finds the same meaning', async () => {
+    document.body.innerHTML = '<main><p>Your request to pay in instalments was approved.</p></main>';
+    let walk = base([step(1, 'expect', { what: 'text', words: 'Request approved' }, 'tab', 'expect text "Request approved"')]);
+    const records: [number, WalkOutcome][] = [];
+    let page = '';
+    const adapter = adapterFor(() => walk, (w) => (walk = w), vi.fn(async (_id, idx, failed) => {
+      page = failed.page;
+      walk = { ...walk, steps: [step(1, 'expect', { what: 'text', words: 'Your request to pay in instalments was approved' }, 'tab')] };
+      return true;
+    }), records);
+
+    await act(async () => {
+      render(<WalkRuntime adapter={adapter} pollMs={50} />);
+    });
+    await waitFor(() => expect(walk.status).not.toBe('running'), { timeout: 40000 });
+
+    expect(page).toContain('Visible text:');
+    expect(records.map(([i, o]) => [i, o.status])).toEqual([[0, 'passed']]);
+  }, 50000);
+
+  it('passes a must-be-absent line Porter judged to be a different thing, with that evidence', async () => {
+    document.body.innerHTML = '<main><p>Maria Garcia is waiting on a payment-plan decision</p></main>';
+    let walk = base([step(1, 'expect', { what: 'no_text', words: 'waiting on a payment-plan decision' }, 'tab', 'expect no_text "waiting on a payment-plan decision"')]);
+    const records: [number, WalkOutcome][] = [];
+    const adapter = adapterFor(() => walk, (w) => (walk = w), vi.fn(async () => ({ pass: { judged_by_porter: 'Another client is waiting.', cue: 'Maria Garcia' } })), records);
+
+    await act(async () => {
+      render(<WalkRuntime adapter={adapter} pollMs={50} />);
+    });
+    await waitFor(() => expect(walk.status).not.toBe('running'), { timeout: 40000 });
+
+    expect(records[0][1].status).toBe('passed');
+    expect(records[0][1].evidence?.judged_by_porter).toBe('Another client is waiting.');
+  }, 50000);
+});

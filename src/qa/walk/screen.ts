@@ -61,6 +61,26 @@ export function pageControls(limit = 160): string {
   return out.join('\n');
 }
 
+/**
+ * The page as a judge reads it (owner 2026-12-02): its address and title, its headings, each labelled section with
+ * its own text, the controls, then the visible text. The walk's own card is never part of it.
+ */
+export function pageForJudge(limit = 12_000): string {
+  const own = (el: Element) => !!el.closest('[data-walk-overlay]');
+  const text = (el: Element) => ((el as HTMLElement).innerText ?? el.textContent ?? '').replace(/\s+/g, ' ').trim();
+  const out: string[] = [`Address: ${window.location.pathname}${window.location.search}`, `Title: ${document.title}`];
+  const headings = Array.from(document.querySelectorAll('h1,h2,h3,h4,[role="heading"]')).filter((el) => !own(el) && visible(el)).map((el) => `- ${text(el).slice(0, 160)}`);
+  if (headings.length) out.push('Headings:', ...headings.slice(0, 40));
+  const sections = Array.from(document.querySelectorAll('[role="region"][aria-label],section[aria-label],[role="alert"],[role="status"]'))
+    .filter((el) => !own(el) && visible(el) && text(el))
+    .map((el) => `- "${el.getAttribute('aria-label') ?? el.getAttribute('role')}": ${text(el).slice(0, 600)}`);
+  if (sections.length) out.push('Labelled sections:', ...sections.slice(0, 30));
+  out.push('Controls:', pageControls(120));
+  const body = Array.from(document.body?.children ?? []).filter((el) => !own(el)).map(text).join(' ');
+  out.push('Visible text:', body);
+  return out.join('\n').slice(0, limit);
+}
+
 export function screenWords(limit = 80): ScreenWords {
   const seen = new Set<string>();
   const words: string[] = [];
