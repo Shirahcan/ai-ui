@@ -136,3 +136,17 @@ describe('The product map (1.77.0)', () => {
     expect(screen.queryByText('journey:study:visa:client')).toBeNull();
   });
 });
+
+describe('RegisterNodePanel back button (owner 2026-12-02)', () => {
+  it('goes up to the parent, and a top-level area has none', () => {
+    const onOpen = vi.fn();
+    const child: RegisterNode = { ...unit, unit: { ...unit.unit, path: [{ key: 'suite:lmia', title: 'LMIA application' }, { key: 'feature:lmia.roles', title: 'Roles' }] } };
+    const { unmount } = render(<RegisterNodePanel node={child} onOpen={onOpen} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Roles' }));
+    expect(onOpen).toHaveBeenCalledWith('feature:lmia.roles');
+    unmount();
+
+    render(<RegisterNodePanel node={feature} onOpen={onOpen} />);
+    expect(screen.queryByRole('button', { name: /^Back to/ })).toBeNull();
+  });
+});

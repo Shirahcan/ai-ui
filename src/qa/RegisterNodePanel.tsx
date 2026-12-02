@@ -49,9 +49,24 @@ export function RegisterNodePanel({ node, renderActions, nameOf = (id) => id, on
   const ux = shareFor(coverage, 'ux');
   const kind = unit.level === 'atomic' ? 'Check' : KIND_LABEL[unit.kind] ?? KIND_LABEL[unit.level] ?? unit.kind.replace(/_/g, ' ');
   const holderPhase = (p?: RegisterPhase) => (p === 'ux' ? ' for UI/UX testing' : ' for developer testing');
+  // Up one level (owner 2026-12-02: "a back button at the top of the panel that goes to the parent feature/sub feature").
+  // The path runs from the top area down, so the parent is its last entry.
+  const parent = unit.path && unit.path.length > 0 ? unit.path[unit.path.length - 1] : null;
 
   return (
     <section className="space-y-5" aria-label={unit.title}>
+      {parent && onOpen && (
+        <button
+          type="button"
+          onClick={() => onOpen(parent.key)}
+          className="-ml-2 inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded-full px-2 py-1 text-sm font-medium text-[#4361EE] outline-none hover:bg-[#4361EE]/10 focus-visible:ring-2 focus-visible:ring-[#4361EE]/40"
+        >
+          <svg aria-hidden="true" viewBox="0 0 20 20" className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth={2}>
+            <path d="M12.5 15 7.5 10l5-5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          <span className="truncate">Back to {parent.title}</span>
+        </button>
+      )}
       <header className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <p className="text-xs text-slate-500">
