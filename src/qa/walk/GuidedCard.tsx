@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { fill } from './types';
 import type { GuidedVerdict, Walk, WalkAdapter } from './types';
 
 /**
@@ -14,7 +15,8 @@ export function GuidedCard({ walk, adapter, title, onEnded }: {
   title: string;
   onEnded: (walk: Walk, findingId: string | null) => void;
 }) {
-  const guide = walk.guided;
+  // The check's words name what the setup made ({case}, {client}): show this run's own values.
+  const guide = walk.guided ? fill(walk.guided, walk.saved ?? {}) : null;
   const [ticked, setTicked] = useState<number[]>([]);
   const [verdict, setVerdict] = useState<GuidedVerdict | null>(null);
   const [comment, setComment] = useState('');

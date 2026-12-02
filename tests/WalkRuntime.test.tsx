@@ -409,8 +409,8 @@ describe('a guided run shows the tester card and takes their verdict (owner 2026
     let walk: Walk = {
       id: 'w-guided', unit_key: 'behaviour:finance.instalments#request-mkt', engine: 'tab', status: 'guided', cursor: 1,
       steps: [step(1, 'goto', { path: '/client/dashboard' }, 'tab', 'goto /client/dashboard')],
-      acting_as: null, error: null, saved: {}, finding_id: null, results: [], started_at: null, ended_at: null,
-      guided: { title: 'A client asks', where: [], do: ['Press "Request a plan"'], expect: ['Under review', 'Admins are emailed'], files: [{ document: 'test:passport', label: 'Test passport' }] },
+      acting_as: null, error: null, saved: { case: 'c-42' }, finding_id: null, results: [], started_at: null, ended_at: null,
+      guided: { title: 'A client asks', where: [], do: ['Press "Request a plan"'], expect: ['Under review', 'Admins are emailed', 'The Answer button goes to /admin/cases/{case}/instalment-request'], files: [{ document: 'test:passport', label: 'Test passport' }] },
     };
     const finishGuided = vi.fn(async (_id: string, verdict: string, comment: string, ticked: number[]) => {
       walk = { ...walk, status: verdict === 'failed' ? 'failed' : 'passed' };
@@ -428,6 +428,7 @@ describe('a guided run shows the tester card and takes their verdict (owner 2026
     await waitFor(() => expect(screen.getByText('Your test: A client asks')).toBeTruthy());
     expect(screen.getByText('Test passport')).toBeTruthy();
     expect(screen.getByText('Press "Request a plan"')).toBeTruthy();
+    expect(screen.getByText('The Answer button goes to /admin/cases/c-42/instalment-request')).toBeTruthy();
 
     fireEvent.click(screen.getByLabelText('Admins are emailed'));
     fireEvent.click(screen.getByRole('button', { name: 'Failed' }));
