@@ -5,7 +5,7 @@
  */
 import { missing, sleep } from './actions';
 import { MESSAGES, appearedAt, consoleErrors, messagesSince, requestsSince, stillSending } from './capture';
-import { nearby, norm, waitFind } from './targets';
+import { find as findTarget, nearby, norm, waitFind } from './targets';
 import type { WalkOutcome, WalkTarget } from './types';
 
 const WAIT = 10000;
@@ -160,6 +160,15 @@ export async function expectTab(args: Record<string, unknown>, ctx: ExpectContex
     case 'visible': {
       const target = args.target as WalkTarget;
       return (await waitFind(target[0], target[1], WAIT)) ? { status: 'passed', evidence: { visible: `${target[0]} "${target[1]}"` } } : missing(target);
+    }
+    case 'no_visible': {
+      // Gone, or never there (2026-12-02: a walk could say "the button is shown" but not "it is not"). A beat first, so a
+      // page still settling cannot pass by not having drawn it yet.
+      const target = args.target as WalkTarget;
+      await sleep(1000);
+      return findTarget(target[0], target[1])
+        ? { status: 'failed', evidence: { found: `${target[0]} "${target[1]}"` }, error: `The ${target[0]} "${target[1]}" is on ${location.pathname}, and it should not be.` }
+        : { status: 'passed', evidence: { absent: `${target[0]} "${target[1]}"` } };
     }
     case 'field': {
       const target = args.target as WalkTarget;

@@ -147,3 +147,16 @@ describe('the section the words are really in (2026-12-01)', () => {
     expect(out.evidence?.found_in).toBe('Your instalment request');
   }, 30_000);
 });
+
+describe('a control that must not be shown (2026-12-02)', () => {
+  it('passes when the control is absent and fails, naming it, when it is there', async () => {
+    document.body.innerHTML = `<div role="menu"><div role="menuitem">View</div></div>`;
+    const gone = await expectTab({ what: 'no_visible', target: ['menuitem', 'Charge now'] }, { walkId: 'w-nv', since: Date.now() });
+    expect(gone.status).toBe('passed');
+
+    document.body.innerHTML = `<div role="menu"><div role="menuitem">View</div><div role="menuitem">Charge now</div></div>`;
+    const there = await expectTab({ what: 'no_visible', target: ['menuitem', 'Charge now'] }, { walkId: 'w-nv', since: Date.now() });
+    expect(there.status).toBe('failed');
+    expect(String(there.error)).toContain('menuitem "Charge now"');
+  }, 10000);
+});
