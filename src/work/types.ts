@@ -20,6 +20,8 @@ export interface WorkSession {
   /** What the session waits on: a question, a proposal, the budget, or a browse script for the tab. */
   waiting: Record<string, unknown> | null;
   open: boolean;
+  /** Paused from the card: Porter finished the step it was on and takes no more until resumed. */
+  paused?: boolean;
   spent?: { calls: number; tokens: number };
   last_seq?: number;
 }

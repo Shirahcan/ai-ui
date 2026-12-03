@@ -15,13 +15,15 @@ const steps: WorkStep[] = [
   { seq: 3, type: 'result', tool: 'read_dump', summary: 'I read 12 routes.', data: { rows: [{ key: 'GET api/v1/client/cases' }] } },
 ];
 
-describe('the floating work card', () => {
-  it('shows the goal, the status and the steps, and each status reads plainly', () => {
-    const { rerender } = render(<WorkCard session={session()} steps={steps} onStop={vi.fn()} />);
-    expect(screen.getByText('client journey')).toBeTruthy();
-    expect(screen.getByText('Generating tests')).toBeTruthy();
+describe('the compact work card', () => {
+  it('shows only what is happening now, and each status reads plainly', () => {
+    const now: WorkStep[] = [...steps, { seq: 4, type: 'need', tool: 'browse', summary: 'I need the journey page as a client.', data: null }];
+    const { rerender } = render(<WorkCard session={session()} steps={now} onStop={vi.fn()} />);
+    expect(screen.getByText('Generating tests: client journey')).toBeTruthy();
     expect(screen.getByRole('status').textContent).toContain('Working');
-    expect(screen.getByText('I read 12 routes.')).toBeTruthy();
+    expect(screen.getByText('Now: I need the journey page as a client.')).toBeTruthy();
+    expect(screen.getByText('Done: I read 12 routes.')).toBeTruthy();
+    expect(screen.queryByText('I am reading the client routes first.')).toBeNull();
 
     for (const [status, words] of [['waiting_for_you', 'Waiting for you'], ['waiting_for_tab', 'Reading a page in this tab'], ['done', 'Done'], ['failed', 'Stopped by a problem'], ['stopped', 'Stopped']] as const) {
       rerender(<WorkCard session={session({ status, open: status.startsWith('waiting') })} steps={steps} onStop={vi.fn()} />);
@@ -30,31 +32,53 @@ describe('the floating work card', () => {
     expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
   });
 
-  it('expands a step to its evidence', () => {
+  it('opens everything that has happened in a modal, each step with its evidence', () => {
     render(<WorkCard session={session()} steps={steps} onStop={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'See all that has happened' }));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.textContent).toContain('I am reading the client routes first.');
     fireEvent.click(screen.getAllByRole('button', { name: 'Details' })[1]!);
     expect(screen.getByText(/GET api\/v1\/client\/cases/)).toBeTruthy();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Close' })[0]!);
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('stops through the callback', async () => {
+  it('pauses, resumes and stops through the callbacks', async () => {
     const onStop = vi.fn().mockResolvedValue(undefined);
-    render(<WorkCard session={session()} steps={steps} onStop={onStop} />);
+    const onPause = vi.fn().mockResolvedValue(undefined);
+    const { rerender } = render(<WorkCard session={session()} steps={steps} onStop={onStop} onPause={onPause} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+    await waitFor(() => expect(onPause).toHaveBeenCalledWith(true));
+    rerender(<WorkCard session={session({ paused: true })} steps={steps} onStop={onStop} onPause={onPause} />);
+    expect(screen.getByRole('status').textContent).toContain('Paused');
+    fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
+    await waitFor(() => expect(onPause).toHaveBeenCalledWith(false));
     fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
     await waitFor(() => expect(onStop).toHaveBeenCalledOnce());
   });
 
-  it('is bounded: the card caps at 90vh, the steps scroll, the footer is pinned', () => {
-    render(<WorkCard session={session()} steps={steps} onStop={vi.fn()}><p>Which case types count?</p></WorkCard>);
-    const card = screen.getByRole('region', { name: "Porter's work" });
-    expect(card.className).toContain('max-h-[90vh]');
-    expect(card.className).toContain('flex-col');
-    expect(screen.getByTestId('work-steps').className).toMatch(/min-h-0.*flex-1|flex-1.*min-h-0/);
-    expect(screen.getByTestId('work-steps').className).toContain('overflow-y-auto');
-    expect(card.querySelector('footer')!.className).toContain('shrink-0');
+  it('opens a big proposal in a bounded modal from its review button', () => {
+    render(<WorkCard session={session({ status: 'waiting_for_you' })} steps={steps} onStop={vi.fn()} review={{ label: 'Review the map', title: 'The map I propose', content: <p>Booking a call</p> }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Review the map' }));
+    const dialog = screen.getByRole('dialog', { name: 'The map I propose' });
+    expect(dialog.className).toContain('max-h-[90vh]');
+    expect(dialog.querySelector('div.min-h-0')!.className).toContain('overflow-y-auto');
+    expect(dialog.textContent).toContain('Booking a call');
   });
 
-  it('can be made small and opened again', () => {
+  it('closes the review modal once the proposal is decided', () => {
+    const review = { label: 'Review the map', title: 'The map I propose', content: <p>Booking a call</p> };
+    const { rerender } = render(<WorkCard session={session({ status: 'waiting_for_you' })} steps={steps} onStop={vi.fn()} review={review} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Review the map' }));
+    rerender(<WorkCard session={session()} steps={steps} onStop={vi.fn()} review={null} />);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    rerender(<WorkCard session={session({ status: 'waiting_for_you' })} steps={steps} onStop={vi.fn()} review={{ ...review, label: 'Review the drafts' }} />);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('sits bottom-left like the walk card, and can be made small and opened again', () => {
     render(<WorkCard session={session()} steps={steps} onStop={vi.fn()} />);
+    expect(screen.getByRole('region', { name: "Porter's work" }).className).toContain('left-4');
     fireEvent.click(screen.getByRole('button', { name: 'Make the card small' }));
     expect(screen.queryByRole('region', { name: "Porter's work" })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Generating tests: Working/ }));

@@ -1,33 +1,50 @@
 /**
- * The floating work card (plan porter-work-sessions 09a): Porter's work session over the page, like the walk card and
- * styled like it, never docked in the console (owner 2026-12-03). Data and callbacks only; the product fetches.
- *
- * Height-bounded for short screens: the card is a flex column capped at 90vh, the step list scrolls (`flex-1 min-h-0`),
- * and the header and footer stay pinned.
+ * The work card (plan porter-work-sessions 09a; compact since owner 2026-12-03): Porter's work session in the
+ * bottom-left corner, placed and styled like the walk card, showing only what is happening NOW (the step in progress,
+ * the last one done, or what Porter waits on). "See all that has happened" opens the full log in a modal; a proposal
+ * too big for the card (the map, the drafts) opens in a modal from its Review button. Pause, Resume and Stop as on the
+ * walk card. Data and callbacks only; the product fetches.
  */
 import * as React from 'react';
 import { NoteComposer } from '../qa/walk/NoteComposer';
 import type { WalkNote } from '../qa/walk/types';
+import { WorkModal } from './WorkModal';
 import { WorkSteps } from './WorkSteps';
 import { KIND_LABEL, STATUS_LABEL } from './types';
 import type { WorkSession, WorkStep } from './types';
+
+export interface WorkReview {
+  /** The button on the card, e.g. "Review the map". */
+  label: string;
+  /** The modal's title. */
+  title: string;
+  content: React.ReactNode;
+}
 
 export interface WorkCardProps {
   session: WorkSession;
   steps: WorkStep[];
   onStop: () => Promise<void>;
+  /** Pause (true) or resume (false); without it the card shows no Pause button. */
+  onPause?: (pause: boolean) => Promise<void>;
   /** Optional: a note on the session (the walk card's composer). */
   onNote?: (sessionId: string, note: WalkNote) => Promise<void>;
-  /** What the session waits on, drawn by the product's panels (questions, proposals, drafts). */
+  /** A small thing Porter waits on, drawn on the card (a question). */
   children?: React.ReactNode;
+  /** A big thing Porter waits on (the map, the drafts), opened in a modal from the card. */
+  review?: WorkReview | null;
   /**
-   * Fold to the pill while something else holds this corner (the product's chat panel): it folds each time this turns
-   * true and opens again when it turns false (unless the person folded it themselves); the pill still opens it.
+   * Fold to the pill while something else holds this corner: it folds each time this turns true and opens again when
+   * it turns false (unless the person folded it themselves); the pill still opens it.
    */
   collapse?: boolean;
 }
 
-export function WorkCard({ session, steps, onStop, onNote, children, collapse = false }: WorkCardProps): React.JSX.Element {
+const quiet = 'whitespace-nowrap rounded-full bg-slate-900/5 px-3 py-1.5 text-xs font-medium text-slate-700 outline-none hover:bg-slate-900/10 focus-visible:ring-2 focus-visible:ring-[#4361EE] disabled:opacity-60';
+const primary = 'whitespace-nowrap rounded-full bg-[#4361EE] px-4 py-1.5 text-xs font-semibold text-white outline-none hover:bg-[#3651d4] focus-visible:ring-2 focus-visible:ring-[#4361EE]';
+const DONE = new Set(['result', 'refused', 'answer', 'decision', 'error']);
+
+export function WorkCard({ session, steps, onStop, onPause, onNote, children, review, collapse = false }: WorkCardProps): React.JSX.Element {
   const [small, setSmall] = React.useState(collapse);
   const [wasCollapsed, setWasCollapsed] = React.useState(collapse);
   const [foldedForCorner, setFoldedForCorner] = React.useState(collapse);
@@ -41,22 +58,25 @@ export function WorkCard({ session, steps, onStop, onNote, children, collapse = 
       setFoldedForCorner(false);
     }
   }
-  const [stopping, setStopping] = React.useState(false);
-  const listRef = React.useRef<HTMLDivElement>(null);
-  const working = session.status === 'running' || session.status === 'waiting_for_tab';
+  const [busy, setBusy] = React.useState<'stop' | 'pause' | null>(null);
+  const [modal, setModal] = React.useState<'log' | 'review' | null>(null);
+  // Decided: the proposal is gone, so its modal closes (and the next proposal waits for its own Review press).
+  if (modal === 'review' && !review) setModal(null);
+  const paused = session.paused === true;
+  const working = !paused && (session.status === 'running' || session.status === 'waiting_for_tab');
+  const label = KIND_LABEL[session.kind] ?? 'Porter';
+  const status = paused ? 'Paused' : STATUS_LABEL[session.status];
 
-  // Follow the newest step while the list is already at its end.
-  React.useEffect(() => {
-    const el = listRef.current;
-    if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 80) el.scrollTop = el.scrollHeight;
-  }, [steps.length]);
+  // What is happening now: the newest step; and the last one finished, when the newest is still in progress.
+  const now = steps[steps.length - 1];
+  const done = now && !DONE.has(now.type) ? [...steps].reverse().find((s) => DONE.has(s.type)) : undefined;
 
-  const stop = async () => {
-    setStopping(true);
+  const act = async (what: 'stop' | 'pause', run: () => Promise<void>) => {
+    setBusy(what);
     try {
-      await onStop();
+      await run();
     } finally {
-      setStopping(false);
+      setBusy(null);
     }
   };
 
@@ -66,10 +86,10 @@ export function WorkCard({ session, steps, onStop, onNote, children, collapse = 
         type="button"
         onClick={() => setSmall(false)}
         data-porter-chrome=""
-        className="fixed bottom-4 right-4 z-[2147483000] flex items-center gap-2 whitespace-nowrap rounded-full border border-white bg-white/85 px-4 py-2 text-xs font-medium text-slate-800 shadow-xl outline-none backdrop-blur-xl focus-visible:ring-2 focus-visible:ring-[#4361EE]"
+        className="fixed bottom-4 left-4 z-[2147483000] flex items-center gap-2 whitespace-nowrap rounded-full border border-white bg-white/85 px-4 py-2 text-xs font-medium text-slate-800 shadow-xl outline-none backdrop-blur-xl focus-visible:ring-2 focus-visible:ring-[#4361EE]"
       >
         {working ? <span aria-hidden className="h-2 w-2 animate-pulse rounded-full bg-[#4361EE]" /> : null}
-        {KIND_LABEL[session.kind] ?? 'Porter'}: {STATUS_LABEL[session.status]}
+        {label}: {status}
       </button>
     );
   }
@@ -78,49 +98,67 @@ export function WorkCard({ session, steps, onStop, onNote, children, collapse = 
     <section
       aria-label="Porter's work"
       data-porter-chrome=""
-        className="fixed bottom-4 right-4 z-[2147483000] flex max-h-[90vh] w-[min(420px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-white bg-white/85 text-sm text-slate-700 shadow-xl backdrop-blur-xl"
+      className="fixed bottom-4 left-4 z-[2147483000] max-h-[calc(100vh-2rem)] w-[min(380px,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-white bg-white/85 p-4 text-sm text-slate-700 shadow-xl backdrop-blur-xl"
     >
-      <header className="shrink-0 border-b border-slate-900/5 px-4 pb-3 pt-4">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <p className="text-xs font-medium text-[#4361EE]">{KIND_LABEL[session.kind] ?? session.kind}</p>
-            <p className="break-words font-semibold text-slate-900">{session.goal}</p>
-          </div>
-          <button
-            type="button"
-            onClick={() => { setSmall(true); setFoldedForCorner(false); }}
-            aria-label="Make the card small"
-            className="shrink-0 whitespace-nowrap rounded-full px-2 py-1 text-xs text-slate-500 outline-none hover:bg-slate-900/5 focus-visible:ring-2 focus-visible:ring-[#4361EE]"
-          >
-            —
-          </button>
-        </div>
-        <p className="mt-1 flex items-center gap-2 text-xs text-slate-500" role="status">
-          {working ? <span aria-hidden className="h-2 w-2 animate-pulse rounded-full bg-[#4361EE]" /> : null}
-          {STATUS_LABEL[session.status]}
-          {session.spent ? <span className="text-slate-400">· {session.spent.calls} model calls</span> : null}
-        </p>
-      </header>
-
-      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-2 py-2" data-testid="work-steps">
-        <WorkSteps steps={steps} working={working} />
+      <div className="flex items-start justify-between gap-2">
+        <p className="min-w-0 break-words font-semibold text-slate-900">{label}: {session.goal}</p>
+        <button
+          type="button"
+          onClick={() => { setSmall(true); setFoldedForCorner(false); }}
+          aria-label="Make the card small"
+          className="shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-xs text-slate-500 outline-none hover:bg-slate-900/5 focus-visible:ring-2 focus-visible:ring-[#4361EE]"
+        >
+          —
+        </button>
       </div>
+      <p className="mt-1 flex items-center gap-2 text-xs text-slate-500" role="status">
+        {working ? <span aria-hidden className="h-2 w-2 animate-pulse rounded-full bg-[#4361EE]" /> : null}
+        {status}
+        {session.spent ? <span className="text-slate-400">· {session.spent.calls} model calls</span> : null}
+      </p>
 
-      {children ? <div className="max-h-[45vh] shrink-0 overflow-y-auto border-t border-slate-900/5 px-4 py-3">{children}</div> : null}
+      {done ? <p className="mt-2 break-words text-xs text-slate-600">Done: {done.summary}</p> : null}
+      {now ? (
+        <p className={`mt-2 break-words rounded-lg bg-slate-900/5 px-2 py-1 text-xs ${now.type === 'error' ? 'text-red-700' : 'text-slate-800'}`}>
+          {working && !DONE.has(now.type) ? 'Now: ' : ''}{now.summary}
+        </p>
+      ) : (
+        <p className="mt-2 text-xs text-slate-500">{working ? 'Starting…' : 'Nothing yet.'}</p>
+      )}
 
-      <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t border-slate-900/5 px-4 py-3">
+      {children ? <div className="mt-3 border-t border-slate-900/5 pt-3">{children}</div> : null}
+      {review ? (
+        <button type="button" className={`${primary} mt-3`} onClick={() => setModal('review')}>{review.label}</button>
+      ) : null}
+
+      <div className="mt-3 flex flex-wrap gap-2">
+        {session.open && onPause ? (
+          <button type="button" className={quiet} disabled={busy !== null} onClick={() => void act('pause', () => onPause(!paused))}>
+            {paused ? 'Resume' : 'Pause'}
+          </button>
+        ) : null}
         {session.open ? (
           <button
             type="button"
-            onClick={() => void stop()}
-            disabled={stopping}
+            onClick={() => void act('stop', onStop)}
+            disabled={busy !== null}
             className="whitespace-nowrap rounded-full bg-red-50 px-3 py-1.5 text-xs font-medium text-red-700 outline-none hover:bg-red-100 focus-visible:ring-2 focus-visible:ring-red-400 disabled:opacity-60"
           >
-            {stopping ? 'Stopping…' : 'Stop'}
+            {busy === 'stop' ? 'Stopping…' : 'Stop'}
           </button>
         ) : null}
-        {onNote ? <NoteComposer walkId={session.id} onSave={onNote} /> : null}
-      </footer>
+        <button type="button" className={quiet} onClick={() => setModal('log')}>See all that has happened</button>
+      </div>
+      {onNote ? <NoteComposer walkId={session.id} onSave={onNote} /> : null}
+
+      {modal === 'log' ? (
+        <WorkModal title={`${label}: ${session.goal}`} onClose={() => setModal(null)}>
+          <WorkSteps steps={steps} working={working} />
+        </WorkModal>
+      ) : null}
+      {modal === 'review' && review ? (
+        <WorkModal title={review.title} onClose={() => setModal(null)}>{review.content}</WorkModal>
+      ) : null}
     </section>
   );
 }

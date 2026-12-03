@@ -11,3 +11,5 @@ export { WorkDraftReview } from './WorkDraftReview';
 export type { WorkDraft, WorkDraftAction, WorkDraftDecision, WorkDraftReviewProps } from './WorkDraftReview';
 export { GeneratedBadge } from './GeneratedBadge';
 export type { GeneratedState } from './GeneratedBadge';
+export { WorkModal } from './WorkModal';
+export type { WorkReview } from './WorkCard';
