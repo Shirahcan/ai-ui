@@ -67,7 +67,7 @@ function tabDot(t: WorkTab): { cls: string; says: string } {
 
 function Tabs({ tabs, current, onSwitch }: { tabs: WorkTab[]; current: string; onSwitch: (id: string) => void }): React.JSX.Element {
   return (
-    <div role="tablist" aria-label="Porter's sessions" className="-mx-1 mb-3 flex gap-1 overflow-x-auto border-b border-slate-900/5 px-1 pb-2">
+    <div role="tablist" aria-label="Porter's sessions" className="-mx-1 mb-3 flex gap-1 overflow-x-auto border-b border-slate-900/5 px-1 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       {tabs.map((t) => {
         const dot = tabDot(t);
         const active = t.id === current;
