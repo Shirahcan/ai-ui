@@ -65,6 +65,7 @@ export function PanelChecks({ node, phase, onOpen, renderCheckActions }: PanelCh
                   dev={c.tested === true}
                   ux={c.ux_tested ?? null}
                   walkVerified={c.walk_proven}
+                  lastWalk={c.last_walk}
                   phase={phase}
                   onOpen={onOpen}
                   actions={renderCheckActions?.(c, node)}

@@ -1,6 +1,6 @@
 import React, { useId, useState } from 'react';
 
-import { EXPECT_LABEL, type BehaviourSpec, type RegisterPhase } from './types';
+import { EXPECT_LABEL, type BehaviourSpec, type LastWalk, type RegisterPhase } from './types';
 
 export interface BehaviourCheckProps {
   title: string;
@@ -12,6 +12,11 @@ export interface BehaviourCheckProps {
    * are known to work (owner 2026-12-02: testers see every walk, verified ones clearly marked). Undefined: no badge.
    */
   walkVerified?: boolean;
+  /**
+   * How its last walk ENDED (owner 2026-12-03: a walk that failed mid-way left the check reading "Not tested yet").
+   * Null or undefined: never walked.
+   */
+  lastWalk?: LastWalk | null;
   ux: boolean | null;
   phase: RegisterPhase;
   /** The product's menu for this one check (claim, run with Porter, walk it in my browser, ask, copy). */
@@ -40,16 +45,17 @@ function List({ items, ordered }: { items: string[]; ordered?: boolean }): React
  * A behaviour check reads as a test anybody can follow: where it starts, where it happens, what is done, what to
  * expect and what it builds on. Closed it is one line with its state; open it is the whole test. It never writes.
  */
-export function BehaviourCheck({ title, spec, buildsOn = [], dev, ux, phase, actions, onOpen, defaultOpen = false, walkVerified }: BehaviourCheckProps): React.JSX.Element {
+export function BehaviourCheck({ title, spec, buildsOn = [], dev, ux, phase, actions, onOpen, defaultOpen = false, walkVerified, lastWalk }: BehaviourCheckProps): React.JSX.Element {
   const [open, setOpen] = useState(defaultOpen);
   const id = useId();
   const mine = phase === 'ux' ? ux === true : dev;
-  const word = phase === 'ux' ? (ux ? 'Tried' : dev ? 'Ready to try' : 'Waiting for the developers') : dev ? 'Passed' : 'Not tested yet';
+  const ended = phase === 'ux' ? null : walkEnding(lastWalk, dev);
+  const word = phase === 'ux' ? (ux ? 'Tried' : dev ? 'Ready to try' : 'Waiting for the developers') : ended?.word ?? (dev ? 'Passed' : 'Not tested yet');
 
   return (
     <div className="w-full">
       <div className="flex items-start gap-3">
-        <span aria-hidden className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${mine ? 'bg-[#4361EE]' : 'border border-slate-300 bg-white'}`} />
+        <span aria-hidden className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${ended?.dot ?? (mine ? 'bg-[#4361EE]' : 'border border-slate-300 bg-white')}`} />
         <button
           type="button"
           aria-expanded={open}
@@ -73,7 +79,7 @@ export function BehaviourCheck({ title, spec, buildsOn = [], dev, ux, phase, act
             {spec.expect.length} thing{spec.expect.length === 1 ? '' : 's'} to expect{buildsOn.length > 0 ? ' · builds on another check' : ''}
           </span>
         </button>
-        <span className="mt-0.5 shrink-0 whitespace-nowrap text-xs text-slate-500">{word}</span>
+        <span className={`mt-0.5 shrink-0 whitespace-nowrap text-xs ${ended?.tone ?? 'text-slate-500'}`} title={ended?.why ?? undefined}>{word}</span>
         {actions}
       </div>
 
@@ -126,4 +132,31 @@ export function BehaviourCheck({ title, spec, buildsOn = [], dev, ux, phase, act
       )}
     </div>
   );
+}
+
+/**
+ * What the last walk says, when it says more than "Passed" / "Not tested yet". A walk that passed adds nothing (the
+ * pass already shows); one that ended early names the step, and a check that passed before but failed since says both.
+ */
+export function walkEnding(last: LastWalk | null | undefined, passed: boolean): { word: string; tone: string; dot: string; why: string | null } | null {
+  if (!last || last.status === 'passed') {
+    return null;
+  }
+  const at = `step ${last.step} of ${last.steps}`;
+  const how: Record<string, { word: string; tone: string; dot: string }> = {
+    failed: { word: `Failed at ${at}`, tone: 'text-rose-600', dot: 'bg-rose-500' },
+    blocked: { word: `Blocked at ${at}`, tone: 'text-amber-700', dot: 'bg-amber-400' },
+    stopped: { word: `Stopped at ${at}`, tone: 'text-slate-600', dot: 'border border-slate-400 bg-slate-200' },
+    partial: { word: 'Partly checked', tone: 'text-amber-700', dot: 'bg-amber-400' },
+  };
+  const h = how[last.status];
+  if (!h) {
+    return null;
+  }
+  // A pass stays a pass; a later stop or block only says so when nothing passed yet. A later FAILURE is news either way.
+  if (passed && last.status !== 'failed') {
+    return null;
+  }
+
+  return { ...h, word: passed ? `Passed before; last walk failed at ${at}` : h.word, why: last.why };
 }

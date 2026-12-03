@@ -120,7 +120,7 @@ export interface RegisterNode {
   coverage: RegisterShare;
   /** A check carries `tested` (developers) and `ux_tested` (UI/UX; null when nobody sees it) as booleans. */
   /** `walk_proven`: a behaviour check's walk is known to work (authored from the code, or passed); testers only ever run those. */
-  children: Array<RegisterChild & RegisterCheckFields & { tested?: boolean | number; ux_tested?: boolean | null; runnable?: boolean; walk_proven?: boolean }>;
+  children: Array<RegisterChild & RegisterCheckFields & { tested?: boolean | number; ux_tested?: boolean | null; runnable?: boolean; walk_proven?: boolean; last_walk?: LastWalk | null }>;
   /** For a code part: the behaviour checks that exercise it (what the feature must do through it). */
   exercised_by?: Array<{ key: string | null; title: string; tested: boolean }>;
   /** Checks under this whose kind Porter cannot run yet (named, never counted silently as work nobody can do). */
@@ -186,4 +186,14 @@ export const AUDIENCE_LABEL: Record<string, string> = {
 /** Whether a tree row opens further (an area or a feature) rather than being a part with checks. */
 export function opensFurther(level: RegisterLevel | undefined, depth: number): boolean {
   return level ? level === 'suite' || level === 'feature' : depth < 2;
+}
+
+/** How a behaviour check's last walk ENDED (owner 2026-12-03). */
+export interface LastWalk {
+  status: 'passed' | 'partial' | 'failed' | 'blocked' | 'stopped' | string;
+  /** The step it ended on (1-based) and how many the walk has. */
+  step: number;
+  steps: number;
+  at: string | null;
+  why: string | null;
 }

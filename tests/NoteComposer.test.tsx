@@ -17,8 +17,8 @@ describe('NoteComposer (Add note on the walk card, testing meeting 2026-12-02)',
     fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
 
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
-    expect(onSave.mock.calls[0][0]).toBe('w1');
-    expect(onSave.mock.calls[0][1]).toMatchObject({ text: 'The Pay button is hard to find', kind: 'confusing', picture: null, files: [] });
+    expect(onSave.mock.calls[0]?.[0]).toBe('w1');
+    expect(onSave.mock.calls[0]?.[1]).toMatchObject({ text: 'The Pay button is hard to find', kind: 'confusing', picture: null, files: [] });
     await screen.findByText('1 note saved on this walk');
 
     fireEvent.click(screen.getByRole('button', { name: 'Add note' }));
