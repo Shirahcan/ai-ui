@@ -160,3 +160,21 @@ describe('a control that must not be shown (2026-12-02)', () => {
     expect(String(there.error)).toContain('menuitem "Charge now"');
   }, 10000);
 });
+
+describe('a control that is switched off, then on (2026-12-04)', () => {
+  it('reads disabled and aria-disabled, and fails naming the state it found', async () => {
+    document.body.innerHTML = `<button disabled>Confirm: Decline for good</button><button aria-disabled="true">Send</button>`;
+    expect((await expectTab({ what: 'disabled', target: ['button', 'Confirm: Decline for good'] }, { walkId: 'w-d', since: Date.now() })).status).toBe('passed');
+    expect((await expectTab({ what: 'disabled', target: ['button', 'Send'] }, { walkId: 'w-d', since: Date.now() })).status).toBe('passed');
+
+    const wrong = await expectTab({ what: 'enabled', target: ['button', 'Confirm: Decline for good'] }, { walkId: 'w-d', since: Date.now() });
+    expect(wrong.status).toBe('failed');
+    expect(String(wrong.error)).toContain('is switched off, and it should be switched on');
+  }, 30_000);
+
+  it('waits for a control that turns on a beat later', async () => {
+    document.body.innerHTML = `<button disabled>Confirm: Decline for good</button>`;
+    setTimeout(() => document.querySelector('button')?.removeAttribute('disabled'), 300);
+    expect((await expectTab({ what: 'enabled', target: ['button', 'Confirm: Decline for good'] }, { walkId: 'w-e', since: Date.now() })).status).toBe('passed');
+  }, 10000);
+});

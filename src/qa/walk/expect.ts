@@ -161,6 +161,27 @@ export async function expectTab(args: Record<string, unknown>, ctx: ExpectContex
       const target = args.target as WalkTarget;
       return (await waitFind(target[0], target[1], WAIT)) ? { status: 'passed', evidence: { visible: `${target[0]} "${target[1]}"` } } : missing(target);
     }
+    case 'disabled':
+    case 'enabled': {
+      // Owner 2026-12-04: "Decline for good" stays off until the reason is long enough. Waits for the state, not only
+      // the control, because a button usually turns on a beat after the field that enables it changes.
+      const target = args.target as WalkTarget;
+      const want = what === 'disabled';
+      const isOff = (el: Element) => (el as HTMLButtonElement).disabled === true || el.getAttribute('aria-disabled') === 'true';
+      const el = await waitFind(target[0], target[1], WAIT);
+      if (!el) return missing(target);
+      if (await until(() => {
+        const now = findTarget(target[0], target[1]);
+        return now !== null && isOff(now) === want;
+      })) {
+        return { status: 'passed', evidence: { [want ? 'switched_off' : 'switched_on']: `${target[0]} "${target[1]}"` } };
+      }
+      return {
+        status: 'failed',
+        evidence: { target: `${target[0]} "${target[1]}"`, is: want ? 'switched on' : 'switched off' },
+        error: `The ${target[0]} "${target[1]}" is switched ${want ? 'on' : 'off'}, and it should be switched ${want ? 'off' : 'on'}.`,
+      };
+    }
     case 'no_visible': {
       // Gone, or never there (2026-12-02: a walk could say "the button is shown" but not "it is not"). A beat first, so a
       // page still settling cannot pass by not having drawn it yet.
