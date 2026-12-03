@@ -129,7 +129,7 @@ export function ConsoleHost({ open, onOpenChange, terminal, composer, assistantN
   }, [open, onOpenChange, me]);
 
   return (
-    <div ref={anchor} className="pointer-events-none sticky z-30 h-0" style={{ top: offset.top }}>
+    <div ref={anchor} data-porter-chrome="" className="pointer-events-none sticky z-30 h-0" style={{ top: offset.top }}>
       <div ref={frame} className="absolute left-0 top-0">
         {!open && showTab ? (
           <button

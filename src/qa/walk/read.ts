@@ -47,7 +47,8 @@ export function look(args: Record<string, unknown>): WalkOutcome {
     const where = typeof args.within === 'string' ? `"${args.within}"` : (args.within_target as WalkTarget | undefined)?.join(' ') ?? '';
     return { status: 'failed', evidence: { page: location.pathname }, error: `There is no ${where} on ${location.pathname} to read.` };
   }
-  const all = (sel: string): Element[] => Array.from(root.querySelectorAll(sel)).filter(visible);
+  // Porter's own chrome (the console, the walk and work cards) is never part of the page being read.
+  const all = (sel: string): Element[] => Array.from(root.querySelectorAll(sel)).filter((el) => visible(el) && el.closest('[data-porter-chrome]') === null);
   const headings = all('h1, h2, h3, h4, [role=heading]').map((h) => clean(h.textContent ?? ''));
   const texts = all('p, li, td, th, dt, dd, label, span, small, [role=status], [role=alert]')
     .filter((el) => Array.from(el.children).every((c) => !norm(c.textContent)))

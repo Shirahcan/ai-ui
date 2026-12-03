@@ -319,6 +319,7 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
   return createPortal(
     <div
       data-walk-overlay=""
+      data-porter-chrome=""
       className="fixed bottom-4 left-4 z-[2147483000] max-h-[calc(100vh-2rem)] w-[min(380px,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-white bg-white/85 p-4 text-sm text-slate-700 shadow-xl backdrop-blur-xl"
       aria-live="polite"
     >

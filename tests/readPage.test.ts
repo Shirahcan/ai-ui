@@ -18,3 +18,14 @@ describe('readPage', () => {
     expect(String(r.error)).toContain('Pay now');
   });
 });
+
+describe('readPage skips Porter chrome', () => {
+  it('never reads the console or a work card as part of the page', async () => {
+    document.body.innerHTML = '<main><h1>Your journey</h1><div data-porter-chrome=""><h2>Porter console</h2><button>Ask</button></div></main>';
+    const r = await readPage([{ verb: 'look', args: {} }], 'work-3');
+    const seen = JSON.stringify(r.look);
+    expect(seen).toContain('Your journey');
+    expect(seen).not.toContain('Porter console');
+    expect(seen).not.toContain('Ask');
+  });
+});

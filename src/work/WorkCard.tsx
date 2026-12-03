@@ -48,6 +48,7 @@ export function WorkCard({ session, steps, onStop, onNote, children }: WorkCardP
       <button
         type="button"
         onClick={() => setSmall(false)}
+        data-porter-chrome=""
         className="fixed bottom-4 right-4 z-[2147483000] flex items-center gap-2 whitespace-nowrap rounded-full border border-white bg-white/85 px-4 py-2 text-xs font-medium text-slate-800 shadow-xl outline-none backdrop-blur-xl focus-visible:ring-2 focus-visible:ring-[#4361EE]"
       >
         {working ? <span aria-hidden className="h-2 w-2 animate-pulse rounded-full bg-[#4361EE]" /> : null}
@@ -59,7 +60,8 @@ export function WorkCard({ session, steps, onStop, onNote, children }: WorkCardP
   return (
     <section
       aria-label="Porter's work"
-      className="fixed bottom-4 right-4 z-[2147483000] flex max-h-[90vh] w-[min(420px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-white bg-white/85 text-sm text-slate-700 shadow-xl backdrop-blur-xl"
+      data-porter-chrome=""
+        className="fixed bottom-4 right-4 z-[2147483000] flex max-h-[90vh] w-[min(420px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-white bg-white/85 text-sm text-slate-700 shadow-xl backdrop-blur-xl"
     >
       <header className="shrink-0 border-b border-slate-900/5 px-4 pb-3 pt-4">
         <div className="flex items-start justify-between gap-2">
