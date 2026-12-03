@@ -137,6 +137,18 @@ export interface WalkAdapter {
    * the run still pauses and offers Skip or Stop without it.
    */
   demoMissing?(walkId: string, idx: number, lookedFor: string): Promise<void>;
+  /** The mail a demo run's people received, newest first (the product's Test inbox). Without it there is no Emails panel. */
+  demoEmails?(walkId: string): Promise<DemoEmail[]>;
+  /** One of those emails as it was rendered. */
+  demoEmail?(emailId: string): Promise<{ subject: string; to: string; html: string | null; text: string | null }>;
+}
+
+/** One email in a demo run's Emails panel. */
+export interface DemoEmail {
+  id: string;
+  to: string;
+  subject: string;
+  at: string | null;
 }
 
 /** Whether the SERVER takes this step in a tab walk (mirrors ApiWalkEngine::onServer). */

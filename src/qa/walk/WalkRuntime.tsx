@@ -8,6 +8,7 @@ import { GuidedCard } from './GuidedCard';
 import { flows, readAutoplay, writeAutoplay } from './autoplay';
 import { NoteComposer } from './NoteComposer';
 import { DemoBar } from './DemoBar';
+import { DemoEmails } from './DemoEmails';
 import { captionCount, captionOf, captionsUpTo, demoWaits, highlight } from './demo';
 import { onServer } from './types';
 import type { Walk, WalkAdapter, WalkOutcome, WalkWriting } from './types';
@@ -113,6 +114,7 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
   const demoMissed = useRef<string | null>(null);
   const [missing, setMissing] = useState<string | null>(null);
   const [lookBack, setLookBack] = useState<number | null>(null);
+  const [emailsOpen, setEmailsOpen] = useState(false);
 
   const tick = useCallback(async () => {
     if (tabBusy) return;
@@ -402,7 +404,13 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
           onStop={() => void stop()}
           onSkip={() => void skipMissed()}
           onClose={() => setHidden(true)}
+          extra={adapter.demoEmails && phase !== 'ended' ? (
+            <button type="button" onClick={() => setEmailsOpen((o) => !o)} aria-pressed={emailsOpen} className="whitespace-nowrap rounded-full bg-slate-900/5 px-3 py-1.5 text-xs font-medium text-slate-700 outline-none hover:bg-slate-900/10 focus-visible:ring-2 focus-visible:ring-[#4361EE]">
+              Emails
+            </button>
+          ) : undefined}
         />
+        {emailsOpen && adapter.demoEmails ? <DemoEmails adapter={adapter} walkId={walk.id} onClose={() => setEmailsOpen(false)} /> : null}
         {note ? <p data-porter-chrome="" className="fixed bottom-1 left-1/2 z-[2147483000] -translate-x-1/2 text-xs text-slate-500">{note}</p> : null}
       </div>,
       document.body,
