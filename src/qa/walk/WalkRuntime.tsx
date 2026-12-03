@@ -452,7 +452,7 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
           onClose={() => setHidden(true)}
           extra={phase !== 'ended' ? (
             <>
-            {adapter.demoNarration ? null : (
+            {adapter.demoNarration?.() ? null : (
               <button type="button" onClick={toggleReadAloud} aria-pressed={readAloud} className={`whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-[#4361EE] ${readAloud ? 'bg-[#4361EE]/10 text-[#4361EE]' : 'bg-slate-900/5 text-slate-700 hover:bg-slate-900/10'}`}>
                 {readAloud ? 'Reading aloud' : 'Read aloud'}
               </button>
