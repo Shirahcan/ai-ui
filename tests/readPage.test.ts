@@ -46,5 +46,6 @@ describe('readPage reads an open dialog', () => {
     const seen = JSON.stringify(r.look);
     expect(seen).toContain('Upload passport');
     expect(seen).toContain('Intake helper');
+    expect((r.look as { behind?: { headings: string[] } }).behind?.headings).toContain('Your journey');
   });
 });

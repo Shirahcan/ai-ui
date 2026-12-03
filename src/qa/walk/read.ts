@@ -22,6 +22,8 @@ export interface LookCapture {
   links: { text: string; href: string }[];
   /** Set when an open dialog was read instead of the page: its name. */
   dialog?: string;
+  /** With a dialog open: what the page behind it shows. */
+  behind?: LookCapture;
 }
 
 const clean = (s: string): string => s.replace(/\s+/g, ' ').trim();
@@ -54,8 +56,21 @@ export function look(args: Record<string, unknown>): WalkOutcome {
     const where = typeof args.within === 'string' ? `"${args.within}"` : (args.within_target as WalkTarget | undefined)?.join(' ') ?? '';
     return { status: 'failed', evidence: { page: location.pathname }, error: `There is no ${where} on ${location.pathname} to read.` };
   }
-  // Porter's own chrome (the console, the walk and work cards) is never part of the page being read.
-  const all = (sel: string): Element[] => Array.from(root.querySelectorAll(sel)).filter((el) => visible(el) && el.closest('[data-porter-chrome]') === null);
+  const inDialog = root instanceof Element && /^(alert)?dialog$/.test(root.getAttribute('role') ?? '');
+  const capture = read(root, false);
+  if (!inDialog) return { status: 'passed', evidence: { look: capture, page: location.pathname } };
+  // The page behind an open dialog is drawn but hidden from assistive tech; it is read too, so a dialog that opens on
+  // arrival (the intake helper over the journey) never hides what the page itself shows.
+  const page = document.querySelector('main');
+  const behind = page && page !== root ? read(page, true) : null;
+  return { status: 'passed', evidence: { look: { ...capture, dialog: clean(nameOf(root as Element)) || 'a dialog', ...(behind ? { behind } : {}) }, page: location.pathname } };
+}
+
+function read(root: ParentNode, behindDialog: boolean): LookCapture {
+  // Porter's own chrome (the console, the walk and work cards) is never part of the page being read. Behind a dialog,
+  // aria-hidden is the dialog's doing, not the page's, so only real hiding counts there.
+  const shown = (el: Element): boolean => (behindDialog ? drawn(el) : visible(el));
+  const all = (sel: string): Element[] => Array.from(root.querySelectorAll(sel)).filter((el) => shown(el) && el.closest('[data-porter-chrome]') === null);
   const headings = all('h1, h2, h3, h4, [role=heading]').map((h) => clean(h.textContent ?? ''));
   const texts = all('p, li, td, th, dt, dd, label, span, small, [role=status], [role=alert]')
     .filter((el) => Array.from(el.children).every((c) => !norm(c.textContent)))
@@ -68,15 +83,22 @@ export function look(args: Record<string, unknown>): WalkOutcome {
   }));
   const buttons = all('button, [role=button], input[type=submit], input[type=button]').map((b) => clean(nameOf(b)));
   const links = all('a[href]').map((a) => ({ text: clean(nameOf(a)), href: (a as HTMLAnchorElement).getAttribute('href') ?? '' }));
-  const capture: LookCapture = {
+  return {
     headings: uniq(headings, (x) => x).slice(0, MAX),
     texts: uniq(texts, (x) => x).slice(0, MAX),
     fields: uniq(fields, (f) => `${f.label}|${f.type}`).slice(0, MAX),
     buttons: uniq(buttons, (x) => x).slice(0, MAX),
     links: uniq(links, (l) => `${l.text}|${l.href}`).slice(0, MAX),
   };
-  const inDialog = root instanceof Element && /^(alert)?dialog$/.test(root.getAttribute('role') ?? '');
-  return { status: 'passed', evidence: { look: inDialog ? { ...capture, dialog: clean(nameOf(root as Element)) || 'a dialog' } : capture, page: location.pathname } };
+}
+
+/** Drawn on screen, ignoring aria-hidden (behind a modal dialog). */
+function drawn(el: Element): boolean {
+  if (!(el instanceof HTMLElement || el instanceof SVGElement)) return false;
+  if (el.closest('[hidden], [data-walk-overlay]')) return false;
+  const style = window.getComputedStyle(el);
+  if (style.visibility === 'hidden' || style.display === 'none') return false;
+  return el.getClientRects().length > 0 || (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent));
 }
 
 export interface WatchedRequest {
