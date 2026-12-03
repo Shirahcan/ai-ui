@@ -12,10 +12,32 @@ export interface DemoCaption {
   caption: string;
   detail: string | null;
   target: WalkTarget | null;
+  /**
+   * Set on a `scenario` step (2026-12-03: one demo shows several variants of a flow, e.g. paying in full, in
+   * instalments, by a sponsor): which of the demo's scenarios this opens. The caption is then the scenario's name.
+   */
+  scenario?: { index: number; total: number };
 }
 
-/** The caption a `say` step carries, or null for any other step. */
-export function captionOf(step: WalkStep | undefined, idx: number): DemoCaption | null {
+/** Whether a step stops for Next in a demo: a caption, or the start of a scenario. */
+function isStop(step: WalkStep | undefined): boolean {
+  return step?.verb === 'say' || step?.verb === 'scenario';
+}
+
+/** The caption a `say` (or `scenario`) step carries, or null for any other step. Pass `steps` to number a scenario. */
+export function captionOf(step: WalkStep | undefined, idx: number, steps?: WalkStep[]): DemoCaption | null {
+  if (step?.verb === 'scenario') {
+    const a = step.args as { name?: unknown; detail?: unknown };
+    const all = (steps ?? []).map((s, i) => (s.verb === 'scenario' ? i : -1)).filter((i) => i >= 0);
+    const at = all.indexOf(idx);
+    return {
+      idx,
+      caption: String(a.name ?? ''),
+      detail: a.detail ? String(a.detail) : null,
+      target: null,
+      scenario: { index: at >= 0 ? at + 1 : 1, total: Math.max(all.length, 1) },
+    };
+  }
   if (!step || step.verb !== 'say') return null;
   const a = step.args as { caption?: unknown; detail?: unknown; target?: unknown };
   const target = Array.isArray(a.target) && a.target.length === 2 ? (a.target as WalkTarget) : null;
@@ -26,20 +48,28 @@ export function captionOf(step: WalkStep | undefined, idx: number): DemoCaption 
 export function captionsUpTo(steps: WalkStep[], cursor: number): DemoCaption[] {
   const out: DemoCaption[] = [];
   for (let i = 0; i <= Math.min(cursor, steps.length - 1); i++) {
-    const c = captionOf(steps[i], i);
+    const c = captionOf(steps[i], i, steps);
     if (c) out.push(c);
   }
   return out;
 }
 
-/** How many captions the demo has: its "steps" as a viewer counts them. */
+/** How many captions the demo has (scenario openings included): its "steps" as a viewer counts them. */
 export function captionCount(steps: WalkStep[]): number {
-  return steps.filter((s) => s.verb === 'say').length;
+  return steps.filter(isStop).length;
 }
 
-/** In a demo, only a caption waits for Next. */
+/** In a demo, only a caption (or a scenario's opening) waits for Next. */
 export function demoWaits(step: WalkStep | undefined): boolean {
-  return step?.verb === 'say';
+  return isStop(step);
+}
+
+/** The scenario a caption at `idx` belongs to: the nearest `scenario` before it, or null when the demo has none. */
+export function scenarioAt(steps: WalkStep[], idx: number): DemoCaption | null {
+  for (let i = Math.min(idx, steps.length - 1); i >= 0; i--) {
+    if (steps[i]?.verb === 'scenario') return captionOf(steps[i], i, steps);
+  }
+  return null;
 }
 
 /**

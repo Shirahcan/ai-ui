@@ -133,4 +133,30 @@ describe('WalkRuntime in demo mode', () => {
     expect(captionsUpTo(PAYS, 3).map((c) => c.caption)).toEqual(['The client pays by card']);
     expect(captionsUpTo(PAYS, 4).map((c) => c.caption)).toEqual(['The client pays by card', 'The payment is in']);
   });
+
+  it('shows each scenario as its own stop, and names it on the captions inside it', async () => {
+    const { adapter } = harness([
+      step(1, 'scenario', { name: 'Paying in full', detail: 'One card payment.' }),
+      step(2, 'say', { caption: 'The client pays by card', detail: null }),
+      step(3, 'scenario', { name: 'Paying in instalments', detail: null }),
+      step(4, 'say', { caption: 'The client picks three payments', detail: null }),
+    ]);
+    await act(async () => {
+      render(<WalkRuntime adapter={adapter} pollMs={30} />);
+    });
+    await waitFor(() => expect(screen.getByText('Paying in full')).toBeTruthy());
+    expect(screen.getByText('Scenario 1 of 2')).toBeTruthy();
+    expect(screen.getByText(/step 1 of 4/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    await waitFor(() => expect(screen.getByText('The client pays by card')).toBeTruthy());
+    expect(screen.getByText('Scenario 1 of 2: Paying in full')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    await waitFor(() => expect(screen.getByText('Paying in instalments')).toBeTruthy());
+    expect(screen.getByText('Scenario 2 of 2')).toBeTruthy();
+    expect(captionsUpTo(
+      [step(1, 'scenario', { name: 'A' }), step(2, 'say', { caption: 'x' }), step(3, 'scenario', { name: 'B' })], 2,
+    ).map((c) => c.scenario?.index ?? 0)).toEqual([1, 0, 2]);
+  });
 });

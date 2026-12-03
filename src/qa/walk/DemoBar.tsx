@@ -5,6 +5,8 @@ export interface DemoBarProps {
   title: string;
   /** The caption on screen (the current one, or an earlier one while looking back). */
   caption: DemoCaption | null;
+  /** The scenario that caption belongs to, when the demo shows several (null otherwise). */
+  scenario?: DemoCaption | null;
   /** 1-based position of that caption among the demo's captions, and how many there are. */
   position: number;
   total: number;
@@ -36,7 +38,7 @@ export function DemoBar(p: DemoBarProps) {
   const status =
     p.phase === 'server' ? 'Setting up the people and data for this demo…'
     : p.phase === 'switching' ? 'Switching person…'
-    : p.phase === 'acting' ? 'Porter is doing this step…'
+    : p.phase === 'acting' ? 'I am doing this step…'
     : p.phase === 'paused' ? 'Paused.'
     : null;
 
@@ -53,8 +55,17 @@ export function DemoBar(p: DemoBarProps) {
         </p>
         {p.phase === 'ended' ? (
           <p className="mt-2 text-base font-semibold text-slate-900">{p.endedText ?? 'The demo has ended.'}</p>
+        ) : p.caption?.scenario ? (
+          <>
+            <p className="mt-1 text-xs font-semibold text-[#4361EE]">Scenario {p.caption.scenario.index} of {p.caption.scenario.total}</p>
+            <p className="mt-0.5 text-xl font-semibold leading-snug text-slate-900">{p.caption.caption}</p>
+            {p.caption.detail ? <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{p.caption.detail}</p> : null}
+          </>
         ) : p.caption ? (
           <>
+            {p.scenario?.scenario ? (
+              <p className="mt-1 text-xs font-medium text-[#4361EE]">Scenario {p.scenario.scenario.index} of {p.scenario.scenario.total}: {p.scenario.caption}</p>
+            ) : null}
             <p className="mt-1 text-lg font-semibold leading-snug text-slate-900">{p.caption.caption}</p>
             {p.caption.detail ? <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{p.caption.detail}</p> : null}
           </>

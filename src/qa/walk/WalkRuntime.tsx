@@ -9,7 +9,7 @@ import { flows, readAutoplay, writeAutoplay } from './autoplay';
 import { NoteComposer } from './NoteComposer';
 import { DemoBar } from './DemoBar';
 import { DemoEmails } from './DemoEmails';
-import { captionCount, captionsUpTo, demoWaits, highlight } from './demo';
+import { captionCount, captionsUpTo, demoWaits, highlight, scenarioAt } from './demo';
 import { hush, narrate, spokenText, type Narration } from './narrate';
 import { onServer } from './types';
 import type { Walk, WalkAdapter, WalkOutcome, WalkWriting } from './types';
@@ -327,7 +327,7 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
     const how: Narration = adapter.demoNarration?.() ?? (readAloud ? { kind: 'browser' } : { kind: 'off' });
     const auto = adapter.demoAutoplay?.() === true;
     let cancelled = false;
-    void narrate(spokenText(shown.caption, shown.detail), how, (e) => setNote(e instanceof Error ? e.message : String(e))).then(() => {
+    void narrate(spokenText(shown.scenario ? `Scenario ${shown.scenario.index} of ${shown.scenario.total}: ${shown.caption}` : shown.caption, shown.detail), how, (e) => setNote(e instanceof Error ? e.message : String(e))).then(() => {
       if (!cancelled && auto) nextRef.current();
     });
     return () => {
@@ -437,6 +437,7 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
         <DemoBar
           title={title(walk.unit_key)}
           caption={shown}
+          scenario={shown ? scenarioAt(walk.steps, shown.idx) : null}
           position={position}
           total={captionCount(walk.steps)}
           lookingBack={lookBack !== null}
