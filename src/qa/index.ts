@@ -14,6 +14,6 @@ export { GuidedCard } from './walk/GuidedCard';
 export { NoteComposer } from './walk/NoteComposer';
 export type { WalkRuntimeProps } from './walk/WalkRuntime';
 export { onServer as walkStepOnServer } from './walk/types';
-export { readPage } from './walk/read';
+export { readPage, settle } from './walk/read';
 export type { ReadStep } from './walk/read';
 export type { GuidedVerdict, Walk, WalkAdapter, WalkNote, WalkNoteKind, WalkGuide, WalkOutcome, WalkStatus, WalkStep, WalkStepResult, WalkStepStatus, WalkTarget, WalkWriting } from './walk/types';

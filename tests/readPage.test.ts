@@ -29,3 +29,12 @@ describe('readPage skips Porter chrome', () => {
     expect(seen).not.toContain('Ask');
   });
 });
+
+describe('readPage waits for the page to load', () => {
+  it('reads what arrives after the URL matched, not the empty shell', async () => {
+    document.body.innerHTML = '<main><div aria-busy="true" class="animate-spin"></div></main>';
+    setTimeout(() => { document.body.innerHTML = '<main><h1>Your journey</h1><p>Intake Form is your current step</p></main>'; }, 300);
+    const r = await readPage([{ verb: 'look', args: {} }], 'work-4', 5000);
+    expect(JSON.stringify(r.look)).toContain('Intake Form is your current step');
+  });
+});

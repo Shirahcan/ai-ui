@@ -161,8 +161,30 @@ export interface ReadStep {
  * they saw, keyed `look` / `watch` / `console` (several looks or watches become lists). Nothing here changes the page:
  * `watch click` stops the request it catches. A step that fails ends the read with `error`.
  */
-export async function readPage(steps: ReadStep[], captureId: string): Promise<Record<string, unknown>> {
+/**
+ * Waits until the page has loaded what it shows (2026-12-03: a work session read a page the moment its URL matched,
+ * before its data arrived, and got nothing back): something to read, no spinner or busy region, and the same reading
+ * twice in a row. Gives up after `maxMs` and reads whatever is there.
+ */
+export async function settle(maxMs = 15000, everyMs = 400): Promise<void> {
+  const started = Date.now();
+  let last = '';
+  while (Date.now() - started < maxMs) {
+    const r = look({});
+    const c = (r.evidence?.look ?? {}) as Partial<LookCapture>;
+    const size = (c.headings?.length ?? 0) + (c.texts?.length ?? 0) + (c.buttons?.length ?? 0) + (c.fields?.length ?? 0);
+    const busy = document.querySelector('main [aria-busy="true"], main .animate-spin, main [role="progressbar"]') !== null;
+    const now = JSON.stringify(c);
+    if (size > 0 && !busy && now === last) return;
+    last = now;
+    await new Promise((res) => setTimeout(res, everyMs));
+  }
+}
+
+export async function readPage(steps: ReadStep[], captureId: string, settleMs = 15000): Promise<Record<string, unknown>> {
   installCapture(captureId);
+  // A read that names what to wait for waits for that; otherwise the page is read once it has settled.
+  if (steps[0]?.verb !== 'wait_for' && settleMs > 0) await settle(settleMs);
   const out: { look: unknown[]; watch: unknown[]; console?: unknown } = { look: [], watch: [] };
   for (const step of steps) {
     const target = step.args.target as WalkTarget;
