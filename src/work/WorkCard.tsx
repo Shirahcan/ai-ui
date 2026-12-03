@@ -118,7 +118,8 @@ export function WorkCard({ session, steps, onStop, onPause, onNote, children, re
       </p>
 
       {done ? <p className="mt-2 break-words text-xs text-slate-600">Done: {done.summary}</p> : null}
-      {now ? (
+      {/* A question drawn below says itself; showing it here too would say it twice. */}
+      {now && !(children && now.type === 'question') ? (
         <p className={`mt-2 break-words rounded-lg bg-slate-900/5 px-2 py-1 text-xs ${now.type === 'error' ? 'text-red-700' : 'text-slate-800'}`}>
           {working && !DONE.has(now.type) ? 'Now: ' : ''}{now.summary}
         </p>

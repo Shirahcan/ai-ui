@@ -66,6 +66,12 @@ describe('the compact work card', () => {
     expect(dialog.textContent).toContain('Booking a call');
   });
 
+  it('says a question once, in the question panel', () => {
+    const asked: WorkStep[] = [...steps, { seq: 4, type: 'question', tool: 'ask_user', summary: 'Which client should I read as?', data: null }];
+    render(<WorkCard session={session({ status: 'waiting_for_you' })} steps={asked} onStop={vi.fn()}><p>Which client should I read as?</p></WorkCard>);
+    expect(screen.getAllByText('Which client should I read as?')).toHaveLength(1);
+  });
+
   it('closes the review modal once the proposal is decided', () => {
     const review = { label: 'Review the map', title: 'The map I propose', content: <p>Booking a call</p> };
     const { rerender } = render(<WorkCard session={session({ status: 'waiting_for_you' })} steps={steps} onStop={vi.fn()} review={review} />);
