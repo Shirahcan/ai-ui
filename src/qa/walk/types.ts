@@ -141,6 +141,13 @@ export interface WalkAdapter {
   demoEmails?(walkId: string): Promise<DemoEmail[]>;
   /** One of those emails as it was rendered. */
   demoEmail?(emailId: string): Promise<{ subject: string; to: string; html: string | null; text: string | null }>;
+  /**
+   * How captions are read aloud, when the product decides (a recording); without it the bar's "Read aloud" toggle uses
+   * the browser voice. Read each time a caption shows.
+   */
+  demoNarration?(): import('./narrate').Narration | null;
+  /** True while the demo should move on by itself once a caption's narration ends (a recording). */
+  demoAutoplay?(): boolean;
 }
 
 /** One email in a demo run's Emails panel. */

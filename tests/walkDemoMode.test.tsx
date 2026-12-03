@@ -104,6 +104,20 @@ describe('WalkRuntime in demo mode', () => {
     expect(records).toContainEqual([1, 'skipped']);
   });
 
+  it('a recording reads each caption and moves on by itself when the narration ends', async () => {
+    const { adapter, records } = harness(PAYS);
+    const read: string[] = [];
+    adapter.demoNarration = () => ({ kind: 'studio', clip: async (text: string) => { read.push(text); return null; } });
+    adapter.demoAutoplay = () => true;
+    await act(async () => {
+      render(<WalkRuntime adapter={adapter} pollMs={30} />);
+    });
+
+    await waitFor(() => expect(screen.getByText(/That is the end of the demo/)).toBeTruthy());
+    expect(read).toEqual(['The client pays by card. Payment runs on a hosted page.', 'The payment is in']);
+    expect(records.map((r) => r[0])).toEqual([0, 1, 2, 3, 4, 5]);
+  });
+
   it('Stop ends the run through the adapter', async () => {
     const { adapter } = harness(PAYS);
     await act(async () => {

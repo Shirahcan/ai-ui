@@ -9,7 +9,8 @@ import { flows, readAutoplay, writeAutoplay } from './autoplay';
 import { NoteComposer } from './NoteComposer';
 import { DemoBar } from './DemoBar';
 import { DemoEmails } from './DemoEmails';
-import { captionCount, captionOf, captionsUpTo, demoWaits, highlight } from './demo';
+import { captionCount, captionsUpTo, demoWaits, highlight } from './demo';
+import { hush, narrate, spokenText, type Narration } from './narrate';
 import { onServer } from './types';
 import type { Walk, WalkAdapter, WalkOutcome, WalkWriting } from './types';
 
@@ -115,6 +116,16 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
   const [missing, setMissing] = useState<string | null>(null);
   const [lookBack, setLookBack] = useState<number | null>(null);
   const [emailsOpen, setEmailsOpen] = useState(false);
+  // Reading captions aloud on Play (the browser voice; off by default, remembered in this browser).
+  const [readAloud, setReadAloud] = useState(() => {
+    try {
+      return window.localStorage.getItem('qa-demo:read-aloud') === 'on';
+    } catch {
+      return false;
+    }
+  });
+  const spokenFor = useRef<string | null>(null);
+  const nextRef = useRef<() => void>(() => undefined);
 
   const tick = useCallback(async () => {
     if (tabBusy) return;
@@ -308,8 +319,27 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ringKey]);
 
+  // Each caption is read once when it shows; a recording then moves on when the voice ends (pacing by narration).
+  const captionKey = isDemo && walk && phase === 'waiting' && lookBack === null && shown ? `${walk.id}:${shown.idx}` : null;
+  useEffect(() => {
+    if (!captionKey || !shown || spokenFor.current === captionKey) return undefined;
+    spokenFor.current = captionKey;
+    const how: Narration = adapter.demoNarration?.() ?? (readAloud ? { kind: 'browser' } : { kind: 'off' });
+    const auto = adapter.demoAutoplay?.() === true;
+    let cancelled = false;
+    void narrate(spokenText(shown.caption, shown.detail), how, (e) => setNote(e instanceof Error ? e.message : String(e))).then(() => {
+      if (!cancelled && auto) nextRef.current();
+    });
+    return () => {
+      cancelled = true;
+    };
+    // captionKey names the caption on screen; `shown` is rebuilt every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [captionKey]);
+
   const stop = async () => {
     if (!walk) return;
+    hush();
     demoMissed.current = null;
     setMissing(null);
     setLookBack(null);
@@ -351,6 +381,21 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
     }
   };
 
+  useEffect(() => {
+    nextRef.current = next;
+  });
+
+  const toggleReadAloud = () => {
+    const on = !readAloud;
+    setReadAloud(on);
+    if (!on) hush();
+    try {
+      window.localStorage.setItem('qa-demo:read-aloud', on ? 'on' : 'off');
+    } catch {
+      // A convenience only.
+    }
+  };
+
   const toggleAutoplay = () => {
     const on = !autoplayRef.current;
     autoplayRef.current = on;
@@ -361,6 +406,7 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
 
   const togglePause = () => {
     paused.current = !paused.current;
+    if (paused.current) hush();
     setPhase(paused.current ? 'paused' : 'stepping');
     if (!paused.current) void tick();
   };
@@ -404,10 +450,17 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
           onStop={() => void stop()}
           onSkip={() => void skipMissed()}
           onClose={() => setHidden(true)}
-          extra={adapter.demoEmails && phase !== 'ended' ? (
-            <button type="button" onClick={() => setEmailsOpen((o) => !o)} aria-pressed={emailsOpen} className="whitespace-nowrap rounded-full bg-slate-900/5 px-3 py-1.5 text-xs font-medium text-slate-700 outline-none hover:bg-slate-900/10 focus-visible:ring-2 focus-visible:ring-[#4361EE]">
+          extra={phase !== 'ended' ? (
+            <>
+            {adapter.demoNarration ? null : (
+              <button type="button" onClick={toggleReadAloud} aria-pressed={readAloud} className={`whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-[#4361EE] ${readAloud ? 'bg-[#4361EE]/10 text-[#4361EE]' : 'bg-slate-900/5 text-slate-700 hover:bg-slate-900/10'}`}>
+                {readAloud ? 'Reading aloud' : 'Read aloud'}
+              </button>
+            )}
+            {adapter.demoEmails ? <button type="button" onClick={() => setEmailsOpen((o) => !o)} aria-pressed={emailsOpen} className="whitespace-nowrap rounded-full bg-slate-900/5 px-3 py-1.5 text-xs font-medium text-slate-700 outline-none hover:bg-slate-900/10 focus-visible:ring-2 focus-visible:ring-[#4361EE]">
               Emails
-            </button>
+            </button> : null}
+            </>
           ) : undefined}
         />
         {emailsOpen && adapter.demoEmails ? <DemoEmails adapter={adapter} walkId={walk.id} onClose={() => setEmailsOpen(false)} /> : null}
