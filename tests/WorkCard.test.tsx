@@ -66,6 +66,16 @@ describe('the compact work card', () => {
     expect(dialog.textContent).toContain('Booking a call');
   });
 
+  it('takes an instruction at any time', async () => {
+    const onInstruct = vi.fn().mockResolvedValue(undefined);
+    render(<WorkCard session={session()} steps={steps} onStop={vi.fn()} onInstruct={onInstruct} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Instruct' }));
+    fireEvent.change(screen.getByLabelText('Tell Porter what to do differently'), { target: { value: 'Skip the employer side.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(onInstruct).toHaveBeenCalledWith('Skip the employer side.'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Instruct' })).toBeTruthy());
+  });
+
   it('says a question once, in the question panel', () => {
     const asked: WorkStep[] = [...steps, { seq: 4, type: 'question', tool: 'ask_user', summary: 'Which client should I read as?', data: null }];
     render(<WorkCard session={session({ status: 'waiting_for_you' })} steps={asked} onStop={vi.fn()}><p>Which client should I read as?</p></WorkCard>);

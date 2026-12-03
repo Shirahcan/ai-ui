@@ -25,6 +25,8 @@ export interface WorkCardProps {
   session: WorkSession;
   steps: WorkStep[];
   onStop: () => Promise<void>;
+  /** "Instruct": more instructions from the person at any time; without it the card shows no Instruct button. */
+  onInstruct?: (text: string) => Promise<void>;
   /** Pause (true) or resume (false); without it the card shows no Pause button. */
   onPause?: (pause: boolean) => Promise<void>;
   /** Optional: a note on the session (the walk card's composer). */
@@ -41,10 +43,10 @@ export interface WorkCardProps {
 }
 
 const quiet = 'whitespace-nowrap rounded-full bg-slate-900/5 px-3 py-1.5 text-xs font-medium text-slate-700 outline-none hover:bg-slate-900/10 focus-visible:ring-2 focus-visible:ring-[#4361EE] disabled:opacity-60';
-const primary = 'whitespace-nowrap rounded-full bg-[#4361EE] px-4 py-1.5 text-xs font-semibold text-white outline-none hover:bg-[#3651d4] focus-visible:ring-2 focus-visible:ring-[#4361EE]';
+const primary = 'whitespace-nowrap rounded-full bg-[#4361EE] px-4 py-1.5 text-xs font-semibold text-white outline-none hover:bg-[#3651d4] focus-visible:ring-2 focus-visible:ring-[#4361EE] disabled:opacity-60';
 const DONE = new Set(['result', 'refused', 'answer', 'decision', 'error']);
 
-export function WorkCard({ session, steps, onStop, onPause, onNote, children, review, collapse = false }: WorkCardProps): React.JSX.Element {
+export function WorkCard({ session, steps, onStop, onInstruct, onPause, onNote, children, review, collapse = false }: WorkCardProps): React.JSX.Element {
   const [small, setSmall] = React.useState(collapse);
   const [wasCollapsed, setWasCollapsed] = React.useState(collapse);
   const [foldedForCorner, setFoldedForCorner] = React.useState(collapse);
@@ -58,7 +60,9 @@ export function WorkCard({ session, steps, onStop, onPause, onNote, children, re
       setFoldedForCorner(false);
     }
   }
-  const [busy, setBusy] = React.useState<'stop' | 'pause' | null>(null);
+  const [busy, setBusy] = React.useState<'stop' | 'pause' | 'instruct' | null>(null);
+  const [instructing, setInstructing] = React.useState(false);
+  const [instruction, setInstruction] = React.useState('');
   const [modal, setModal] = React.useState<'log' | 'review' | null>(null);
   // Decided: the proposal is gone, so its modal closes (and the next proposal waits for its own Review press).
   if (modal === 'review' && !review) setModal(null);
@@ -71,7 +75,7 @@ export function WorkCard({ session, steps, onStop, onPause, onNote, children, re
   const now = steps[steps.length - 1];
   const done = now && !DONE.has(now.type) ? [...steps].reverse().find((s) => DONE.has(s.type)) : undefined;
 
-  const act = async (what: 'stop' | 'pause', run: () => Promise<void>) => {
+  const act = async (what: 'stop' | 'pause' | 'instruct', run: () => Promise<void>) => {
     setBusy(what);
     try {
       await run();
@@ -132,7 +136,39 @@ export function WorkCard({ session, steps, onStop, onPause, onNote, children, re
         <button type="button" className={`${primary} mt-3`} onClick={() => setModal('review')}>{review.label}</button>
       ) : null}
 
+      {instructing && onInstruct ? (
+        <form
+          className="mt-3 space-y-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const text = instruction.trim();
+            if (text === '') return;
+            void act('instruct', async () => {
+              await onInstruct(text);
+              setInstruction('');
+              setInstructing(false);
+            });
+          }}
+        >
+          <label className="text-xs text-slate-600" htmlFor={`instruct-${session.id}`}>Tell Porter what to do differently</label>
+          <textarea
+            id={`instruct-${session.id}`}
+            rows={2}
+            value={instruction}
+            onChange={(e) => setInstruction(e.target.value)}
+            className="w-full rounded-xl border border-slate-200 bg-white/80 px-3 py-2 text-sm text-slate-800 outline-none focus:border-[#4361EE] focus:ring-2 focus:ring-[#4361EE]/20"
+          />
+          <div className="flex gap-2">
+            <button type="submit" className={primary} disabled={busy !== null || instruction.trim() === ''}>{busy === 'instruct' ? 'Sending…' : 'Send'}</button>
+            <button type="button" className={quiet} onClick={() => setInstructing(false)}>Cancel</button>
+          </div>
+        </form>
+      ) : null}
+
       <div className="mt-3 flex flex-wrap gap-2">
+        {session.open && onInstruct && !instructing ? (
+          <button type="button" className={quiet} onClick={() => setInstructing(true)}>Instruct</button>
+        ) : null}
         {session.open && onPause ? (
           <button type="button" className={quiet} disabled={busy !== null} onClick={() => void act('pause', () => onPause(!paused))}>
             {paused ? 'Resume' : 'Pause'}
