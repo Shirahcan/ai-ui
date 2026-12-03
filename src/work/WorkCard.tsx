@@ -41,6 +41,54 @@ export interface WorkCardProps {
    * it turns false (unless the person folded it themselves); the pill still opens it.
    */
   collapse?: boolean;
+  /**
+   * The other open sessions, as tabs like a terminal's (owner 2026-12-04): each with its name and state, the shown one
+   * included; a click switches. Drawn only when there is more than one.
+   */
+  tabs?: WorkTab[];
+  onSwitch?: (id: string) => void;
+}
+
+export interface WorkTab {
+  id: string;
+  /** Its short name (the session's title, else its goal). */
+  label: string;
+  status: WorkSession['status'];
+  paused?: boolean;
+}
+
+/** A tab's dot: amber when it waits on the person, pulsing blue while it works, grey when paused. */
+function tabDot(t: WorkTab): { cls: string; says: string } {
+  if (t.paused) return { cls: 'bg-slate-400', says: 'paused' };
+  if (t.status === 'waiting_for_you') return { cls: 'bg-amber-500', says: 'waiting for you' };
+  if (t.status === 'running' || t.status === 'waiting_for_tab') return { cls: 'animate-pulse bg-[#4361EE]', says: 'working' };
+  return { cls: 'bg-slate-300', says: 'ended' };
+}
+
+function Tabs({ tabs, current, onSwitch }: { tabs: WorkTab[]; current: string; onSwitch: (id: string) => void }): React.JSX.Element {
+  return (
+    <div role="tablist" aria-label="Porter's sessions" className="-mx-1 mb-3 flex gap-1 overflow-x-auto border-b border-slate-900/5 px-1 pb-2">
+      {tabs.map((t) => {
+        const dot = tabDot(t);
+        const active = t.id === current;
+        return (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            title={`${t.label} (${dot.says})`}
+            onClick={() => { if (!active) onSwitch(t.id); }}
+            className={`flex max-w-[11rem] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs outline-none focus-visible:ring-2 focus-visible:ring-[#4361EE] ${active ? 'bg-[#4361EE]/10 font-semibold text-[#4361EE]' : 'text-slate-600 hover:bg-slate-900/5'}`}
+          >
+            <span aria-hidden className={`h-1.5 w-1.5 shrink-0 rounded-full ${dot.cls}`} />
+            <span className="truncate">{t.label}</span>
+            <span className="sr-only">, {dot.says}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
 }
 
 const quiet = 'whitespace-nowrap rounded-full bg-slate-900/5 px-3 py-1.5 text-xs font-medium text-slate-700 outline-none hover:bg-slate-900/10 focus-visible:ring-2 focus-visible:ring-[#4361EE] disabled:opacity-60';
@@ -73,7 +121,7 @@ function CurrentStep({ step, working }: { step: WorkStep; working: boolean }): R
   );
 }
 
-export function WorkCard({ session, steps, onStop, onInstruct, onPause, onNote, children, review, collapse = false }: WorkCardProps): React.JSX.Element {
+export function WorkCard({ session, steps, onStop, onInstruct, onPause, onNote, children, review, collapse = false, tabs, onSwitch }: WorkCardProps): React.JSX.Element {
   const [small, setSmall] = React.useState(collapse);
   const [wasCollapsed, setWasCollapsed] = React.useState(collapse);
   const [foldedForCorner, setFoldedForCorner] = React.useState(collapse);
@@ -122,6 +170,7 @@ export function WorkCard({ session, steps, onStop, onInstruct, onPause, onNote, 
       >
         {working ? <span aria-hidden className="h-2 w-2 animate-pulse rounded-full bg-[#4361EE]" /> : null}
         {label}: {status}
+        {tabs && tabs.length > 1 ? <span className="text-slate-400">· {tabs.length} sessions</span> : null}
       </button>
     );
   }
@@ -132,6 +181,7 @@ export function WorkCard({ session, steps, onStop, onInstruct, onPause, onNote, 
       data-porter-chrome=""
       className="fixed bottom-4 left-4 z-[2147483000] max-h-[calc(100vh-2rem)] w-[min(380px,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-white bg-white/85 p-4 text-sm text-slate-700 shadow-xl backdrop-blur-xl"
     >
+      {tabs && tabs.length > 1 && onSwitch ? <Tabs tabs={tabs} current={session.id} onSwitch={onSwitch} /> : null}
       <div className="flex items-start justify-between gap-2">
         {/* A goal can be long (the Create dialog's specifics): two lines here, the whole of it on hover. */}
         <p className="line-clamp-2 min-w-0 break-words font-semibold text-slate-900" title={session.goal}>{label}: {heading}</p>

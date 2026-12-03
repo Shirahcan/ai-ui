@@ -37,6 +37,27 @@ describe('the compact work card', () => {
     expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
   });
 
+  it('shows the open sessions as tabs, each with its state, and switches on a click', () => {
+    const onSwitch = vi.fn();
+    const tabs = [
+      { id: session().id, label: 'Client journey', status: 'running' as const },
+      { id: 'other', label: 'Client payments demo', status: 'waiting_for_you' as const },
+    ];
+    render(<WorkCard session={session()} steps={steps} onStop={vi.fn()} tabs={tabs} onSwitch={onSwitch} />);
+    const list = screen.getAllByRole('tab');
+    expect(list.map((t) => t.getAttribute('aria-selected'))).toEqual(['true', 'false']);
+    expect(list[1]!.textContent).toContain('waiting for you');
+    fireEvent.click(list[1]!);
+    expect(onSwitch).toHaveBeenCalledWith('other');
+    fireEvent.click(list[0]!);
+    expect(onSwitch).toHaveBeenCalledTimes(1);
+  });
+
+  it('draws no tabs for a single session', () => {
+    render(<WorkCard session={session()} steps={steps} onStop={vi.fn()} tabs={[{ id: session().id, label: 'x', status: 'running' }]} onSwitch={vi.fn()} />);
+    expect(screen.queryByRole('tablist')).toBeNull();
+  });
+
   it('opens everything that has happened in a modal, each step with its evidence', () => {
     render(<WorkCard session={session()} steps={steps} onStop={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'See all that has happened' }));

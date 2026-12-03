@@ -12,4 +12,4 @@ export type { WorkDraft, WorkDraftAction, WorkDraftDecision, WorkDraftReviewProp
 export { GeneratedBadge } from './GeneratedBadge';
 export type { GeneratedState } from './GeneratedBadge';
 export { WorkModal } from './WorkModal';
-export type { WorkReview } from './WorkCard';
+export type { WorkReview, WorkTab } from './WorkCard';
