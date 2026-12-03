@@ -69,6 +69,8 @@ export function WorkCard({ session, steps, onStop, onInstruct, onPause, onNote, 
   const paused = session.paused === true;
   const working = !paused && (session.status === 'running' || session.status === 'waiting_for_tab');
   const label = KIND_LABEL[session.kind] ?? 'Porter';
+  // A short name for the goal, like a chat's title (owner 2026-12-03); the goal itself until it is named.
+  const heading = session.title?.trim() || (session.goal.length > 140 ? `${session.goal.slice(0, 140)}…` : session.goal);
   const status = paused ? 'Paused' : STATUS_LABEL[session.status];
 
   // What is happening now: the newest step; and the last one finished, when the newest is still in progress.
@@ -107,7 +109,8 @@ export function WorkCard({ session, steps, onStop, onInstruct, onPause, onNote, 
       className="fixed bottom-4 left-4 z-[2147483000] max-h-[calc(100vh-2rem)] w-[min(380px,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-white bg-white/85 p-4 text-sm text-slate-700 shadow-xl backdrop-blur-xl"
     >
       <div className="flex items-start justify-between gap-2">
-        <p className="min-w-0 break-words font-semibold text-slate-900">{label}: {session.goal}</p>
+        {/* A goal can be long (the Create dialog's specifics): two lines here, the whole of it on hover. */}
+        <p className="line-clamp-2 min-w-0 break-words font-semibold text-slate-900" title={session.goal}>{label}: {heading}</p>
         <button
           type="button"
           onClick={() => { setSmall(true); setFoldedForCorner(false); }}
@@ -191,7 +194,7 @@ export function WorkCard({ session, steps, onStop, onInstruct, onPause, onNote, 
       {onNote ? <NoteComposer walkId={session.id} onSave={onNote} /> : null}
 
       {modal === 'log' ? (
-        <WorkModal title={`${label}: ${session.goal}`} onClose={() => setModal(null)}>
+        <WorkModal title={`${label}: ${heading}`} onClose={() => setModal(null)}>
           <WorkSteps steps={steps} working={working} />
         </WorkModal>
       ) : null}

@@ -16,6 +16,8 @@ export interface WorkSession {
   id: string;
   kind: string;
   goal: string;
+  /** A short name for the goal (2 to 6 words), like a chat's title; null until it is named. */
+  title?: string | null;
   status: WorkStatus;
   /** What the session waits on: a question, a proposal, the budget, or a browse script for the tab. */
   waiting: Record<string, unknown> | null;
@@ -28,6 +30,7 @@ export interface WorkSession {
 
 export const KIND_LABEL: Record<string, string> = {
   generate_tests: 'Generating tests',
+  walkthrough: 'Making a demo',
 };
 
 export const STATUS_LABEL: Record<WorkStatus, string> = {

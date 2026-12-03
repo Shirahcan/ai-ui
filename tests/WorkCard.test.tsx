@@ -112,4 +112,12 @@ describe('WorkCard collapse', () => {
     rerender(<WorkCard session={{ ...session }} steps={[]} onStop={async () => undefined} collapse={false} />);
     expect(screen.queryByRole('button', { name: /^Stop$/ })).toBeTruthy();
   });
+
+  it('heads the card with the short title once the goal is named, the goal until then', () => {
+    const long = 'A client pays for their study permit application. '.repeat(5);
+    const { rerender } = render(<WorkCard session={session({ goal: long, title: null })} steps={[]} />);
+    expect(screen.getByText(/Generating tests: A client pays/).textContent!.length).toBeLessThan(170);
+    rerender(<WorkCard session={session({ goal: long, title: 'Client application payments' })} steps={[]} />);
+    expect(screen.getByText('Generating tests: Client application payments')).toBeTruthy();
+  });
 });
