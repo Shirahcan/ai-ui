@@ -23,6 +23,11 @@ describe('the compact work card', () => {
     expect(screen.getByRole('status').textContent).toContain('Working');
     expect(screen.getByText('Reading now:').parentElement!.textContent).toBe('Reading now:I need the journey page as a client.');
     expect(screen.queryByText(/I read 12 routes/)).toBeNull();
+    // An asked question is labelled as one, never "Step now".
+    const asked: WorkStep[] = [...steps, { seq: 5, type: 'question', tool: null, summary: 'Shall I carry on?', data: null }];
+    const { unmount } = render(<WorkCard session={session()} steps={asked} onStop={vi.fn()} />);
+    expect(screen.getByText('Asked:').parentElement!.textContent).toBe('Asked:Shall I carry on?');
+    unmount();
     expect(screen.queryByText(/I am reading the client routes first/)).toBeNull();
 
     for (const [status, words] of [['waiting_for_you', 'Waiting for you'], ['waiting_for_tab', 'Reading a page in this tab'], ['done', 'Done'], ['failed', 'Stopped by a problem'], ['stopped', 'Stopped']] as const) {

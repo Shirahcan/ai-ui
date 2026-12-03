@@ -45,7 +45,8 @@ export interface WorkCardProps {
 
 const quiet = 'whitespace-nowrap rounded-full bg-slate-900/5 px-3 py-1.5 text-xs font-medium text-slate-700 outline-none hover:bg-slate-900/10 focus-visible:ring-2 focus-visible:ring-[#4361EE] disabled:opacity-60';
 const primary = 'whitespace-nowrap rounded-full bg-[#4361EE] px-4 py-1.5 text-xs font-semibold text-white outline-none hover:bg-[#3651d4] focus-visible:ring-2 focus-visible:ring-[#4361EE] disabled:opacity-60';
-const DONE = new Set(['result', 'refused', 'answer', 'decision', 'error']);
+// A step that is not "in progress": a question or a proposal already asked is not what the session is doing now.
+const DONE = new Set(['result', 'refused', 'answer', 'decision', 'error', 'question', 'proposal']);
 
 /** What each kind of step was, as the card labels it: the reasoning reads as "Thinking", a read as "Reading". */
 const KIND: Record<string, { label: string; tone: string }> = {
@@ -53,6 +54,8 @@ const KIND: Record<string, { label: string; tone: string }> = {
   need: { label: 'Reading', tone: 'text-slate-500' },
   result: { label: 'Found', tone: 'text-emerald-700' },
   refused: { label: 'Could not', tone: 'text-amber-700' },
+  question: { label: 'Asked', tone: 'text-slate-900' },
+  proposal: { label: 'Proposed', tone: 'text-slate-900' },
   answer: { label: 'You', tone: 'text-slate-900' },
   decision: { label: 'Decided', tone: 'text-slate-900' },
   error: { label: 'Problem', tone: 'text-red-700' },
