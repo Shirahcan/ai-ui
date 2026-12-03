@@ -20,10 +20,20 @@ export interface WorkCardProps {
   onNote?: (sessionId: string, note: WalkNote) => Promise<void>;
   /** What the session waits on, drawn by the product's panels (questions, proposals, drafts). */
   children?: React.ReactNode;
+  /**
+   * Fold to the pill while something else holds this corner (the product's chat panel): it folds each time this turns
+   * true, and the person can still open it again.
+   */
+  collapse?: boolean;
 }
 
-export function WorkCard({ session, steps, onStop, onNote, children }: WorkCardProps): React.JSX.Element {
-  const [small, setSmall] = React.useState(false);
+export function WorkCard({ session, steps, onStop, onNote, children, collapse = false }: WorkCardProps): React.JSX.Element {
+  const [small, setSmall] = React.useState(collapse);
+  const [wasCollapsed, setWasCollapsed] = React.useState(collapse);
+  if (collapse !== wasCollapsed) {
+    setWasCollapsed(collapse);
+    if (collapse) setSmall(true);
+  }
   const [stopping, setStopping] = React.useState(false);
   const listRef = React.useRef<HTMLDivElement>(null);
   const working = session.status === 'running' || session.status === 'waiting_for_tab';

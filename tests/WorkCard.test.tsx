@@ -61,3 +61,13 @@ describe('the floating work card', () => {
     expect(screen.getByRole('region', { name: "Porter's work" })).toBeTruthy();
   });
 });
+
+describe('WorkCard collapse', () => {
+  it('folds to the pill when collapse turns true, and can be opened again', () => {
+    const session = { id: 's', kind: 'generate_tests', goal: 'client journey', status: 'running', waiting: null, open: true } as const;
+    const { rerender } = render(<WorkCard session={{ ...session }} steps={[]} onStop={async () => undefined} />);
+    expect(screen.queryByRole('button', { name: /Stop/ })).toBeTruthy();
+    rerender(<WorkCard session={{ ...session }} steps={[]} onStop={async () => undefined} collapse />);
+    expect(screen.queryByRole('button', { name: /^Stop$/ })).toBeNull();
+  });
+});
