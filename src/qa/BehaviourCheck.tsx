@@ -123,11 +123,15 @@ export function BehaviourCheck({ title, spec, buildsOn = [], dev, ux, overseer =
             <p className="text-xs font-semibold text-slate-500">Expect</p>
             <ul className="mt-1 space-y-1.5">
               {spec.expect.map((e, i) => (
-                <li key={i} className="flex gap-2 text-sm leading-relaxed text-slate-700">
-                  <span className="mt-0.5 shrink-0 whitespace-nowrap rounded-full bg-white px-2 py-0.5 text-xs text-slate-600 ring-1 ring-slate-200">
-                    {EXPECT_LABEL[e.kind] ?? e.kind}
+                <li key={i} className="flex items-start gap-2 text-sm leading-relaxed text-slate-700">
+                  {/* A fixed-width label column: the badge keeps its own height (never stretched by a long line) and
+                      every expectation's text starts at the same x. */}
+                  <span className="flex w-24 shrink-0 pt-0.5">
+                    <span className="whitespace-nowrap rounded-full bg-white px-2 py-0.5 text-xs leading-4 text-slate-600 ring-1 ring-slate-200">
+                      {EXPECT_LABEL[e.kind] ?? e.kind}
+                    </span>
                   </span>
-                  <span>{e.text}</span>
+                  <span className="min-w-0 flex-1">{e.text}</span>
                 </li>
               ))}
             </ul>
