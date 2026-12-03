@@ -93,6 +93,9 @@ export async function runTabStep(step: WalkStep, ctx: StepContext): Promise<Walk
         return await watchClick(target);
       case 'console':
         return consoleNow(ctx.walk.id);
+      case 'say':
+        // A demo's caption: the runtime shows it; as a step it only marks the place (a test run skips it).
+        return { status: 'passed', evidence: { said: String(step.args.caption ?? '') } };
       default:
         return { status: 'failed', evidence: {}, error: `The tab does not know how to "${step.verb}".` };
     }

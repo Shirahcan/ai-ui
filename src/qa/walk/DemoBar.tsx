@@ -1,0 +1,90 @@
+import React from 'react';
+import type { DemoCaption } from './demo';
+
+export interface DemoBarProps {
+  title: string;
+  /** The caption on screen (the current one, or an earlier one while looking back). */
+  caption: DemoCaption | null;
+  /** 1-based position of that caption among the demo's captions, and how many there are. */
+  position: number;
+  total: number;
+  /** True while Back is showing an earlier caption. */
+  lookingBack: boolean;
+  phase: 'waiting' | 'acting' | 'server' | 'switching' | 'paused' | 'missing' | 'ended';
+  /** Why the run stopped on a step ("I could not find ..."), with Skip and Stop. */
+  missing: string | null;
+  endedText: string | null;
+  canBack: boolean;
+  onBack(): void;
+  onNext(): void;
+  onPause(): void;
+  onStop(): void;
+  onSkip(): void;
+  onClose(): void;
+  /** Extra controls (the emails panel toggle, narration) from the product. */
+  extra?: React.ReactNode;
+}
+
+const pill = 'whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-[#4361EE]';
+
+/**
+ * The demo's step card (plan porter-walkthrough-demos 06a): the caption large, its detail beneath. The caption sits on
+ * the page so a recording keeps it; the controls are walk chrome (`data-porter-chrome`), left out of a recording.
+ * Bounded to the viewport: a long detail scrolls inside the card, the controls stay reachable.
+ */
+export function DemoBar(p: DemoBarProps) {
+  const status =
+    p.phase === 'server' ? 'Setting up the people and data for this demo…'
+    : p.phase === 'switching' ? 'Switching person…'
+    : p.phase === 'acting' ? 'Porter is doing this step…'
+    : p.phase === 'paused' ? 'Paused.'
+    : null;
+
+  return (
+    <div
+      data-demo-bar=""
+      className="fixed bottom-5 left-1/2 z-[2147483000] flex max-h-[min(70vh,calc(100vh-2.5rem))] w-[min(600px,calc(100vw-2rem))] -translate-x-1/2 flex-col rounded-[1.5rem] border border-white bg-white/90 text-slate-700 shadow-2xl backdrop-blur-xl"
+      aria-live="polite"
+    >
+      <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-4">
+        <p className="text-xs text-slate-500">
+          {p.title}
+          {p.total > 0 && p.caption ? ` · ${p.lookingBack ? 'earlier, ' : ''}step ${p.position} of ${p.total}` : ''}
+        </p>
+        {p.phase === 'ended' ? (
+          <p className="mt-2 text-base font-semibold text-slate-900">{p.endedText ?? 'The demo has ended.'}</p>
+        ) : p.caption ? (
+          <>
+            <p className="mt-1 text-lg font-semibold leading-snug text-slate-900">{p.caption.caption}</p>
+            {p.caption.detail ? <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{p.caption.detail}</p> : null}
+          </>
+        ) : (
+          <p className="mt-1 text-base font-medium text-slate-800">{status ?? 'Getting ready…'}</p>
+        )}
+        {p.missing ? <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">{p.missing}</p> : null}
+        {p.caption && status && !p.missing ? <p className="mt-2 text-xs text-slate-500">{status}</p> : null}
+      </div>
+      <div data-porter-chrome="" className="flex shrink-0 flex-wrap items-center gap-2 px-5 pb-4 pt-3">
+        {p.phase === 'ended' ? (
+          <button type="button" onClick={p.onClose} className={`${pill} bg-slate-900/5 text-slate-700 hover:bg-slate-900/10`}>Close</button>
+        ) : (
+          <>
+            <button type="button" onClick={p.onBack} disabled={!p.canBack} className={`${pill} bg-slate-900/5 text-slate-700 hover:bg-slate-900/10 disabled:opacity-40`}>Back</button>
+            {p.phase === 'missing' ? (
+              <button type="button" onClick={p.onSkip} className={`${pill} bg-[#4361EE] text-white hover:bg-[#3651d4]`}>Skip this step</button>
+            ) : (
+              <button type="button" onClick={p.onNext} disabled={!(p.phase === 'waiting' || p.lookingBack)} className={`${pill} bg-[#4361EE] px-4 font-semibold text-white hover:bg-[#3651d4] disabled:opacity-40`}>
+                Next
+              </button>
+            )}
+            {p.phase !== 'missing' ? (
+              <button type="button" onClick={p.onPause} className={`${pill} bg-slate-900/5 text-slate-700 hover:bg-slate-900/10`}>{p.phase === 'paused' ? 'Resume' : 'Pause'}</button>
+            ) : null}
+            <button type="button" onClick={p.onStop} className={`${pill} bg-red-50 text-red-700 hover:bg-red-100 focus-visible:ring-red-400`}>Stop</button>
+            {p.extra ? <span className="ml-auto flex items-center gap-2">{p.extra}</span> : null}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

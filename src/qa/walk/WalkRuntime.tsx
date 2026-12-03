@@ -7,6 +7,8 @@ import { shoot } from './shot';
 import { GuidedCard } from './GuidedCard';
 import { flows, readAutoplay, writeAutoplay } from './autoplay';
 import { NoteComposer } from './NoteComposer';
+import { DemoBar } from './DemoBar';
+import { captionCount, captionOf, captionsUpTo, demoWaits, highlight } from './demo';
 import { onServer } from './types';
 import type { Walk, WalkAdapter, WalkOutcome, WalkWriting } from './types';
 
@@ -107,6 +109,10 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
   const alive = useRef(true);
   // Whether the last ask found something running (a tab walk, or Porter writing one): then ask often.
   const active = useRef(false);
+  // A demo (plan porter-walkthrough-demos 06a): the step it could not take ("walkId:idx") and why; Back's place.
+  const demoMissed = useRef<string | null>(null);
+  const [missing, setMissing] = useState<string | null>(null);
+  const [lookBack, setLookBack] = useState<number | null>(null);
 
   const tick = useCallback(async () => {
     if (tabBusy) return;
@@ -157,9 +163,20 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
         }
         const idx = current.cursor;
         const walkId = current.id;
+        const demo = current.mode === 'demo';
+        // A demo step that could not be taken waits for Skip or Stop; it is never tried again by itself.
+        if (demo && demoMissed.current === `${walkId}:${idx}`) {
+          setPhase('paused');
+          return;
+        }
+        // A demo waits only at its captions: Porter then acts through to the next one (the admin presses Next).
+        if (demo && demoWaits(step) && released.current !== `${walkId}:${idx}`) {
+          setPhase('waiting');
+          return;
+        }
         // Autoplay OFF: the tester presses Next before each step a person would watch; setup, the server's steps and
         // time-sensitive checks still run straight on ({@link flows}).
-        if (!autoplayRef.current && !flows(current.steps, idx) && released.current !== `${walkId}:${idx}`) {
+        if (!demo && !autoplayRef.current && !flows(current.steps, idx) && released.current !== `${walkId}:${idx}`) {
           setPhase('waiting');
           return;
         }
@@ -175,6 +192,16 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
           // A missed text check is JUDGED the same way (owner 2026-12-02): Porter reads the page and the check, and the
           // step comes back in the page's own words, or passes as "a different thing", or the miss stands.
           const judged = step.verb === 'expect' && JUDGED.includes(String((step.args as { what?: unknown }).what));
+          // A demo is never repaired or judged while someone watches: it pauses, says what it could not find, and the
+          // product marks the demo to refresh.
+          if (demo && ran.status === 'failed') {
+            const lookedFor = String(ran.evidence?.looked_for ?? (Array.isArray(step.args.target) ? (step.args.target as string[]).join(' "') + '"' : step.raw));
+            demoMissed.current = `${walkId}:${idx}`;
+            setMissing(`I could not find ${lookedFor} on this page, so I stopped here. Skip this step, or stop the demo.`);
+            setPhase('paused');
+            void adapter.demoMissing?.(walkId, idx, lookedFor).catch(() => undefined);
+            return;
+          }
           if (ran.status === 'failed' && adapter.repair && ((ACTIONS.includes(step.verb) && ran.evidence?.looked_for) || judged)) {
             setPhase('repairing');
             let repaired: boolean | { pass: Record<string, unknown> } = false;
@@ -209,7 +236,7 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
         // in-place?"): what this tab remembered is the OLD line's outcome. Forget it, so the corrected line is taken,
         // not the old miss re-sent.
         if (LIVE.includes(current.status) && current.cursor === idx) forget(walkId, idx);
-        if (adapter.screenshot) {
+        if (adapter.screenshot && !demo) {
           const keep = adapter.screenshot.bind(adapter);
           // A picture is evidence, never a reason to fail the walk. With autoplay on it is fire and forget; with it off
           // the next step may wait for Next, so the picture is kept first ("including screenshot if applicable").
@@ -265,8 +292,25 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
     };
   }, [tick, pollMs, idlePollMs]);
 
+  // A demo's captions so far, and the one on screen (Back shows an earlier one; it never undoes a step).
+  const isDemo = walk?.mode === 'demo';
+  const captions = isDemo && walk ? captionsUpTo(walk.steps, walk.cursor) : [];
+  const shown = lookBack !== null ? captions[lookBack] ?? null : captions[captions.length - 1] ?? null;
+  const ringTarget = isDemo && phase !== 'ended' && shown?.target ? shown.target : null;
+  const ringKey = ringTarget ? `${shown?.idx}:${ringTarget.join('|')}` : '';
+  useEffect(() => {
+    // Ring the caption's target while it shows (on the page, so a recording keeps it).
+    if (!ringTarget) return undefined;
+    return highlight(ringTarget);
+    // ringKey names the target; the array itself is rebuilt each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ringKey]);
+
   const stop = async () => {
     if (!walk) return;
+    demoMissed.current = null;
+    setMissing(null);
+    setLookBack(null);
     try {
       const ended = await adapter.stop(walk.id);
       setWalk(ended);
@@ -279,9 +323,30 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
 
   const next = () => {
     if (!walk) return;
+    // Back showed an earlier caption: Next returns to where the demo is.
+    if (lookBack !== null) {
+      setLookBack(null);
+      return;
+    }
     released.current = `${walk.id}:${walk.cursor}`;
     setPhase('stepping');
     void tick();
+  };
+
+  /** A demo step that could not be taken is recorded as skipped, and the demo carries on. */
+  const skipMissed = async () => {
+    if (!walk || demoMissed.current === null) return;
+    const idx = walk.cursor;
+    try {
+      const after = await adapter.record(walk.id, idx, { status: 'skipped', evidence: { skipped_by: 'the presenter' } });
+      demoMissed.current = null;
+      setMissing(null);
+      setWalk(after);
+      setPhase('stepping');
+      void tick();
+    } catch (e) {
+      setNote(e instanceof Error ? e.message : String(e));
+    }
   };
 
   const toggleAutoplay = () => {
@@ -315,6 +380,34 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
   const lastDone = walk ? [...walk.results].reverse().find((r) => r.idx < walk.cursor) : undefined;
   const lastStep = lastDone && walk ? walk.steps[lastDone.idx] : undefined;
   const failedResult = walk?.results.find((r) => r.status === 'failed');
+
+  if (walk && isDemo) {
+    const demoPhase = phase === 'ended' ? 'ended' : missing ? 'missing' : phase === 'waiting' ? 'waiting' : phase === 'server' ? 'server' : phase === 'switching' ? 'switching' : phase === 'paused' ? 'paused' : 'acting';
+    const position = shown ? captions.indexOf(shown) + 1 : 0;
+    return createPortal(
+      <div data-walk-overlay="">
+        <DemoBar
+          title={title(walk.unit_key)}
+          caption={shown}
+          position={position}
+          total={captionCount(walk.steps)}
+          lookingBack={lookBack !== null}
+          phase={demoPhase}
+          missing={missing}
+          endedText={phase === 'ended' ? (walk.status === 'stopped' ? 'The demo was stopped. Its test people and data are being removed.' : 'That is the end of the demo. Its test people and data are being removed.') : null}
+          canBack={captions.length > 1 && (lookBack === null || lookBack > 0)}
+          onBack={() => setLookBack((b) => (b === null ? captions.length - 2 : Math.max(0, b - 1)))}
+          onNext={next}
+          onPause={togglePause}
+          onStop={() => void stop()}
+          onSkip={() => void skipMissed()}
+          onClose={() => setHidden(true)}
+        />
+        {note ? <p data-porter-chrome="" className="fixed bottom-1 left-1/2 z-[2147483000] -translate-x-1/2 text-xs text-slate-500">{note}</p> : null}
+      </div>,
+      document.body,
+    );
+  }
 
   return createPortal(
     <div

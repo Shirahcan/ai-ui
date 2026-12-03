@@ -55,6 +55,8 @@ export interface Walk {
   results: WalkStepResult[];
   /** Set on a guided run. */
   guided?: WalkGuide | null;
+  /** `demo` for a walkthrough demo run (Portify plan porter-walkthrough-demos): captions wait for Next, nothing is judged. */
+  mode?: 'demo' | null;
   started_at: string | null;
   ended_at: string | null;
 }
@@ -130,6 +132,11 @@ export interface WalkAdapter {
    * check. Without it the card shows no "Add note".
    */
   addNote?(walkId: string, note: WalkNote): Promise<void>;
+  /**
+   * A demo step could not find what it named (the page changed): the product marks the demo to refresh. Optional;
+   * the run still pauses and offers Skip or Stop without it.
+   */
+  demoMissing?(walkId: string, idx: number, lookedFor: string): Promise<void>;
 }
 
 /** Whether the SERVER takes this step in a tab walk (mirrors ApiWalkEngine::onServer). */

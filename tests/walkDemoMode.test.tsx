@@ -1,0 +1,122 @@
+import React from 'react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { WalkRuntime } from '../src/qa/walk/WalkRuntime';
+import { captionsUpTo } from '../src/qa/walk/demo';
+import type { Walk, WalkAdapter, WalkOutcome, WalkStep } from '../src/qa/walk/types';
+
+const step = (line: number, verb: string, args: Record<string, unknown> = {}, engine: WalkStep['engine'] = 'tab', raw = `${verb} ${line}`): WalkStep => ({ line, verb, args, engine, raw });
+
+afterEach(() => {
+  cleanup();
+  document.body.innerHTML = '';
+  window.localStorage.clear();
+  vi.restoreAllMocks();
+});
+
+/** A demo (Portify plan porter-walkthrough-demos 06a): captions wait for Next, Porter acts through to the next one. */
+describe('WalkRuntime in demo mode', () => {
+  function harness(steps: WalkStep[]) {
+    document.body.innerHTML = '<main><button id="pay">Pay now</button><p id="msg"></p></main>';
+    document.getElementById('pay')!.addEventListener('click', () => {
+      document.getElementById('msg')!.textContent = 'Payment received';
+    });
+    let walk: Walk = {
+      id: 'wd', unit_key: 'demo:1', engine: 'tab', status: 'running', cursor: 0, steps, mode: 'demo',
+      acting_as: null, error: null, saved: {}, finding_id: null, results: [], started_at: null, ended_at: null,
+    };
+    const records: Array<[number, string]> = [];
+    const adapter: WalkAdapter = {
+      live: vi.fn(async () => ({ walk: ['running', 'paused'].includes(walk.status) ? walk : null, writing: null })),
+      record: vi.fn(async (_id, idx, outcome: WalkOutcome) => {
+        records.push([idx, outcome.status]);
+        walk = { ...walk, cursor: idx + 1, status: idx + 1 >= walk.steps.length ? 'passed' : 'running',
+          results: [...walk.results, { idx, status: outcome.status, evidence: null, error: null }] };
+        return walk;
+      }),
+      stop: vi.fn(async () => (walk = { ...walk, status: 'stopped' })),
+      specimen: vi.fn(), navigate: vi.fn(), whoAmI: () => null, actAs: vi.fn(),
+      titleOf: () => 'A client pays',
+      demoMissing: vi.fn(async () => undefined),
+      repair: vi.fn(async () => false),
+    };
+    return { adapter, records };
+  }
+
+  const PAYS = [
+    step(1, 'goto', { path: '/' }),
+    step(2, 'say', { caption: 'The client pays by card', detail: 'Payment runs on a hosted page.', target: ['button', 'Pay now'] }),
+    step(3, 'click', { target: ['button', 'Pay now'] }),
+    step(4, 'expect', { what: 'text', words: 'Payment received' }),
+    step(5, 'say', { caption: 'The payment is in', detail: null }),
+    step(6, 'expect', { what: 'text', words: 'Payment received' }),
+  ];
+
+  it('shows a caption with its detail and ring, waits for Next, then acts through to the next caption', async () => {
+    const { adapter, records } = harness(PAYS);
+    await act(async () => {
+      render(<WalkRuntime adapter={adapter} pollMs={30} />);
+    });
+
+    await waitFor(() => expect(screen.getByText('The client pays by card')).toBeTruthy());
+    expect(screen.getByText('Payment runs on a hosted page.')).toBeTruthy();
+    expect(screen.getByText(/step 1 of 2/)).toBeTruthy();
+    expect(document.querySelector('[data-demo-highlight]')).not.toBeNull();
+    expect(records).toEqual([[0, 'passed']]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    await waitFor(() => expect(screen.getByText('The payment is in')).toBeTruthy());
+    expect(records.map((r) => r[0])).toEqual([0, 1, 2, 3]);
+    expect(document.getElementById('msg')!.textContent).toBe('Payment received');
+
+    // Back shows the earlier caption and never acts; Next returns.
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.getByText('The client pays by card')).toBeTruthy();
+    expect(screen.getByText(/earlier, step 1 of 2/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.getByText('The payment is in')).toBeTruthy();
+    expect(records.map((r) => r[0])).toEqual([0, 1, 2, 3]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    await waitFor(() => expect(screen.getByText(/That is the end of the demo/)).toBeTruthy());
+  });
+
+  it('a missing target pauses with what it could not find, never repairs, and Skip carries on', async () => {
+    const steps = [step(1, 'say', { caption: 'Open the case' }), step(2, 'click', { target: ['button', 'Open case'] }), step(3, 'say', { caption: 'Done' }), step(4, 'expect', { what: 'text', words: 'Pay now' })];
+    const { adapter, records } = harness(steps);
+    await act(async () => {
+      render(<WalkRuntime adapter={adapter} pollMs={30} />);
+    });
+    await waitFor(() => expect(screen.getByText('Open the case')).toBeTruthy());
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(25000);
+    });
+    vi.useRealTimers();
+
+    await waitFor(() => expect(screen.getByText(/I could not find .*Open case.* on this page/)).toBeTruthy());
+    expect(adapter.repair).not.toHaveBeenCalled();
+    expect(adapter.demoMissing).toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Skip this step' }));
+    await waitFor(() => expect(screen.getByText('Done')).toBeTruthy());
+    expect(records).toContainEqual([1, 'skipped']);
+  });
+
+  it('Stop ends the run through the adapter', async () => {
+    const { adapter } = harness(PAYS);
+    await act(async () => {
+      render(<WalkRuntime adapter={adapter} pollMs={30} />);
+    });
+    await waitFor(() => expect(screen.getByText('The client pays by card')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    await waitFor(() => expect(screen.getByText(/The demo was stopped/)).toBeTruthy());
+    expect(adapter.stop).toHaveBeenCalledWith('wd');
+  });
+
+  it('lists the captions up to the cursor for Back', () => {
+    expect(captionsUpTo(PAYS, 3).map((c) => c.caption)).toEqual(['The client pays by card']);
+    expect(captionsUpTo(PAYS, 4).map((c) => c.caption)).toEqual(['The client pays by card', 'The payment is in']);
+  });
+});
