@@ -69,5 +69,7 @@ describe('WorkCard collapse', () => {
     expect(screen.queryByRole('button', { name: /Stop/ })).toBeTruthy();
     rerender(<WorkCard session={{ ...session }} steps={[]} onStop={async () => undefined} collapse />);
     expect(screen.queryByRole('button', { name: /^Stop$/ })).toBeNull();
+    rerender(<WorkCard session={{ ...session }} steps={[]} onStop={async () => undefined} collapse={false} />);
+    expect(screen.queryByRole('button', { name: /^Stop$/ })).toBeTruthy();
   });
 });

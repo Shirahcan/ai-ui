@@ -22,7 +22,7 @@ export interface WorkCardProps {
   children?: React.ReactNode;
   /**
    * Fold to the pill while something else holds this corner (the product's chat panel): it folds each time this turns
-   * true, and the person can still open it again.
+   * true and opens again when it turns false (unless the person folded it themselves); the pill still opens it.
    */
   collapse?: boolean;
 }
@@ -30,9 +30,16 @@ export interface WorkCardProps {
 export function WorkCard({ session, steps, onStop, onNote, children, collapse = false }: WorkCardProps): React.JSX.Element {
   const [small, setSmall] = React.useState(collapse);
   const [wasCollapsed, setWasCollapsed] = React.useState(collapse);
+  const [foldedForCorner, setFoldedForCorner] = React.useState(collapse);
   if (collapse !== wasCollapsed) {
     setWasCollapsed(collapse);
-    if (collapse) setSmall(true);
+    if (collapse && !small) {
+      setSmall(true);
+      setFoldedForCorner(true);
+    } else if (!collapse && foldedForCorner) {
+      setSmall(false);
+      setFoldedForCorner(false);
+    }
   }
   const [stopping, setStopping] = React.useState(false);
   const listRef = React.useRef<HTMLDivElement>(null);
@@ -81,7 +88,7 @@ export function WorkCard({ session, steps, onStop, onNote, children, collapse = 
           </div>
           <button
             type="button"
-            onClick={() => setSmall(true)}
+            onClick={() => { setSmall(true); setFoldedForCorner(false); }}
             aria-label="Make the card small"
             className="shrink-0 whitespace-nowrap rounded-full px-2 py-1 text-xs text-slate-500 outline-none hover:bg-slate-900/5 focus-visible:ring-2 focus-visible:ring-[#4361EE]"
           >
