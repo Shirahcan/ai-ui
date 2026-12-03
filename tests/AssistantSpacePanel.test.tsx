@@ -148,9 +148,10 @@ describe('AssistantSpacePanel', () => {
     const menu = await screen.findByRole('button', { name: /Actions for conversation: Biometrics/ });
     fireEvent.click(menu);
     fireEvent.click(await screen.findByText('Delete'));
-    const confirm = screen.queryAllByRole('button', { name: /^Delete/ }).at(-1);
-    if (confirm) await act(async () => fireEvent.click(confirm));
+    // Wait for the confirm dialog: under a loaded run it renders a beat after the menu item is clicked.
+    const confirm = (await screen.findAllByRole('button', { name: /^Delete/ })).at(-1)!;
+    await act(async () => fireEvent.click(confirm));
 
-    await waitFor(() => expect(a.onError).toHaveBeenCalledWith(reason));
+    await waitFor(() => expect(a.onError).toHaveBeenCalledWith(reason), { timeout: 5000 });
   });
 });
