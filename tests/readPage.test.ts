@@ -38,3 +38,13 @@ describe('readPage waits for the page to load', () => {
     expect(JSON.stringify(r.look)).toContain('Intake Form is your current step');
   });
 });
+
+describe('readPage reads an open dialog', () => {
+  it('reads the dialog in front, not the page hidden behind it', async () => {
+    document.body.innerHTML = '<main aria-hidden="true"><h1>Your journey</h1></main><div role="dialog" aria-label="Intake helper"><h2>Let your documents fill the form for you</h2><button>Upload passport</button></div>';
+    const r = await readPage([{ verb: 'look', args: {} }], 'work-5', 2000);
+    const seen = JSON.stringify(r.look);
+    expect(seen).toContain('Upload passport');
+    expect(seen).toContain('Intake helper');
+  });
+});

@@ -20,6 +20,8 @@ export interface LookCapture {
   fields: { label: string; type: string; required: boolean }[];
   buttons: string[];
   links: { text: string; href: string }[];
+  /** Set when an open dialog was read instead of the page: its name. */
+  dialog?: string;
 }
 
 const clean = (s: string): string => s.replace(/\s+/g, ' ').trim();
@@ -38,6 +40,11 @@ function scope(args: Record<string, unknown>): ParentNode | null {
   if (typeof args.within === 'string') return region(args.within);
   const t = args.within_target as WalkTarget | undefined;
   if (Array.isArray(t)) return find(t[0], t[1]);
+  // An open dialog is what the person sees (2026-12-03: an intake helper opened over the journey page, which then hid
+  // behind aria-hidden and read as empty). Porter's own chrome is never it.
+  const dialogs = Array.from(document.querySelectorAll('[role=dialog], [role=alertdialog]'))
+    .filter((d) => d.closest('[data-porter-chrome]') === null && visible(d));
+  if (dialogs.length > 0) return dialogs[dialogs.length - 1]!;
   return document.querySelector('main') ?? document.body;
 }
 
@@ -68,7 +75,8 @@ export function look(args: Record<string, unknown>): WalkOutcome {
     buttons: uniq(buttons, (x) => x).slice(0, MAX),
     links: uniq(links, (l) => `${l.text}|${l.href}`).slice(0, MAX),
   };
-  return { status: 'passed', evidence: { look: capture, page: location.pathname } };
+  const inDialog = root instanceof Element && /^(alert)?dialog$/.test(root.getAttribute('role') ?? '');
+  return { status: 'passed', evidence: { look: inDialog ? { ...capture, dialog: clean(nameOf(root as Element)) || 'a dialog' } : capture, page: location.pathname } };
 }
 
 export interface WatchedRequest {
