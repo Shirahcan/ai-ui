@@ -28,7 +28,7 @@ const CONTAINER =
  * (2026-12-01: "this client is no longer in the waiting banner" while other clients still wait in it). The deepest
  * element holding the words, then its closest container. Null when no such words are on the page.
  */
-function region(anchor: string): HTMLElement | null {
+export function region(anchor: string): HTMLElement | null {
   const want = norm(anchor);
   // The FIRST deepest element holding the words, top of the page down, as a person reads it.
   const find = (el: Element): HTMLElement | null => {

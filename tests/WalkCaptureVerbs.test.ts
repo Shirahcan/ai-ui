@@ -1,0 +1,65 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { look, watchClick } from '../src/qa/walk/read';
+
+afterEach(() => {
+  document.body.innerHTML = '';
+  vi.restoreAllMocks();
+});
+
+describe('the read verbs (Porter work sessions)', () => {
+  it('look reads headings, words, fields, buttons and links, and never a field value', () => {
+    document.body.innerHTML = `<main>
+      <h2>Your case</h2><p>Your first call is free.</p>
+      <label for="n">Your name</label><input id="n" required value="Maria Secret" />
+      <button>Book the first call</button><a href="/client/documents">Documents</a>
+    </main>`;
+
+    const out = look({});
+    const cap = (out.evidence as { look: { headings: string[]; texts: string[]; fields: { label: string; required: boolean }[]; buttons: string[]; links: { href: string }[] } }).look;
+
+    expect(out.status).toBe('passed');
+    expect(cap.headings).toEqual(['Your case']);
+    expect(cap.texts).toContain('Your first call is free.');
+    expect(cap.fields).toEqual([{ label: 'Your name', type: 'text', required: true }]);
+    expect(cap.buttons).toEqual(['Book the first call']);
+    expect(cap.links).toEqual([{ text: 'Documents', href: '/client/documents' }]);
+    expect(JSON.stringify(out)).not.toContain('Maria Secret');
+  });
+
+  it('look in a section reads only that section, and says when it is not there', () => {
+    document.body.innerHTML = '<main><section aria-label="Next steps"><h3>Next steps</h3><button>Upload</button></section><button>Elsewhere</button></main>';
+
+    const cap = (look({ within: 'Next steps' }).evidence as { look: { buttons: string[] } }).look;
+    expect(cap.buttons).toEqual(['Upload']);
+    expect(look({ within: 'Nothing like this' }).status).toBe('failed');
+  });
+
+  it('watch click reports the POST a save would make, with field names only, and sends nothing', async () => {
+    document.body.innerHTML = '<button>Save</button>';
+    const sent = vi.fn();
+    window.fetch = (async () => {
+      sent();
+      return new Response('{}');
+    }) as typeof window.fetch;
+    const original = window.fetch;
+    document.querySelector('button')!.addEventListener('click', () => {
+      void window.fetch('/api/v1/client/profile', { method: 'POST', body: JSON.stringify({ first_name: 'Maria', phone: '555' }) }).catch(() => undefined);
+    });
+
+    const out = await watchClick(['button', 'Save'], 20);
+
+    expect(out.status).toBe('passed');
+    expect((out.evidence as { watch: { requests: unknown[] } }).watch.requests).toEqual([{ method: 'POST', path: '/api/v1/client/profile', fields: ['first_name', 'phone'] }]);
+    expect(sent).not.toHaveBeenCalled();
+    expect(window.fetch).toBe(original);
+    expect(JSON.stringify(out)).not.toContain('Maria');
+  });
+
+  it('watch click on a link reads where it goes and does not follow it', async () => {
+    document.body.innerHTML = '<a href="/client/payments">Pay now</a>';
+
+    const out = await watchClick(['link', 'Pay now'], 10);
+
+    expect((out.evidence as { watch: { link: string } }).watch.link).toBe('/client/payments');
+  });
+});

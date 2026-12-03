@@ -5,6 +5,7 @@
  */
 import { choose, click, drag, press, setChecked, sign, type, upload, waitFor } from './actions';
 import { expectTab } from './expect';
+import { consoleNow, look, watchClick } from './read';
 import { fill } from './types';
 import type { Walk, WalkAdapter, WalkOutcome, WalkStep, WalkTarget } from './types';
 
@@ -85,6 +86,13 @@ export async function runTabStep(step: WalkStep, ctx: StepContext): Promise<Walk
       }
       case 'expect':
         return await expectTab(args, { walkId: ctx.walk.id, since: ctx.since });
+      // Read verbs (v1.86.0, Porter work sessions): they change nothing.
+      case 'look':
+        return look(args);
+      case 'watch':
+        return await watchClick(target);
+      case 'console':
+        return consoleNow(ctx.walk.id);
       default:
         return { status: 'failed', evidence: {}, error: `The tab does not know how to "${step.verb}".` };
     }

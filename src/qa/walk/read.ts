@@ -1,0 +1,148 @@
+/**
+ * The read verbs (v1.86.0, Porter work sessions): Porter reads a page as a test person without changing it.
+ *
+ * - `look [in ...]`: headings, words, fields (label, type, required: NEVER a value), buttons and links.
+ * - `watch click <target>`: the requests one click WOULD send (method, path, body field names: never values), each
+ *   stopped before it leaves; a link is read, never followed.
+ * - `console`: the console errors captured since the walk began.
+ */
+import { consoleErrors } from './capture';
+import { region } from './expect';
+import { find, nameOf, norm, visible } from './targets';
+import type { WalkOutcome, WalkTarget } from './types';
+
+const MAX = 120;
+
+export interface LookCapture {
+  headings: string[];
+  texts: string[];
+  fields: { label: string; type: string; required: boolean }[];
+  buttons: string[];
+  links: { text: string; href: string }[];
+}
+
+const clean = (s: string): string => s.replace(/\s+/g, ' ').trim();
+const uniq = <T,>(xs: T[], key: (x: T) => string): T[] => {
+  const seen = new Set<string>();
+  return xs.filter((x) => {
+    const k = key(x);
+    if (!k || seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+};
+
+/** Where a look reads: a banner/card/section by its words, one container by role + name, or the whole page. */
+function scope(args: Record<string, unknown>): ParentNode | null {
+  if (typeof args.within === 'string') return region(args.within);
+  const t = args.within_target as WalkTarget | undefined;
+  if (Array.isArray(t)) return find(t[0], t[1]);
+  return document.querySelector('main') ?? document.body;
+}
+
+export function look(args: Record<string, unknown>): WalkOutcome {
+  const root = scope(args);
+  if (root === null) {
+    const where = typeof args.within === 'string' ? `"${args.within}"` : (args.within_target as WalkTarget | undefined)?.join(' ') ?? '';
+    return { status: 'failed', evidence: { page: location.pathname }, error: `There is no ${where} on ${location.pathname} to read.` };
+  }
+  const all = (sel: string): Element[] => Array.from(root.querySelectorAll(sel)).filter(visible);
+  const headings = all('h1, h2, h3, h4, [role=heading]').map((h) => clean(h.textContent ?? ''));
+  const texts = all('p, li, td, th, dt, dd, label, span, small, [role=status], [role=alert]')
+    .filter((el) => Array.from(el.children).every((c) => !norm(c.textContent)))
+    .map((el) => clean(el.textContent ?? ''))
+    .filter((t) => t.length >= 2 && t.length <= 200);
+  const fields = all('input:not([type=hidden]):not([type=button]):not([type=submit]), textarea, select, [role=combobox], [role=textbox]').map((el) => ({
+    label: clean(nameOf(el)),
+    type: el instanceof HTMLInputElement ? el.type || 'text' : el.tagName.toLowerCase() === 'textarea' ? 'textarea' : el.tagName.toLowerCase() === 'select' ? 'select' : el.getAttribute('role') ?? 'field',
+    required: el.hasAttribute('required') || el.getAttribute('aria-required') === 'true',
+  }));
+  const buttons = all('button, [role=button], input[type=submit], input[type=button]').map((b) => clean(nameOf(b)));
+  const links = all('a[href]').map((a) => ({ text: clean(nameOf(a)), href: (a as HTMLAnchorElement).getAttribute('href') ?? '' }));
+  const capture: LookCapture = {
+    headings: uniq(headings, (x) => x).slice(0, MAX),
+    texts: uniq(texts, (x) => x).slice(0, MAX),
+    fields: uniq(fields, (f) => `${f.label}|${f.type}`).slice(0, MAX),
+    buttons: uniq(buttons, (x) => x).slice(0, MAX),
+    links: uniq(links, (l) => `${l.text}|${l.href}`).slice(0, MAX),
+  };
+  return { status: 'passed', evidence: { look: capture, page: location.pathname } };
+}
+
+export interface WatchedRequest {
+  method: string;
+  path: string;
+  fields: string[];
+}
+
+/** The field names of a request body: JSON keys or form names. Never the values. */
+function bodyFields(body: unknown): string[] {
+  try {
+    if (body == null) return [];
+    if (typeof FormData !== 'undefined' && body instanceof FormData) return Array.from(new Set(Array.from(body.keys())));
+    if (typeof URLSearchParams !== 'undefined' && body instanceof URLSearchParams) return Array.from(new Set(Array.from(body.keys())));
+    if (typeof body === 'string') {
+      const parsed = JSON.parse(body) as unknown;
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? Object.keys(parsed as object) : [];
+    }
+  } catch {
+    // a body that is not JSON: its names are not readable, and that is fine
+  }
+  return [];
+}
+
+const pathOf = (url: string): string => {
+  try {
+    return new URL(url, location.origin).pathname;
+  } catch {
+    return url;
+  }
+};
+
+const BLOCKED = 'Stopped by the walk: watch only reads what a click would send.';
+
+/**
+ * Clicks once with every request stopped before it leaves, and reports what would have gone. The page's own code sees
+ * a failed request (as if offline), which is the price of sending nothing.
+ */
+export async function watchClick(target: WalkTarget, settleMs = 1500): Promise<WalkOutcome> {
+  const el = find(target[0], target[1]);
+  if (el === null) return { status: 'failed', evidence: { looked_for: target }, error: `There is no ${target[0]} "${target[1]}" on ${location.pathname}.` };
+  const anchor = el.closest('a[href]') as HTMLAnchorElement | null;
+  if (anchor) {
+    return { status: 'passed', evidence: { watch: { requests: [], link: anchor.getAttribute('href') ?? '' }, note: 'A link: read, not followed.' } };
+  }
+  const watched: WatchedRequest[] = [];
+  const realFetch = window.fetch;
+  const realOpen = XMLHttpRequest.prototype.open;
+  const realSend = XMLHttpRequest.prototype.send;
+  window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
+    const url = input instanceof Request ? input.url : String(input);
+    watched.push({ method, path: pathOf(url), fields: bodyFields(init?.body) });
+    throw new TypeError(BLOCKED);
+  }) as typeof window.fetch;
+  XMLHttpRequest.prototype.open = function (this: XMLHttpRequest & { __watch?: [string, string] }, method: string, url: string | URL) {
+    this.__watch = [method.toUpperCase(), String(url)];
+  } as typeof XMLHttpRequest.prototype.open;
+  XMLHttpRequest.prototype.send = function (this: XMLHttpRequest & { __watch?: [string, string] }, body?: Document | XMLHttpRequestBodyInit | null) {
+    if (this.__watch) watched.push({ method: this.__watch[0], path: pathOf(this.__watch[1]), fields: bodyFields(body) });
+    queueMicrotask(() => this.dispatchEvent(new ProgressEvent('error')));
+  };
+  const stopSubmit = (e: Event) => e.preventDefault();
+  document.addEventListener('submit', stopSubmit, true);
+  try {
+    (el as HTMLElement).click();
+    await new Promise((r) => setTimeout(r, settleMs));
+  } finally {
+    window.fetch = realFetch;
+    XMLHttpRequest.prototype.open = realOpen;
+    XMLHttpRequest.prototype.send = realSend;
+    document.removeEventListener('submit', stopSubmit, true);
+  }
+  return { status: 'passed', evidence: { watch: { requests: watched } } };
+}
+
+export function consoleNow(walkId: string): WalkOutcome {
+  return { status: 'passed', evidence: { console: consoleErrors(walkId) } };
+}
