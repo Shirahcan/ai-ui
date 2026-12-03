@@ -6,7 +6,8 @@
  *   stopped before it leaves; a link is read, never followed.
  * - `console`: the console errors captured since the walk began.
  */
-import { consoleErrors } from './capture';
+import { consoleErrors, installCapture } from './capture';
+import { waitFor } from './actions';
 import { region } from './expect';
 import { find, nameOf, norm, visible } from './targets';
 import type { WalkOutcome, WalkTarget } from './types';
@@ -145,4 +146,45 @@ export async function watchClick(target: WalkTarget, settleMs = 1500): Promise<W
 
 export function consoleNow(walkId: string): WalkOutcome {
   return { status: 'passed', evidence: { console: consoleErrors(walkId) } };
+}
+
+/** One read step a Porter work session's `browse` sends (the server parsed and checked it: read verbs only). */
+export interface ReadStep {
+  verb: 'wait_for' | 'look' | 'watch' | 'console';
+  args: Record<string, unknown>;
+  raw?: string;
+}
+
+/**
+ * Reads the page this tab is on for a Porter work session (v1.88.0): runs the read steps in order and returns what
+ * they saw, keyed `look` / `watch` / `console` (several looks or watches become lists). Nothing here changes the page:
+ * `watch click` stops the request it catches. A step that fails ends the read with `error`.
+ */
+export async function readPage(steps: ReadStep[], captureId: string): Promise<Record<string, unknown>> {
+  installCapture(captureId);
+  const out: { look: unknown[]; watch: unknown[]; console?: unknown } = { look: [], watch: [] };
+  for (const step of steps) {
+    const target = step.args.target as WalkTarget;
+    const r =
+      step.verb === 'wait_for' ? await waitFor(target)
+      : step.verb === 'look' ? look(step.args)
+      : step.verb === 'watch' ? await watchClick(target)
+      : step.verb === 'console' ? consoleNow(captureId)
+      : ({ status: 'failed', error: `"${String(step.verb)}" is not a read step.` } as WalkOutcome);
+    if (r.status !== 'passed') {
+      return { ...pick(out), error: r.error ?? `${step.raw ?? step.verb} did not work.` };
+    }
+    if (step.verb === 'look') out.look.push(r.evidence?.look);
+    if (step.verb === 'watch') out.watch.push((r.evidence?.watch as { requests?: unknown })?.requests ?? []);
+    if (step.verb === 'console') out.console = r.evidence?.console;
+  }
+  return pick(out);
+}
+
+function pick(o: { look: unknown[]; watch: unknown[]; console?: unknown }): Record<string, unknown> {
+  const r: Record<string, unknown> = {};
+  if (o.look.length) r.look = o.look.length === 1 ? o.look[0] : o.look;
+  if (o.watch.length) r.watch = o.watch.length === 1 ? o.watch[0] : o.watch;
+  if (o.console !== undefined) r.console = o.console;
+  return r;
 }
