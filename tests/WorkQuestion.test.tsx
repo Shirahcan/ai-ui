@@ -35,4 +35,15 @@ describe('a question on the work card', () => {
     render(<WorkQuestion question={{ question: 'Which case?', kind: 'pick_case' }} onAnswer={vi.fn()} />);
     expect(screen.getByText(/cannot search for a case/)).toBeTruthy();
   });
+
+  it("takes an answer in the person's own words beside the choices, unless told not to", async () => {
+    const onAnswer = vi.fn().mockResolvedValue(undefined);
+    const q = { question: 'Rebuild first?', kind: 'choices' as const, choices: ['Rebuild', 'Continue'] };
+    const { rerender } = render(<WorkQuestion question={q} onAnswer={onAnswer} />);
+    fireEvent.change(screen.getByLabelText('Or say something else'), { target: { value: 'They are rebuilt; carry on.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Answer' }));
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledWith({ text: 'They are rebuilt; carry on.' }));
+    rerender(<WorkQuestion question={q} onAnswer={onAnswer} allowText={false} />);
+    expect(screen.queryByLabelText('Or say something else')).toBeNull();
+  });
 });

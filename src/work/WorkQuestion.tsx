@@ -26,6 +26,8 @@ export interface WorkQuestionProps {
   onAnswer: (answer: WorkAnswer) => Promise<void>;
   /** For the pickers: the product's search (its own API client, so errors reach its own error surface). */
   search?: (kind: 'case' | 'person' | 'page', words: string) => Promise<WorkPickOption[]>;
+  /** Choices also take an answer in the person's own words (default). Off where only a choice makes sense (the budget). */
+  allowText?: boolean;
 }
 
 const PICK: Record<string, 'case' | 'person' | 'page'> = { pick_case: 'case', pick_person: 'person', pick_page: 'page' };
@@ -34,7 +36,7 @@ const field = 'w-full rounded-xl border border-slate-200 bg-white/80 px-3 py-2 t
 const primary = 'whitespace-nowrap rounded-full bg-[#4361EE] px-4 py-1.5 text-xs font-semibold text-white outline-none hover:bg-[#3651d4] focus-visible:ring-2 focus-visible:ring-[#4361EE] disabled:opacity-60';
 const choice = 'whitespace-nowrap rounded-full border border-slate-200 bg-white/80 px-3 py-1.5 text-xs font-medium text-slate-700 outline-none hover:border-[#4361EE] hover:text-[#4361EE] focus-visible:ring-2 focus-visible:ring-[#4361EE] disabled:opacity-60';
 
-export function WorkQuestion({ question, onAnswer, search }: WorkQuestionProps): React.JSX.Element {
+export function WorkQuestion({ question, onAnswer, search, allowText = true }: WorkQuestionProps): React.JSX.Element {
   const [busy, setBusy] = React.useState(false);
   const [text, setText] = React.useState('');
   const [words, setWords] = React.useState('');
@@ -77,7 +79,7 @@ export function WorkQuestion({ question, onAnswer, search }: WorkQuestionProps):
         </div>
       ) : null}
 
-      {question.kind === 'text' || (question.kind === 'choices' && (question.choices ?? []).length === 0) ? (
+      {question.kind === 'text' || (question.kind === 'choices' && ((question.choices ?? []).length === 0 || allowText)) ? (
         <form
           className="mt-3 space-y-2"
           onSubmit={(e) => {
@@ -85,8 +87,10 @@ export function WorkQuestion({ question, onAnswer, search }: WorkQuestionProps):
             if (text.trim() !== '') void send({ text: text.trim() });
           }}
         >
-          <label className="sr-only" htmlFor="work-answer">Your answer</label>
-          <textarea id="work-answer" rows={3} value={text} onChange={(e) => setText(e.target.value)} className={field} placeholder="Your answer" />
+          <label className={question.kind === 'choices' && (question.choices ?? []).length > 0 ? 'text-xs text-slate-600' : 'sr-only'} htmlFor="work-answer">
+            {question.kind === 'choices' && (question.choices ?? []).length > 0 ? 'Or say something else' : 'Your answer'}
+          </label>
+          <textarea id="work-answer" rows={question.kind === 'choices' ? 2 : 3} value={text} onChange={(e) => setText(e.target.value)} className={field} placeholder="Your answer" />
           <button type="submit" disabled={busy || text.trim() === ''} className={primary}>{busy ? 'Sending…' : 'Answer'}</button>
         </form>
       ) : null}
