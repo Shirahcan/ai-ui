@@ -1,6 +1,7 @@
 import React from 'react';
 
 import { AtomicStrip } from './AtomicStrip';
+import { GeneratedBadge } from '../work/GeneratedBadge';
 import { BehaviourCheck } from './BehaviourCheck';
 import { checkState, isAtomicChild, shareFor, type RegisterNode, type RegisterPhase } from './types';
 
@@ -90,6 +91,7 @@ export function PanelChecks({ node, phase, onOpen, renderCheckActions }: PanelCh
                   <button type="button" onClick={() => onOpen?.(c.key)} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-[#4361EE]/40">
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm text-slate-700">{c.title}</span>
+                      {c.source === 'generated' ? <span className="mt-0.5 block"><GeneratedBadge state={c.review_state} /></span> : null}
                       {c.description && (
                         <span title={c.description} className="block truncate text-xs text-slate-500">
                           {c.description}
@@ -151,6 +153,7 @@ export function CheckRow({ check, phase }: { check: Child; phase: RegisterPhase 
       <span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-full ${check.excluded ? 'bg-slate-300' : mine ? 'bg-[#4361EE]' : 'border border-slate-300 bg-white'}`} />
       <span className="min-w-0 flex-1">
         <span className="block text-sm text-slate-700">{check.title}</span>
+        {check.source === 'generated' ? <span className="mt-0.5 block"><GeneratedBadge state={check.review_state} /></span> : null}
         {check.description && <span className="block text-xs leading-relaxed text-slate-500">{check.description}</span>}
       </span>
       <span className="shrink-0 text-xs text-slate-500">{word}</span>

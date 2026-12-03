@@ -55,6 +55,9 @@ export interface RegisterChild extends Partial<Omit<RegisterShare, 'tested'>>, R
   title: string;
   excluded: string | null;
   level?: RegisterLevel;
+  /** `generated`: Porter wrote it (work sessions); its review state is then `draft`, `approved`, `sent_back` or `retired`. */
+  source?: string | null;
+  review_state?: 'draft' | 'approved' | 'sent_back' | 'retired' | null;
 }
 
 /** What one expectation of a behaviour check is about; a runner knows how to check each. */

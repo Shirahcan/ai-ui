@@ -36,6 +36,20 @@ describe('RegisterTree', () => {
     expect(onOpen).toHaveBeenCalledWith('suite:lmia');
   });
 
+  it('badges a row Porter generated, with its review state', async () => {
+    const generated: RegisterNode = { ...feature, children: [{ key: 'feature:gen.overview-abc123', title: 'Client journey overview', excluded: null, atomics: 1, tested: 0, percent: 0, source: 'generated', review_state: 'draft' }] };
+    render(<RegisterTree suites={[{ key: 'suite:lmia', title: 'LMIA application', atomics: 4, tested: 1, percent: 25 }]} fetchNode={vi.fn(async () => generated)} onOpen={vi.fn()} />);
+    fireEvent.click(screen.getByText('LMIA application'));
+    await waitFor(() => expect(screen.getByText('Client journey overview')).toBeTruthy());
+    expect(screen.getByText('Generated')).toBeTruthy();
+    expect(screen.getByText('Draft')).toBeTruthy();
+  });
+
+  it('badges a generated check in the panel', () => {
+    render(<RegisterNodePanel node={{ ...unit, children: [{ key: 'route:POST roles#gen-x', title: 'A generated check', excluded: null, tested: false, source: 'generated', review_state: 'approved' }] }} nameOf={(id) => id} />);
+    expect(screen.getByText('Generated')).toBeTruthy();
+  });
+
   it('says what to do when the register is empty', () => {
     render(<RegisterTree suites={[]} fetchNode={vi.fn()} onOpen={vi.fn()} />);
     expect(screen.getByText(/The register is empty/)).toBeTruthy();

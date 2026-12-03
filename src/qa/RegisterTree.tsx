@@ -1,6 +1,7 @@
 import React, { useCallback, useState } from 'react';
 
 import { AtomicStrip } from './AtomicStrip';
+import { GeneratedBadge } from '../work/GeneratedBadge';
 import { isAtomicChild, opensFurther, shareFor, type RegisterLevel, type RegisterNode, type RegisterPhase, type RegisterSuite } from './types';
 
 export interface RegisterTreeProps {
@@ -14,7 +15,7 @@ export interface RegisterTreeProps {
   phase?: RegisterPhase;
 }
 
-type Row = { key: string; title: string; atomics: number; tested: number; excluded: string | null; description?: string | null; level?: RegisterLevel };
+type Row = { key: string; title: string; atomics: number; tested: number; excluded: string | null; description?: string | null; level?: RegisterLevel; source?: string | null; review_state?: RegisterNode['children'][number]['review_state'] };
 
 /**
  * The test register as a tree: areas, then their features (and sub-features, at any depth), then their parts, each
@@ -61,7 +62,7 @@ function Branch({ row, depth, fetchNode, onOpen, selectedKey, phase = 'dev' }: {
       setError(null);
       fetchNode(row.key)
         .then((node) => {
-          setChildren(node.children.filter((c) => !isAtomicChild(c)).map((c) => ({ key: c.key, title: c.title, ...shareFor(c, phase), excluded: c.excluded, description: c.description, level: c.level })));
+          setChildren(node.children.filter((c) => !isAtomicChild(c)).map((c) => ({ key: c.key, title: c.title, ...shareFor(c, phase), excluded: c.excluded, description: c.description, level: c.level, source: c.source, review_state: c.review_state })));
           setShown(node.children_shown);
         })
         .catch((e: unknown) => setError(e instanceof Error ? e.message : 'This part of the register could not be read.'));
@@ -77,6 +78,7 @@ function Branch({ row, depth, fetchNode, onOpen, selectedKey, phase = 'dev' }: {
           <span aria-hidden className={`w-3 shrink-0 text-xs text-slate-400 transition-transform ${leaf ? 'opacity-0' : open ? 'rotate-90' : ''}`}>▸</span>
           <span className="min-w-0 flex-1">
             <span title={row.title} className={`block truncate text-sm ${depth === 0 ? 'font-semibold text-slate-800' : 'text-slate-700'}`}>{row.title}</span>
+            {row.source === 'generated' ? <span className="mt-0.5 block"><GeneratedBadge state={row.review_state} /></span> : null}
             {/* Areas and features say what they are; a part's words live in its panel. */}
             {!leaf && row.description && (
               <span title={row.description} className="block truncate text-xs text-slate-500">
