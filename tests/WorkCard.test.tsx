@@ -77,7 +77,7 @@ describe('the compact work card', () => {
   });
 
   it('says a question once, in the question panel', () => {
-    const asked: WorkStep[] = [...steps, { seq: 4, type: 'question', tool: 'ask_user', summary: 'Which client should I read as?', data: null }];
+    const asked: WorkStep[] = [...steps, { seq: 4, type: 'result', tool: 'ask_user', summary: 'Which client should I read as?', data: null }];
     render(<WorkCard session={session({ status: 'waiting_for_you' })} steps={asked} onStop={vi.fn()}><p>Which client should I read as?</p></WorkCard>);
     expect(screen.getAllByText('Which client should I read as?')).toHaveLength(1);
   });

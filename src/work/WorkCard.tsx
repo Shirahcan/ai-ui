@@ -79,6 +79,8 @@ export function WorkCard({ session, steps, onStop, onInstruct, onPause, onNote, 
     setBusy(what);
     try {
       await run();
+    } catch {
+      // The product reports a failed call on its own error surface; the card keeps what was typed for another try.
     } finally {
       setBusy(null);
     }
@@ -123,7 +125,7 @@ export function WorkCard({ session, steps, onStop, onInstruct, onPause, onNote, 
 
       {done ? <p className="mt-2 break-words text-xs text-slate-600">Done: {done.summary}</p> : null}
       {/* A question drawn below says itself; showing it here too would say it twice. */}
-      {now && !(children && now.type === 'question') ? (
+      {now && !(children && session.status === 'waiting_for_you') ? (
         <p className={`mt-2 break-words rounded-lg bg-slate-900/5 px-2 py-1 text-xs ${now.type === 'error' ? 'text-red-700' : 'text-slate-800'}`}>
           {working && !DONE.has(now.type) ? 'Now: ' : ''}{now.summary}
         </p>
