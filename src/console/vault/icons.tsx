@@ -37,6 +37,7 @@ export const AlertTriangle = make(['M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 
 export const Boxes = make(['M3 7l9-4 9 4-9 4z', 'M3 7v10l9 4 9-4V7', 'M12 11v10']);
 export const Globe = make(['M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z', 'M2 12h20', 'M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20z']);
 export const Mic = make(['M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z', 'M19 10v2a7 7 0 0 1-14 0v-2', 'M12 19v3']);
+export const Volume2 = make(['M11 5 6 9H2v6h4l5 4z', 'M15.5 8.5a5 5 0 0 1 0 7', 'M19 5a10 10 0 0 1 0 14']);
 export const ListOrdered = make(['M10 6h11', 'M10 12h11', 'M10 18h11', 'M4 6h1v4', 'M4 10h2', 'M6 18H4c0-1 2-2 2-3s-1-1.5-2-1']);
 
 /* Section icons for the console sidebar (owner, 2026-11-01: every section has one). */

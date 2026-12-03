@@ -46,7 +46,7 @@
 
 import { ReviewCollapsible } from './wizard';
 import { useMemo, useState } from 'react';
-import { Boxes, Globe, KeyRound, ListOrdered, Mic, ShieldQuestion } from './icons';
+import { Boxes, Globe, KeyRound, ListOrdered, Mic, ShieldQuestion, Volume2 } from './icons';
 import { WizardShell, WizardChoiceGroup, type WizardStepDefinition } from './wizard';
 import { saveVaultCredential, type CredentialKind, type CredentialTier, type NewCredential } from './api';
 import { reportErrorToPorter } from './bridge';
@@ -169,6 +169,13 @@ function AddCredentialBody({ onClose, onAdded }: { onClose: () => void; onAdded:
                     "A speech-to-text model such as Groq Whisper, or Gemini as a paid second rung, used for dictation and candidates' intro videos. Tried in order, so a free key goes first. Never used until you clear it for client data, because every recording is a person speaking.",
                   icon: Mic,
                 },
+                {
+                  value: 'speech',
+                  label: 'Reading text aloud',
+                  description:
+                    'A text-to-speech model such as OpenAI tts-1, used to narrate demos. Billed per character spoken, so set its price under Rates.',
+                  icon: Volume2,
+                },
               ]}
             />
           </div>
@@ -214,7 +221,7 @@ function AddCredentialBody({ onClose, onAdded }: { onClose: () => void; onAdded:
                   className={FIELD}
                   value={s.model}
                   onChange={(e) => p({ model: e.target.value })}
-                  placeholder={s.kind === 'transcription' ? 'whisper-large-v3-turbo, gemini-3.5-flash-lite' : 'gemini-2.5-flash, openai/gpt-oss-120b'}
+                  placeholder={s.kind === 'transcription' ? 'whisper-large-v3-turbo, gemini-3.5-flash-lite' : s.kind === 'speech' ? 'tts-1' : 'gemini-2.5-flash, openai/gpt-oss-120b'}
                   autoComplete="off"
                 />
                 <p className={HINT}>
@@ -446,7 +453,9 @@ function AddCredentialBody({ onClose, onAdded }: { onClose: () => void; onAdded:
                     ? 'Searching the web'
                     : s.kind === 'transcription'
                       ? 'Turning speech into text'
-                      : 'Answering questions',
+                      : s.kind === 'speech'
+                        ? 'Reading text aloud'
+                        : 'Answering questions',
                   'purpose',
                 ],
                 ['Provider', providerName(s.provider) || '-', 'provider'],

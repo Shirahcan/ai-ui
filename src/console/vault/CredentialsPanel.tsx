@@ -163,7 +163,7 @@ export function CredentialsPanel({
                     {c.model && <div className="text-xs text-[var(--ai-muted)]">{c.model}</div>}
                   </td>
                   <td className="py-2.5 pr-3 text-[var(--ai-muted)]">
-                    {c.kind === 'search' ? 'Searching' : c.kind === 'transcription' ? 'Transcribing' : 'Answering'}
+                    {c.kind === 'search' ? 'Searching' : c.kind === 'transcription' ? 'Transcribing' : c.kind === 'speech' ? 'Speaking' : 'Answering'}
                   </td>
                   <td className="py-2.5 pr-3">
                     <span

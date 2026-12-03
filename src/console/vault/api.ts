@@ -7,7 +7,7 @@ import { vault } from './bridge';
  * assembled; here the snapshot is assembled from the service's own listings.
  */
 
-export type CredentialKind = 'generation' | 'search' | 'transcription';
+export type CredentialKind = 'generation' | 'search' | 'transcription' | 'speech';
 export type CredentialTier = 'free' | 'paid';
 
 export interface VaultCredential {
@@ -147,7 +147,7 @@ export interface VaultTaskRouteSummary {
   unavailable_rungs: number;
 }
 
-export type RateKind = 'tokens' | 'search' | 'transcription';
+export type RateKind = 'tokens' | 'search' | 'transcription' | 'speech';
 
 /**
  * One dated price. All money is MICRO-dollars: tokens per 1,000 tokens, search
@@ -164,6 +164,8 @@ export interface VaultRateEntry {
   basic: number | null;
   advanced: number | null;
   per_hour: number | null;
+  /** Speech: micro-dollars per million characters spoken (2026-12-03). */
+  per_million_chars?: number | null;
   set_by: string | null;
 }
 
@@ -198,6 +200,7 @@ export interface NewVaultRate {
   basic_micros?: number;
   advanced_micros?: number;
   per_hour_micros?: number;
+  per_million_chars_micros?: number;
 }
 
 export interface VaultSnapshot {

@@ -65,6 +65,7 @@ const KIND_NAMES: Record<RateKind, string> = {
   tokens: 'Model',
   search: 'Web search',
   transcription: 'Transcription',
+  speech: 'Speech',
 };
 
 /*
@@ -74,6 +75,8 @@ const KIND_NAMES: Record<RateKind, string> = {
  */
 const PER_THOUSAND = 1_000;
 const PER_HOUR = 1_000_000;
+/** Speech: $ per 1M characters, stored as micros per 1M characters. */
+const PER_MILLION_CHARS = 1_000_000;
 
 const dollars = (micros: number, factor: number) =>
   `$${(micros / factor).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
@@ -98,6 +101,9 @@ function priceText(kind: RateKind, e: VaultRateEntry): string {
     const basic = `${dollars(e.basic ?? 0, PER_THOUSAND)} per 1,000 searches`;
     return e.advanced !== null ? `${basic}, ${dollars(e.advanced, PER_THOUSAND)} advanced` : basic;
   }
+  if (kind === 'speech') {
+    return `${dollars(e.per_million_chars ?? 0, PER_MILLION_CHARS)} per 1M characters spoken`;
+  }
   return `${dollars(e.per_hour ?? 0, PER_HOUR)} per hour of audio`;
 }
 
@@ -118,6 +124,7 @@ interface Draft {
   basic: string;
   advanced: string;
   perHour: string;
+  perMillionChars: string;
 }
 
 const blank = (kind: RateKind, match: string, editableName: boolean, from?: VaultRateEntry | null): Draft => ({
@@ -134,6 +141,7 @@ const blank = (kind: RateKind, match: string, editableName: boolean, from?: Vaul
   basic: fromMicros(from?.basic, PER_THOUSAND),
   advanced: fromMicros(from?.advanced, PER_THOUSAND),
   perHour: fromMicros(from?.per_hour, PER_HOUR),
+  perMillionChars: fromMicros(from?.per_million_chars, PER_MILLION_CHARS),
 });
 
 /** The price set HERE that a "remove" acts on: a pending one first, else today's. */
@@ -212,6 +220,12 @@ export function RatesPanel({
       return advanced === null
         ? { ...base, basic_micros: basic }
         : { ...base, basic_micros: basic, advanced_micros: advanced };
+    }
+
+    if (d.kind === 'speech') {
+      const perChars = toMicros(d.perMillionChars, PER_MILLION_CHARS);
+      if (perChars === null) return 'Enter the price per 1M characters spoken.';
+      return { ...base, per_million_chars_micros: perChars };
     }
 
     const perHour = toMicros(d.perHour, PER_HOUR);
@@ -300,8 +314,8 @@ export function RatesPanel({
                     open(
                       k.kind === 'search'
                         ? blank('search', k.provider, false)
-                        : k.kind === 'transcription'
-                          ? blank('transcription', k.provider, false)
+                        : k.kind === 'transcription' || k.kind === 'speech'
+                          ? blank(k.kind, k.provider, false)
                           : blank('tokens', k.model ?? '', true),
                     )
                   }
@@ -421,6 +435,7 @@ export function RatesPanel({
                       <option value="tokens">A model (per token)</option>
                       <option value="search">A web search provider (per search)</option>
                       <option value="transcription">A transcription provider (per hour)</option>
+                      <option value="speech">A text-to-speech provider (per character)</option>
                     </select>
                   </div>
                   <div>
@@ -587,6 +602,22 @@ export function RatesPanel({
                     value={draft.perHour}
                     onChange={(e) => change({ perHour: e.target.value })}
                     placeholder="0.04"
+                  />
+                </div>
+              )}
+
+              {draft.kind === 'speech' && (
+                <div>
+                  <label className={LABEL} htmlFor="rate-chars">
+                    $ per 1M characters spoken
+                  </label>
+                  <input
+                    id="rate-chars"
+                    className={FIELD}
+                    inputMode="decimal"
+                    value={draft.perMillionChars}
+                    onChange={(e) => change({ perMillionChars: e.target.value })}
+                    placeholder="15.00"
                   />
                 </div>
               )}
