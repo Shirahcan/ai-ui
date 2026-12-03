@@ -1,7 +1,8 @@
 /**
  * The work card (plan porter-work-sessions 09a; compact since owner 2026-12-03): Porter's work session in the
- * bottom-left corner, placed and styled like the walk card, showing only what is happening NOW (the step in progress,
- * the last one done, or what Porter waits on). "See all that has happened" opens the full log in a modal; a proposal
+ * bottom-left corner, placed and styled like the walk card. Compact: it shows only the CURRENT step, labelled by what it
+ * is (thinking, reading, found, decided) with its reason (owner 2026-12-03: "showing the user their steps and
+ * reasoning", "it remains compact, showing only the current step"). "See all that has happened" opens the full log in a modal; a proposal
  * too big for the card (the map, the drafts) opens in a modal from its Review button. Pause, Resume and Stop as on the
  * walk card. Data and callbacks only; the product fetches.
  */
@@ -46,6 +47,29 @@ const quiet = 'whitespace-nowrap rounded-full bg-slate-900/5 px-3 py-1.5 text-xs
 const primary = 'whitespace-nowrap rounded-full bg-[#4361EE] px-4 py-1.5 text-xs font-semibold text-white outline-none hover:bg-[#3651d4] focus-visible:ring-2 focus-visible:ring-[#4361EE] disabled:opacity-60';
 const DONE = new Set(['result', 'refused', 'answer', 'decision', 'error']);
 
+/** What each kind of step was, as the card labels it: the reasoning reads as "Thinking", a read as "Reading". */
+const KIND: Record<string, { label: string; tone: string }> = {
+  say: { label: 'Thinking', tone: 'text-[#4361EE]' },
+  need: { label: 'Reading', tone: 'text-slate-500' },
+  result: { label: 'Found', tone: 'text-emerald-700' },
+  refused: { label: 'Could not', tone: 'text-amber-700' },
+  answer: { label: 'You', tone: 'text-slate-900' },
+  decision: { label: 'Decided', tone: 'text-slate-900' },
+  error: { label: 'Problem', tone: 'text-red-700' },
+};
+
+/** The ONE current step (owner 2026-12-03: compact, the current step only), labelled by what it is, with its reason. */
+function CurrentStep({ step, working }: { step: WorkStep; working: boolean }): React.JSX.Element {
+  const k = KIND[step.type] ?? { label: 'Step', tone: 'text-slate-500' };
+  const inProgress = working && !DONE.has(step.type);
+  return (
+    <p className={`mt-2 break-words rounded-lg px-2 py-1 text-xs leading-relaxed ${inProgress ? 'bg-[#4361EE]/5 text-slate-800' : 'bg-slate-900/5 text-slate-700'}`}>
+      <span className={`mr-1 font-semibold ${k.tone}`}>{k.label}{inProgress ? ' now' : ''}:</span>
+      {step.summary}
+    </p>
+  );
+}
+
 export function WorkCard({ session, steps, onStop, onInstruct, onPause, onNote, children, review, collapse = false }: WorkCardProps): React.JSX.Element {
   const [small, setSmall] = React.useState(collapse);
   const [wasCollapsed, setWasCollapsed] = React.useState(collapse);
@@ -73,9 +97,6 @@ export function WorkCard({ session, steps, onStop, onInstruct, onPause, onNote, 
   const heading = session.title?.trim() || (session.goal.length > 140 ? `${session.goal.slice(0, 140)}…` : session.goal);
   const status = paused ? 'Paused' : STATUS_LABEL[session.status];
 
-  // What is happening now: the newest step; and the last one finished, when the newest is still in progress.
-  const now = steps[steps.length - 1];
-  const done = now && !DONE.has(now.type) ? [...steps].reverse().find((s) => DONE.has(s.type)) : undefined;
 
   const act = async (what: 'stop' | 'pause' | 'instruct', run: () => Promise<void>) => {
     setBusy(what);
@@ -126,13 +147,10 @@ export function WorkCard({ session, steps, onStop, onInstruct, onPause, onNote, 
         {session.spent ? <span className="text-slate-400">· {session.spent.calls} model calls</span> : null}
       </p>
 
-      {done ? <p className="mt-2 break-words text-xs text-slate-600">Done: {done.summary}</p> : null}
       {/* A question drawn below says itself; showing it here too would say it twice. */}
-      {now && !(children && session.status === 'waiting_for_you') ? (
-        <p className={`mt-2 break-words rounded-lg bg-slate-900/5 px-2 py-1 text-xs ${now.type === 'error' ? 'text-red-700' : 'text-slate-800'}`}>
-          {working && !DONE.has(now.type) ? 'Now: ' : ''}{now.summary}
-        </p>
-      ) : (
+      {steps.length > 0 && !(children && session.status === 'waiting_for_you') ? (
+        <CurrentStep step={steps[steps.length - 1]!} working={working} />
+      ) : children && session.status === 'waiting_for_you' ? null : (
         <p className="mt-2 text-xs text-slate-500">{working ? 'Starting…' : 'Nothing yet.'}</p>
       )}
 

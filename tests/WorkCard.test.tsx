@@ -16,14 +16,14 @@ const steps: WorkStep[] = [
 ];
 
 describe('the compact work card', () => {
-  it('shows only what is happening now, and each status reads plainly', () => {
+  it('shows only the current step, labelled by what it is, and each status reads plainly', () => {
     const now: WorkStep[] = [...steps, { seq: 4, type: 'need', tool: 'browse', summary: 'I need the journey page as a client.', data: null }];
     const { rerender } = render(<WorkCard session={session()} steps={now} onStop={vi.fn()} />);
     expect(screen.getByText('Generating tests: client journey')).toBeTruthy();
     expect(screen.getByRole('status').textContent).toContain('Working');
-    expect(screen.getByText('Now: I need the journey page as a client.')).toBeTruthy();
-    expect(screen.getByText('Done: I read 12 routes.')).toBeTruthy();
-    expect(screen.queryByText('I am reading the client routes first.')).toBeNull();
+    expect(screen.getByText('Reading now:').parentElement!.textContent).toBe('Reading now:I need the journey page as a client.');
+    expect(screen.queryByText(/I read 12 routes/)).toBeNull();
+    expect(screen.queryByText(/I am reading the client routes first/)).toBeNull();
 
     for (const [status, words] of [['waiting_for_you', 'Waiting for you'], ['waiting_for_tab', 'Reading a page in this tab'], ['done', 'Done'], ['failed', 'Stopped by a problem'], ['stopped', 'Stopped']] as const) {
       rerender(<WorkCard session={session({ status, open: status.startsWith('waiting') })} steps={steps} onStop={vi.fn()} />);
@@ -115,9 +115,9 @@ describe('WorkCard collapse', () => {
 
   it('heads the card with the short title once the goal is named, the goal until then', () => {
     const long = 'A client pays for their study permit application. '.repeat(5);
-    const { rerender } = render(<WorkCard session={session({ goal: long, title: null })} steps={[]} />);
+    const { rerender } = render(<WorkCard session={session({ goal: long, title: null })} steps={[]} onStop={vi.fn()} />);
     expect(screen.getByText(/Generating tests: A client pays/).textContent!.length).toBeLessThan(170);
-    rerender(<WorkCard session={session({ goal: long, title: 'Client application payments' })} steps={[]} />);
+    rerender(<WorkCard session={session({ goal: long, title: 'Client application payments' })} steps={[]} onStop={vi.fn()} />);
     expect(screen.getByText('Generating tests: Client application payments')).toBeTruthy();
   });
 });
