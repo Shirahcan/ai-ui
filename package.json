@@ -32,6 +32,11 @@
       "types": "./dist/qa/index.d.ts",
       "import": "./dist/qa/index.js",
       "require": "./dist/qa/index.cjs"
+    },
+    "./work": {
+      "types": "./dist/work/index.d.ts",
+      "import": "./dist/work/index.js",
+      "require": "./dist/work/index.cjs"
     }
   },
   "files": [
