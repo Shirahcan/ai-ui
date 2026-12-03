@@ -27,6 +27,8 @@ export interface WorkDraftDecision {
 
 export interface WorkDraftReviewProps {
   drafts: WorkDraft[];
+  /** What a draft is, e.g. "demo" for a walkthrough session (default "test"); "s" makes the plural. */
+  noun?: string;
   summary?: string;
   onDecide: (d: WorkDraftDecision) => Promise<void>;
 }
@@ -36,7 +38,7 @@ const small = 'whitespace-nowrap rounded-full px-2 py-1 text-[11px] text-slate-6
 const primary = 'whitespace-nowrap rounded-full bg-[#4361EE] px-4 py-1.5 text-xs font-semibold text-white outline-none hover:bg-[#3651d4] focus-visible:ring-2 focus-visible:ring-[#4361EE] disabled:opacity-60';
 const quiet = 'whitespace-nowrap rounded-full bg-slate-900/5 px-3 py-1.5 text-xs font-medium text-slate-700 outline-none hover:bg-slate-900/10 focus-visible:ring-2 focus-visible:ring-[#4361EE] disabled:opacity-60';
 
-export function WorkDraftReview({ drafts, summary, onDecide }: WorkDraftReviewProps): React.JSX.Element {
+export function WorkDraftReview({ drafts, summary, onDecide, noun = 'test' }: WorkDraftReviewProps): React.JSX.Element {
   const [open, setOpen] = React.useState<string | null>(null);
   const [editing, setEditing] = React.useState<string | null>(null);
   const [text, setText] = React.useState('');
@@ -60,7 +62,7 @@ export function WorkDraftReview({ drafts, summary, onDecide }: WorkDraftReviewPr
 
   return (
     <div role="group" aria-label="Drafts to review">
-      <p className="text-xs font-medium text-[#4361EE]">Porter drafted {drafts.length} {drafts.length === 1 ? 'test' : 'tests'}</p>
+      <p className="text-xs font-medium text-[#4361EE]">Porter drafted {drafts.length} {drafts.length === 1 ? noun : `${noun}s`}</p>
       {summary ? <p className="mt-1 break-words text-sm text-slate-900">{summary}</p> : null}
       <ul className="mt-2 space-y-2">
         {drafts.map((d) => {
