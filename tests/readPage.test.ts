@@ -50,6 +50,17 @@ describe('readPage reads an open dialog', () => {
   });
 });
 
+describe('readPage reports only this page\'s console errors', () => {
+  it('leaves out an error kept from an earlier page of the same session', async () => {
+    document.body.innerHTML = '<main><h1>Agreement</h1></main>';
+    // An earlier page of session work-old left an error (kept before this page loaded, no time = old).
+    sessionStorage.setItem('walk-console-errors:work-old', JSON.stringify(["Failed to execute 'setRequestHeader'", 'This page broke']));
+    sessionStorage.setItem('walk-console-errors:work-old:at', JSON.stringify([Date.now() + 60000]));
+    const r = await readPage([{ verb: 'console', args: {} }], 'work-old', 0);
+    expect(r.console).toEqual(['This page broke']);
+  });
+});
+
 describe('readPage watches an axios-style request', () => {
   it('catches an XHR that sets headers after open, with no error of its own', async () => {
     document.body.innerHTML = '<main><button>Pay now</button></main>';

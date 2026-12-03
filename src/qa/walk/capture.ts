@@ -66,8 +66,29 @@ function keepError(args: unknown[]): void {
     const list = JSON.parse(sessionStorage.getItem(KEY(walkId)) ?? '[]') as string[];
     list.push(said.slice(0, 500));
     sessionStorage.setItem(KEY(walkId), JSON.stringify(list.slice(-50)));
+    // When each was kept, so a page read can report only its own page's errors (consoleSince).
+    const at = JSON.parse(sessionStorage.getItem(`${KEY(walkId)}:at`) ?? '[]') as number[];
+    at.push(Date.now());
+    sessionStorage.setItem(`${KEY(walkId)}:at`, JSON.stringify(at.slice(-50)));
   } catch {
     // storage blocked or full: the expectation then reads what this page saw only
+  }
+}
+
+/**
+ * The errors kept since `since` (ms). A work session's page read asks for those since THIS page began loading: the
+ * list is kept per session across pages, so without this an error from an earlier page (or from before a fix) was
+ * reported on every later read (2026-12-03: a fixed `setRequestHeader` error kept failing audits).
+ */
+export function consoleSince(id: string, since: number): string[] {
+  const all = consoleErrors(id);
+  try {
+    const at = JSON.parse(sessionStorage.getItem(`${KEY(id)}:at`) ?? '[]') as number[];
+    // Aligned from the end: both lists keep their last 50. An error with no time (kept before times were) is old.
+    const offset = all.length - at.length;
+    return all.filter((_, i) => i >= offset && (at[i - offset] ?? 0) >= since);
+  } catch {
+    return [];
   }
 }
 

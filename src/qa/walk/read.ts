@@ -6,7 +6,7 @@
  *   stopped before it leaves; a link is read, never followed.
  * - `console`: the console errors captured since the walk began.
  */
-import { consoleErrors, installCapture } from './capture';
+import { consoleErrors, consoleSince, installCapture } from './capture';
 import { waitFor } from './actions';
 import { region } from './expect';
 import { find, nameOf, norm, visible } from './targets';
@@ -230,7 +230,8 @@ export async function readPage(steps: ReadStep[], captureId: string, settleMs = 
       step.verb === 'wait_for' ? await waitFor(target)
       : step.verb === 'look' ? look(step.args)
       : step.verb === 'watch' ? await watchClick(target)
-      : step.verb === 'console' ? consoleNow(captureId)
+      // Only this page's errors: the session's list spans every page it read (and every fix since).
+      : step.verb === 'console' ? ({ status: 'passed', evidence: { console: consoleSince(captureId, Math.floor(performance.timeOrigin)) } } as WalkOutcome)
       : ({ status: 'failed', error: `"${String(step.verb)}" is not a read step.` } as WalkOutcome);
     if (r.status !== 'passed') {
       return { ...pick(out), error: r.error ?? `${step.raw ?? step.verb} did not work.` };
