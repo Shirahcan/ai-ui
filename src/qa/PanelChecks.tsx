@@ -2,7 +2,7 @@ import React from 'react';
 
 import { AtomicStrip } from './AtomicStrip';
 import { BehaviourCheck } from './BehaviourCheck';
-import { isAtomicChild, shareFor, type RegisterNode, type RegisterPhase } from './types';
+import { checkState, isAtomicChild, shareFor, type RegisterNode, type RegisterPhase } from './types';
 
 type Child = RegisterNode['children'][number];
 
@@ -64,6 +64,7 @@ export function PanelChecks({ node, phase, onOpen, renderCheckActions }: PanelCh
                   buildsOn={c.builds_on}
                   dev={c.tested === true}
                   ux={c.ux_tested ?? null}
+                  overseer={c.overseer_tested ?? null}
                   walkVerified={c.walk_proven}
                   lastWalk={c.last_walk}
                   phase={phase}
@@ -137,25 +138,13 @@ export function PanelChecks({ node, phase, onOpen, renderCheckActions }: PanelCh
 /** One plain check: its developer state, and its UI/UX state when a person sees it. The viewer's phase reads first. */
 export function CheckRow({ check, phase }: { check: Child; phase: RegisterPhase }): React.JSX.Element {
   const dev = check.tested === true;
-  const ux = check.ux_tested ?? null;
-  const mine = phase === 'ux' ? ux === true : dev;
+  const state = checkState(phase, dev, check.ux_tested ?? null, check.overseer_tested ?? null);
+  const mine = state.mine;
   const word = check.excluded
     ? 'Not tested here'
-    : phase === 'ux'
-      ? ux
-        ? 'Tried'
-        : dev
-          ? 'Ready to try'
-          : 'Waiting for the developers'
-      : dev
-        ? ux === null
-          ? 'Passed'
-          : ux
-            ? 'Passed, tried by UI/UX'
-            : 'Passed, UI/UX next'
-        : check.runnable === false
-          ? 'Porter cannot run this yet'
-          : 'Not tested yet';
+    : phase === 'dev' && !dev && check.runnable === false
+      ? 'Porter cannot run this yet'
+      : state.word;
 
   return (
     <>

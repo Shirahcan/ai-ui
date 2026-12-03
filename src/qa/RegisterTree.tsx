@@ -25,7 +25,11 @@ export function RegisterTree({ suites, fetchNode, onOpen, selectedKey = null, ph
   if (suites.length === 0) {
     return (
       <p className="px-3 py-6 text-sm text-slate-500">
-        {phase === 'ux' ? 'Nothing is ready for you to try yet. It shows here once the developers have tested it.' : 'The register is empty. A developer fills it from the code; then come back.'}
+        {phase === 'ux'
+          ? 'Nothing is ready for you to try yet. It shows here once the developers have tested it.'
+          : phase === 'overseer'
+            ? 'Nothing is ready for you to review yet. It shows here once the UI/UX testers have tried it.'
+            : 'The register is empty. A developer fills it from the code; then come back.'}
       </p>
     );
   }

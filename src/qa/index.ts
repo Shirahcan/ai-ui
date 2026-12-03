@@ -6,7 +6,7 @@ export { BehaviourCheck, walkEnding } from './BehaviourCheck';
 export type { BehaviourCheckProps } from './BehaviourCheck';
 export { CheckRow, PanelChecks } from './PanelChecks';
 export type { RegisterNodePanelProps } from './RegisterNodePanel';
-export { AUDIENCE_LABEL, EXPECT_LABEL, isAtomicChild, KIND_LABEL, opensFurther, PHASE_LABEL, shareFor } from './types';
+export { AUDIENCE_LABEL, checkState, EXPECT_LABEL, isAtomicChild, isPersonPhase, KIND_LABEL, opensFurther, PHASE_LABEL, previousPhase, shareFor } from './types';
 export type { BehaviourSpec, CheckGroup, LastWalk, ExpectKind, RegisterCheckFields, RegisterChild, RegisterCount, RegisterHolder, RegisterLevel, RegisterNode, RegisterPhase, RegisterRunRow, RegisterScenarioRow, RegisterShare, RegisterSuite, RegisterWords } from './types';
 export { WalkRuntime, WALK_NUDGE_EVENT } from './walk/WalkRuntime';
 export { GuidedCard } from './walk/GuidedCard';

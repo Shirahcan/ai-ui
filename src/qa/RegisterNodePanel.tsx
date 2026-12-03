@@ -47,8 +47,9 @@ export function RegisterNodePanel({ node, renderActions, nameOf = (id) => id, on
   const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '');
   const dev = shareFor(coverage, 'dev');
   const ux = shareFor(coverage, 'ux');
+  const overseer = shareFor(coverage, 'overseer');
   const kind = unit.level === 'atomic' ? 'Check' : KIND_LABEL[unit.kind] ?? KIND_LABEL[unit.level] ?? unit.kind.replace(/_/g, ' ');
-  const holderPhase = (p?: RegisterPhase) => (p === 'ux' ? ' for UI/UX testing' : ' for developer testing');
+  const holderPhase = (p?: RegisterPhase) => (p === 'overseer' ? ' for the overseer review' : p === 'ux' ? ' for UI/UX testing' : ' for developer testing');
   // Up one level (owner 2026-12-02: "a back button at the top of the panel that goes to the parent feature/sub feature").
   // The path runs from the top area down, so the parent is its last entry.
   const parent = unit.path && unit.path.length > 0 ? unit.path[unit.path.length - 1] : null;
@@ -93,11 +94,18 @@ export function RegisterNodePanel({ node, renderActions, nameOf = (id) => id, on
         <p className="rounded-2xl bg-slate-50 px-4 py-3 text-sm text-slate-600">Not tested here: {unit.excluded}</p>
       ) : (
         <div className="space-y-3">
-          {/* The viewer's own phase leads; the other is shown smaller, so everyone sees where it is in the two steps. */}
-          {phase === 'ux' ? (
+          {/* The viewer's own phase leads; the others are shown smaller, so everyone sees where it is in the three steps. */}
+          {phase === 'overseer' ? (
+            <>
+              <Progress label={PHASE_LABEL.overseer} {...overseer} strong />
+              <Progress label={PHASE_LABEL.ux} {...ux} strong={false} />
+              <Progress label={PHASE_LABEL.dev} {...dev} strong={false} />
+            </>
+          ) : phase === 'ux' ? (
             <>
               <Progress label={PHASE_LABEL.ux} {...ux} strong />
               <Progress label={PHASE_LABEL.dev} {...dev} strong={false} />
+              {overseer.atomics > 0 && <Progress label={PHASE_LABEL.overseer} {...overseer} strong={false} />}
             </>
           ) : (
             <>
@@ -108,7 +116,10 @@ export function RegisterNodePanel({ node, renderActions, nameOf = (id) => id, on
                 </p>
               )}
               {ux.atomics > 0 ? (
-                <Progress label={PHASE_LABEL.ux} {...ux} strong={false} />
+                <>
+                  <Progress label={PHASE_LABEL.ux} {...ux} strong={false} />
+                  {overseer.atomics > 0 && <Progress label={PHASE_LABEL.overseer} {...overseer} strong={false} />}
+                </>
               ) : (
                 <p className="text-xs text-slate-500">Nothing here is seen by a person, so it has no UI/UX testing.</p>
               )}

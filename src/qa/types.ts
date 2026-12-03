@@ -13,7 +13,18 @@
  */
 export type RegisterLevel = 'suite' | 'feature' | 'unit' | 'atomic';
 
-export type RegisterPhase = 'dev' | 'ux';
+/** Developers first, then the non-technical testers (UI/UX), then the overseer (1.85.0, testing meeting 2026-12-02). */
+export type RegisterPhase = 'dev' | 'ux' | 'overseer';
+
+/** UI/UX and the overseer are PEOPLE looking at the product: both cover only the checks a person sees. */
+export function isPersonPhase(phase: RegisterPhase): boolean {
+  return phase === 'ux' || phase === 'overseer';
+}
+
+/** The phase that must pass first: UI/UX after the developers, the overseer after UI/UX. */
+export function previousPhase(phase: RegisterPhase): RegisterPhase | null {
+  return phase === 'overseer' ? 'ux' : phase === 'ux' ? 'dev' : null;
+}
 
 export interface RegisterCount {
   atomics: number;
@@ -24,6 +35,8 @@ export interface RegisterCount {
 export interface RegisterShare extends RegisterCount {
   /** UI/UX testing: only the checks a person sees. Absent from an older API. */
   ux?: RegisterCount;
+  /** The overseer's review: the same checks a person sees. Absent from an older API. */
+  overseer?: RegisterCount;
 }
 
 /** What a node is and who it is for (1.77.0; absent from an older API). */
@@ -120,7 +133,7 @@ export interface RegisterNode {
   coverage: RegisterShare;
   /** A check carries `tested` (developers) and `ux_tested` (UI/UX; null when nobody sees it) as booleans. */
   /** `walk_proven`: a behaviour check's walk is known to work (authored from the code, or passed); testers only ever run those. */
-  children: Array<RegisterChild & RegisterCheckFields & { tested?: boolean | number; ux_tested?: boolean | null; runnable?: boolean; walk_proven?: boolean; last_walk?: LastWalk | null }>;
+  children: Array<RegisterChild & RegisterCheckFields & { tested?: boolean | number; ux_tested?: boolean | null; overseer_tested?: boolean | null; runnable?: boolean; walk_proven?: boolean; last_walk?: LastWalk | null }>;
   /** For a code part: the behaviour checks that exercise it (what the feature must do through it). */
   exercised_by?: Array<{ key: string | null; title: string; tested: boolean }>;
   /** Checks under this whose kind Porter cannot run yet (named, never counted silently as work nobody can do). */
@@ -140,14 +153,16 @@ export function isAtomicChild(c: RegisterNode['children'][number]): boolean {
 
 /** The numbers for one phase. An older API without `ux` reads as nothing to try. */
 export function shareFor(s: RegisterShare | (RegisterChild & { tested?: boolean | number }), phase: RegisterPhase): { atomics: number; tested: number } {
-  if (phase === 'ux') {
-    return { atomics: s.ux?.atomics ?? 0, tested: s.ux?.tested ?? 0 };
+  if (phase === 'ux' || phase === 'overseer') {
+    const c = phase === 'ux' ? s.ux : s.overseer;
+
+    return { atomics: c?.atomics ?? 0, tested: c?.tested ?? 0 };
   }
 
   return { atomics: s.atomics ?? 0, tested: typeof s.tested === 'number' ? s.tested : 0 };
 }
 
-export const PHASE_LABEL: Record<RegisterPhase, string> = { dev: 'Developer testing', ux: 'UI/UX testing' };
+export const PHASE_LABEL: Record<RegisterPhase, string> = { dev: 'Developer testing', ux: 'UI/UX testing', overseer: 'Overseer review' };
 
 /** What a part is, in plain words (a register `kind`). */
 export const KIND_LABEL: Record<string, string> = {
@@ -196,4 +211,23 @@ export interface LastWalk {
   steps: number;
   at: string | null;
   why: string | null;
+}
+
+/**
+ * A check's state for the viewer's phase (1.85.0): whether it is done in THEIR phase, and the word for it. A person's
+ * phase opens only once the phase before it passed (UI/UX after the developers, the overseer after UI/UX). `ux` and
+ * `overseer` are null when nobody sees the check.
+ */
+export function checkState(phase: RegisterPhase, dev: boolean, ux: boolean | null, overseer: boolean | null): { mine: boolean; word: string } {
+  if (phase === 'overseer') {
+    return { mine: overseer === true, word: overseer ? 'Reviewed' : ux ? 'Ready to review' : dev ? 'Waiting for UI/UX testing' : 'Waiting for the developers' };
+  }
+  if (phase === 'ux') {
+    return { mine: ux === true, word: ux ? 'Tried' : dev ? 'Ready to try' : 'Waiting for the developers' };
+  }
+  if (!dev) {
+    return { mine: false, word: 'Not tested yet' };
+  }
+
+  return { mine: true, word: ux === null ? 'Passed' : overseer ? 'Passed, reviewed by the overseer' : ux ? 'Passed, tried by UI/UX' : 'Passed, UI/UX next' };
 }

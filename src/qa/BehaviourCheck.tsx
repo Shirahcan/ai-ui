@@ -1,6 +1,6 @@
 import React, { useId, useState } from 'react';
 
-import { EXPECT_LABEL, type BehaviourSpec, type LastWalk, type RegisterPhase } from './types';
+import { EXPECT_LABEL, checkState, isPersonPhase, type BehaviourSpec, type LastWalk, type RegisterPhase } from './types';
 
 export interface BehaviourCheckProps {
   title: string;
@@ -18,6 +18,8 @@ export interface BehaviourCheckProps {
    */
   lastWalk?: LastWalk | null;
   ux: boolean | null;
+  /** The overseer's review (1.85.0): null when nobody sees it, absent from an older product. */
+  overseer?: boolean | null;
   phase: RegisterPhase;
   /** The product's menu for this one check (claim, run with Porter, walk it in my browser, ask, copy). */
   actions?: React.ReactNode;
@@ -45,12 +47,14 @@ function List({ items, ordered }: { items: string[]; ordered?: boolean }): React
  * A behaviour check reads as a test anybody can follow: where it starts, where it happens, what is done, what to
  * expect and what it builds on. Closed it is one line with its state; open it is the whole test. It never writes.
  */
-export function BehaviourCheck({ title, spec, buildsOn = [], dev, ux, phase, actions, onOpen, defaultOpen = false, walkVerified, lastWalk }: BehaviourCheckProps): React.JSX.Element {
+export function BehaviourCheck({ title, spec, buildsOn = [], dev, ux, overseer = null, phase, actions, onOpen, defaultOpen = false, walkVerified, lastWalk }: BehaviourCheckProps): React.JSX.Element {
   const [open, setOpen] = useState(defaultOpen);
   const id = useId();
-  const mine = phase === 'ux' ? ux === true : dev;
-  const ended = phase === 'ux' ? null : walkEnding(lastWalk, dev);
-  const word = phase === 'ux' ? (ux ? 'Tried' : dev ? 'Ready to try' : 'Waiting for the developers') : ended?.word ?? (dev ? 'Passed' : 'Not tested yet');
+  const person = isPersonPhase(phase);
+  const state = checkState(phase, dev, ux, overseer);
+  const mine = state.mine;
+  const ended = person ? null : walkEnding(lastWalk, dev);
+  const word = person ? state.word : ended?.word ?? (dev ? 'Passed' : 'Not tested yet');
 
   return (
     <div className="w-full">
