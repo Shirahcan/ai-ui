@@ -49,3 +49,24 @@ describe('readPage reads an open dialog', () => {
     expect((r.look as { behind?: { headings: string[] } }).behind?.headings).toContain('Your journey');
   });
 });
+
+describe('readPage watches an axios-style request', () => {
+  it('catches an XHR that sets headers after open, with no error of its own', async () => {
+    document.body.innerHTML = '<main><button>Pay now</button></main>';
+    let thrown: unknown = null;
+    document.querySelector('button')!.addEventListener('click', () => {
+      try {
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', '/api/proxy/v1/client/cases/abc/pay');
+        xhr.setRequestHeader('Accept', 'application/json');
+        xhr.send(JSON.stringify({ amount: 10 }));
+      } catch (e) {
+        thrown = e;
+      }
+    });
+    const r = await readPage([{ verb: 'watch', args: { target: ['button', 'Pay now'], settle_ms: 50 } }], 'work-xhr');
+    expect(thrown).toBeNull();
+    expect(JSON.stringify(r.watch)).toContain('/v1/client/cases/abc/pay');
+    expect(typeof XMLHttpRequest.prototype.setRequestHeader).toBe('function');
+  });
+});

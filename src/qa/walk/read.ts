@@ -148,6 +148,10 @@ export async function watchClick(target: WalkTarget, settleMs = 1500): Promise<W
   const realFetch = window.fetch;
   const realOpen = XMLHttpRequest.prototype.open;
   const realSend = XMLHttpRequest.prototype.send;
+  // The stand-in open never opens the request, so the real setRequestHeader would throw "The object's state must be
+  // OPENED" on every axios call, before send: the request was lost and the throw read back as the PAGE's console error
+  // (2026-12-03, the client journey "logged" it on every audit). Headers are accepted and dropped while watching.
+  const realSetHeader = XMLHttpRequest.prototype.setRequestHeader;
   window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
     const url = input instanceof Request ? input.url : String(input);
@@ -157,6 +161,9 @@ export async function watchClick(target: WalkTarget, settleMs = 1500): Promise<W
   XMLHttpRequest.prototype.open = function (this: XMLHttpRequest & { __watch?: [string, string] }, method: string, url: string | URL) {
     this.__watch = [method.toUpperCase(), String(url)];
   } as typeof XMLHttpRequest.prototype.open;
+  XMLHttpRequest.prototype.setRequestHeader = function () {
+    // Nothing is sent while watching.
+  };
   XMLHttpRequest.prototype.send = function (this: XMLHttpRequest & { __watch?: [string, string] }, body?: Document | XMLHttpRequestBodyInit | null) {
     if (this.__watch) watched.push({ method: this.__watch[0], path: pathOf(this.__watch[1]), fields: bodyFields(body) });
     queueMicrotask(() => this.dispatchEvent(new ProgressEvent('error')));
@@ -170,6 +177,7 @@ export async function watchClick(target: WalkTarget, settleMs = 1500): Promise<W
     window.fetch = realFetch;
     XMLHttpRequest.prototype.open = realOpen;
     XMLHttpRequest.prototype.send = realSend;
+    XMLHttpRequest.prototype.setRequestHeader = realSetHeader;
     document.removeEventListener('submit', stopSubmit, true);
   }
   return { status: 'passed', evidence: { watch: { requests: watched } } };
