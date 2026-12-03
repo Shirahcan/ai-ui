@@ -130,7 +130,7 @@ export function RegisterNodePanel({ node, renderActions, nameOf = (id) => id, on
 
       {node.holders.length > 0 && (
         <p className="text-sm text-slate-600">
-          {node.holders.map((h) => `${nameOf(h.tester)} is testing ${h.unit_key === unit.key ? 'this' : showKeys ? h.unit_key : 'part of this'}${holderPhase(h.phase)} until ${when(h.expires_at)}`).join('; ')}.
+          {node.holders.map((h) => `${nameOf(h.tester)} is testing ${h.unit_key === unit.key ? 'this' : showKeys ? h.unit_key : 'part of this'}${holderPhase(h.phase)} until ${when(h.expires_at)}${h.fixer && h.fixer !== h.tester ? `, and ${nameOf(h.fixer)} fixes what it finds` : ''}`).join('; ')}.
         </p>
       )}
 

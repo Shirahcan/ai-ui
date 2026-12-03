@@ -96,6 +96,8 @@ export interface RegisterHolder {
   tester: string;
   phase?: RegisterPhase;
   expires_at: string;
+  /** Developer claims: who fixes what it finds (qa-kit 0.14; the claimer when none was named). Absent from an older API. */
+  fixer?: string;
 }
 
 export interface RegisterScenarioRow {

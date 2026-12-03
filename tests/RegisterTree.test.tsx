@@ -57,6 +57,12 @@ describe('RegisterNodePanel', () => {
     expect(screen.getByText('Actions')).toBeTruthy();
   });
 
+  it('names the developer a claim names to fix what it finds', () => {
+    const fixed = { ...unit, holders: [{ unit_key: 'route:POST roles', tester: 'u1', fixer: 'u2', expires_at: '2026-12-07T10:00:00Z' }] };
+    render(<RegisterNodePanel node={fixed} nameOf={(id) => (id === 'u1' ? 'Sofia' : 'Lanre')} />);
+    expect(screen.getByText(/Sofia is testing this .*, and Lanre fixes what it finds\./)).toBeTruthy();
+  });
+
   it('shows a non-technical tester only their phase, in plain words, with no keys', () => {
     const page: RegisterNode = {
       unit: { key: 'page:/client/notes', title: 'Notes page', level: 'unit', kind: 'page', excluded: null, visible: true },
