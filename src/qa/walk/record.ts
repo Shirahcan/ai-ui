@@ -1,0 +1,154 @@
+/**
+ * Recording a demo as a video (Portify plan porter-walkthrough-demos 06d), in the admin's own browser.
+ *
+ * ⚠ THE RECORDER RUNS IN ITS OWN WINDOW, NOT IN THE DEMO TAB. A demo switches person through the product's
+ * impersonation, which RELOADS the tab, and a MediaRecorder dies with its page. So a small recorder window asks to share
+ * the demo tab (or the whole screen), records it, and lives through every reload of the tab it records. The demo tab
+ * talks to it over a BroadcastChannel ({@link RECORDER_CHANNEL}): "say this" (the recorder plays the studio clip into the
+ * recording and the speakers, then answers "said"), and "ended".
+ *
+ * - `studio`: shares a TAB (video only); the narration is mixed in through Web Audio, so it is in the file whatever the
+ *   tab's own audio does.
+ * - `browser`: shares the ENTIRE SCREEN with system audio, because a tab capture does not carry the browser's own speech.
+ *   A stream with no audio track is refused with the reason (the admin did not tick "Share system audio").
+ */
+export type VoiceKind = 'studio' | 'browser';
+
+export const RECORDER_CHANNEL = 'qa-demo-recorder';
+
+export type RecorderMessage =
+  | { type: 'say'; id: string; text: string }
+  | { type: 'said'; id: string }
+  | { type: 'ended'; runId: string; stopped: boolean }
+  | { type: 'ready'; runId: string }
+  /** The recorder started a run: the demo tab plays it by itself, narrated as chosen. */
+  | { type: 'start'; runId: string; kind: VoiceKind; voice: string | null };
+
+export interface Recording {
+  /** Play a narration clip into the recording (studio) and out of the speakers; resolves when it ends. */
+  playClip(url: string): Promise<void>;
+  /** Stop and keep: the WebM file. */
+  stop(): Promise<Blob>;
+  /** Stop and throw the file away (Stop during a recording). */
+  cancel(): void;
+  durationMs(): number;
+}
+
+export class RecordingRefused extends Error {}
+
+const MIME_CANDIDATES = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+
+function mimeType(): string {
+  const MR = (globalThis as { MediaRecorder?: typeof MediaRecorder }).MediaRecorder;
+  return MIME_CANDIDATES.find((m) => MR?.isTypeSupported?.(m)) ?? 'video/webm';
+}
+
+export async function startRecording(kind: VoiceKind): Promise<Recording> {
+  const media = navigator.mediaDevices as MediaDevices & { getDisplayMedia(o: unknown): Promise<MediaStream> };
+  if (!media?.getDisplayMedia) throw new RecordingRefused('This browser cannot record a tab. Use Chrome or Edge on a computer.');
+
+  const display = kind === 'studio'
+    ? await media.getDisplayMedia({ video: { displaySurface: 'browser', frameRate: 30 }, audio: false, selfBrowserSurface: 'exclude', surfaceSwitching: 'exclude' })
+    : await media.getDisplayMedia({ video: { displaySurface: 'monitor', frameRate: 30 }, audio: true, systemAudio: 'include' });
+
+  if (kind === 'browser' && display.getAudioTracks().length === 0) {
+    display.getTracks().forEach((t) => t.stop());
+    throw new RecordingRefused('The recording has no sound, so the browser voice would not be in it. Start again, share your entire screen, and tick "Share system audio".');
+  }
+
+  let ctx: AudioContext | null = null;
+  let dest: MediaStreamAudioDestinationNode | null = null;
+  const tracks: MediaStreamTrack[] = [...display.getVideoTracks()];
+  if (kind === 'studio') {
+    ctx = new AudioContext();
+    dest = ctx.createMediaStreamDestination();
+    tracks.push(...dest.stream.getAudioTracks());
+  } else {
+    tracks.push(...display.getAudioTracks());
+  }
+
+  const recorder = new MediaRecorder(new MediaStream(tracks), { mimeType: mimeType() });
+  const chunks: Blob[] = [];
+  recorder.ondataavailable = (e) => {
+    if (e.data && e.data.size > 0) chunks.push(e.data);
+  };
+  const started = Date.now();
+  recorder.start(1000);
+
+  const release = () => {
+    display.getTracks().forEach((t) => t.stop());
+    void ctx?.close().catch(() => undefined);
+  };
+
+  return {
+    playClip(url: string) {
+      return new Promise<void>((resolve, reject) => {
+        const audio = new Audio();
+        audio.crossOrigin = 'anonymous';
+        audio.src = url;
+        if (ctx && dest) {
+          const source = ctx.createMediaElementSource(audio);
+          source.connect(dest);
+          source.connect(ctx.destination);
+        }
+        audio.onended = () => resolve();
+        audio.onerror = () => reject(new Error('The narration clip could not be played.'));
+        audio.play().catch(reject);
+      });
+    },
+    stop() {
+      return new Promise<Blob>((resolve) => {
+        recorder.onstop = () => {
+          release();
+          resolve(new Blob(chunks, { type: 'video/webm' }));
+        };
+        recorder.stop();
+      });
+    },
+    cancel() {
+      recorder.onstop = () => release();
+      try {
+        recorder.stop();
+      } catch {
+        release();
+      }
+      chunks.length = 0;
+    },
+    durationMs: () => Date.now() - started,
+  };
+}
+
+/** The demo tab's side: hear the recorder start a run. Returns the unsubscribe. */
+export function onRecorderStart(cb: (m: { runId: string; kind: VoiceKind; voice: string | null }) => void): () => void {
+  if (typeof BroadcastChannel === 'undefined') return () => undefined;
+  const channel = new BroadcastChannel(RECORDER_CHANNEL);
+  channel.onmessage = (e: MessageEvent<RecorderMessage>) => {
+    if (e.data?.type === 'start') cb({ runId: e.data.runId, kind: e.data.kind, voice: e.data.voice });
+  };
+  return () => channel.close();
+}
+
+/**
+ * The demo tab's side: ask the recorder window to read a caption, and wait until it has. Resolves on its own after
+ * `limitMs` so a closed recorder never hangs the demo.
+ */
+export function sayThroughRecorder(text: string, limitMs = 60000): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof BroadcastChannel === 'undefined') {
+      resolve();
+      return;
+    }
+    const channel = new BroadcastChannel(RECORDER_CHANNEL);
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const done = () => {
+      clearTimeout(timer);
+      channel.close();
+      resolve();
+    };
+    const timer = setTimeout(done, limitMs);
+    channel.onmessage = (e: MessageEvent<RecorderMessage>) => {
+      if (e.data?.type === 'said' && e.data.id === id) done();
+    };
+    channel.postMessage({ type: 'say', id, text } satisfies RecorderMessage);
+  });
+}

@@ -17,3 +17,11 @@ export { onServer as walkStepOnServer } from './walk/types';
 export { readPage, settle } from './walk/read';
 export type { ReadStep } from './walk/read';
 export type { GuidedVerdict, Walk, WalkAdapter, WalkNote, WalkNoteKind, WalkGuide, WalkOutcome, WalkStatus, WalkStep, WalkStepResult, WalkStepStatus, WalkTarget, WalkWriting } from './walk/types';
+// Walkthrough demos (Portify plan porter-walkthrough-demos 06): narration, the recorder window, and the demo-tab side of it.
+export { DemoRecorder } from './walk/RecordDialog';
+export type { DemoRecorderProps, StudioVoice } from './walk/RecordDialog';
+export { onRecorderStart, sayThroughRecorder, RECORDER_CHANNEL } from './walk/record';
+export type { VoiceKind } from './walk/record';
+export { narrate, hush, spokenText, voices as speechVoices } from './walk/narrate';
+export type { Narration } from './walk/narrate';
+export type { DemoEmail } from './walk/types';

@@ -12,7 +12,9 @@
 export type Narration =
   | { kind: 'off' }
   | { kind: 'browser'; voice?: string | null; rate?: number }
-  | { kind: 'studio'; clip: (text: string) => Promise<string | null>; route?: (audio: HTMLAudioElement) => void };
+  | { kind: 'studio'; clip: (text: string) => Promise<string | null>; route?: (audio: HTMLAudioElement) => void }
+  /** Someone else speaks (the recorder window, which mixes the clip into the recording); resolves when it has. */
+  | { kind: 'custom'; say: (text: string) => Promise<void> };
 
 /** What one caption says aloud: the caption, then its detail. */
 export function spokenText(caption: string, detail: string | null | undefined): string {
@@ -31,6 +33,10 @@ export async function narrate(text: string, how: Narration, onError?: (e: unknow
   try {
     if (how.kind === 'browser') {
       await guard(speak(text, how.voice ?? null, how.rate ?? 1));
+      return;
+    }
+    if (how.kind === 'custom') {
+      await guard(how.say(text));
       return;
     }
     const url = await how.clip(text);
