@@ -146,4 +146,15 @@ describe('WorkCard collapse', () => {
     rerender(<WorkCard session={session({ goal: long, title: 'Client application payments' })} steps={[]} onStop={vi.fn()} />);
     expect(screen.getByText('Generating tests: Client application payments')).toBeTruthy();
   });
+  it('says it is waiting its turn while queued, and counts Porter calls (owner 2026-12-05)', () => {
+    const { rerender } = render(<WorkCard session={session({ queued: true, spent: { calls: 0, tokens: 0 } })} steps={[]} onStop={vi.fn()} />);
+    expect(screen.getByRole('status').textContent).toContain('Waiting to start: other Porter work is ahead of this');
+    expect(screen.getByRole('status').textContent).not.toContain('calls');
+    rerender(<WorkCard session={session({ queued: false })} steps={steps} onStop={vi.fn()} />);
+    expect(screen.getByRole('status').textContent).toContain('Working');
+    expect(screen.getByRole('status').textContent).toContain('3 Porter calls');
+    expect(screen.getByRole('status').textContent).not.toContain('model');
+    rerender(<WorkCard session={session({ spent: { calls: 1, tokens: 1 } })} steps={steps} onStop={vi.fn()} />);
+    expect(screen.getByRole('status').textContent).toContain('1 Porter call');
+  });
 });

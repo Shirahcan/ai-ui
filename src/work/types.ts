@@ -26,6 +26,8 @@ export interface WorkSession {
   paused?: boolean;
   spent?: { calls: number; tokens: number };
   last_seq?: number;
+  /** Running, but no worker has picked it up yet (it waits behind other queued work). */
+  queued?: boolean;
 }
 
 export const KIND_LABEL: Record<string, string> = {

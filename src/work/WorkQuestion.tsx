@@ -34,7 +34,8 @@ const PICK: Record<string, 'case' | 'person' | 'page'> = { pick_case: 'case', pi
 
 const field = 'w-full rounded-xl border border-slate-200 bg-white/80 px-3 py-2 text-sm text-slate-800 outline-none focus:border-[#4361EE] focus:ring-2 focus:ring-[#4361EE]/20';
 const primary = 'whitespace-nowrap rounded-full bg-[#4361EE] px-4 py-1.5 text-xs font-semibold text-white outline-none hover:bg-[#3651d4] focus-visible:ring-2 focus-visible:ring-[#4361EE] disabled:opacity-60';
-const choice = 'whitespace-nowrap rounded-full border border-slate-200 bg-white/80 px-3 py-1.5 text-xs font-medium text-slate-700 outline-none hover:border-[#4361EE] hover:text-[#4361EE] focus-visible:ring-2 focus-visible:ring-[#4361EE] disabled:opacity-60';
+// A choice is often a whole sentence: it WRAPS inside the card (the usual nowrap would push it past the card's edge).
+const choice = 'max-w-full whitespace-normal break-words text-left rounded-2xl border border-slate-200 bg-white/80 px-3 py-1.5 text-xs font-medium text-slate-700 outline-none hover:border-[#4361EE] hover:text-[#4361EE] focus-visible:ring-2 focus-visible:ring-[#4361EE] disabled:opacity-60';
 
 export function WorkQuestion({ question, onAnswer, search, allowText = true }: WorkQuestionProps): React.JSX.Element {
   const [busy, setBusy] = React.useState(false);

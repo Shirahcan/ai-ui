@@ -146,7 +146,11 @@ export function WorkCard({ session, steps, onStop, onInstruct, onPause, onNote, 
   const label = KIND_LABEL[session.kind] ?? 'Porter';
   // A short name for the goal, like a chat's title (owner 2026-12-03); the goal itself until it is named.
   const heading = session.title?.trim() || (session.goal.length > 140 ? `${session.goal.slice(0, 140)}…` : session.goal);
-  const status = paused ? 'Paused' : STATUS_LABEL[session.status];
+  // Queued: running, but no worker has picked it up yet. Saying "Working" for minutes with nothing moving reads as
+  // broken (owner 2026-12-05), so it says it is waiting its turn instead.
+  const queued = !paused && session.status === 'running' && session.queued === true;
+  const status = paused ? 'Paused' : queued ? 'Waiting to start: other Porter work is ahead of this' : STATUS_LABEL[session.status];
+  const calls = session.spent?.calls ?? 0;
 
 
   const act = async (what: 'stop' | 'pause' | 'instruct', run: () => Promise<void>) => {
@@ -197,7 +201,7 @@ export function WorkCard({ session, steps, onStop, onInstruct, onPause, onNote, 
       <p className="mt-1 flex items-center gap-2 text-xs text-slate-500" role="status">
         {working ? <span aria-hidden className="h-2 w-2 animate-pulse rounded-full bg-[#4361EE]" /> : null}
         {status}
-        {session.spent ? <span className="text-slate-400">· {session.spent.calls} model calls</span> : null}
+        {session.spent && calls > 0 ? <span className="text-slate-400">· {calls} Porter {calls === 1 ? 'call' : 'calls'}</span> : null}
       </p>
 
       {/* A question drawn below says itself; showing it here too would say it twice. */}
