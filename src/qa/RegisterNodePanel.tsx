@@ -1,5 +1,6 @@
 import React from 'react';
 
+import { CurationBadge, curationReason } from './CurationBadge';
 import { AtomicStrip } from './AtomicStrip';
 import { PanelChecks } from './PanelChecks';
 import { AUDIENCE_LABEL, KIND_LABEL, PHASE_LABEL, shareFor, type RegisterNode, type RegisterPhase } from './types';
@@ -74,6 +75,12 @@ export function RegisterNodePanel({ node, renderActions, nameOf = (id) => id, on
             {unit.path && unit.path.length > 0 ? `${unit.path.map((p) => p.title).join(' › ')} · ${kind}` : kind}
           </p>
           <h3 className="mt-0.5 text-lg font-semibold leading-snug text-slate-800">{unit.title}</h3>
+          {unit.curation && unit.curation !== 'curated' && (
+            <p className="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-slate-600">
+              <CurationBadge curation={unit.curation} note={unit.curation_note} />
+              <span>{curationReason(unit.curation, unit.curation_note)}</span>
+            </p>
+          )}
           {unit.description && <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{unit.description}</p>}
           {unit.audiences && unit.audiences.length > 0 && (
             <p className="mt-2 flex flex-wrap items-center gap-1.5" aria-label="Who it is for">

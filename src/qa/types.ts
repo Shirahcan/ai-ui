@@ -39,10 +39,18 @@ export interface RegisterShare extends RegisterCount {
   overseer?: RegisterCount;
 }
 
+/** How ready a node is to be tested (1.102.0, qa-kit 0.22): only `curated` work can be claimed. */
+export type Curation = 'curated' | 'draft' | 'paused';
+
 /** What a node is and who it is for (1.77.0; absent from an older API). */
 export interface RegisterWords {
   description?: string | null;
   audiences?: string[];
+  /** 1.102.0: absent from an older API, which reads as curated. */
+  curation?: Curation;
+  curation_note?: string | null;
+  /** 1.102.0: something at or under this feature is curated (a draft parent can hold curated sub-features). */
+  curated_below?: boolean;
 }
 
 export interface RegisterSuite extends RegisterShare, RegisterWords {

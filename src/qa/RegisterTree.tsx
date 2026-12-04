@@ -2,7 +2,8 @@ import React, { useCallback, useState } from 'react';
 
 import { AtomicStrip } from './AtomicStrip';
 import { GeneratedBadge } from '../work/GeneratedBadge';
-import { isAtomicChild, opensFurther, shareFor, type RegisterLevel, type RegisterNode, type RegisterPhase, type RegisterSuite } from './types';
+import { CurationBadge } from './CurationBadge';
+import { isAtomicChild, opensFurther, shareFor, type Curation, type RegisterLevel, type RegisterNode, type RegisterPhase, type RegisterSuite } from './types';
 
 export interface RegisterTreeProps {
   suites: RegisterSuite[];
@@ -13,16 +14,18 @@ export interface RegisterTreeProps {
   selectedKey?: string | null;
   /** Which testing the rows show: developer testing (every check) or UI/UX testing (what a person sees). */
   phase?: RegisterPhase;
+  /** 1.102.0: hide draft and paused features (an area always shows), so a tester sees only what they can claim. */
+  curatedOnly?: boolean;
 }
 
-type Row = { key: string; title: string; atomics: number; tested: number; excluded: string | null; description?: string | null; level?: RegisterLevel; source?: string | null; review_state?: RegisterNode['children'][number]['review_state'] };
+type Row = { key: string; title: string; atomics: number; tested: number; excluded: string | null; description?: string | null; level?: RegisterLevel; source?: string | null; review_state?: RegisterNode['children'][number]['review_state']; curation?: Curation; curation_note?: string | null; curated_below?: boolean };
 
 /**
  * The test register as a tree: areas, then their features (and sub-features, at any depth), then their parts, each
  * loaded when it is opened. Areas and features say in one line what they are. Every row carries its progress in `phase`
  * as a strip of checks. Choosing a part hands it to `onOpen`; its checks live in the panel.
  */
-export function RegisterTree({ suites, fetchNode, onOpen, selectedKey = null, phase = 'dev' }: RegisterTreeProps): React.JSX.Element {
+export function RegisterTree({ suites, fetchNode, onOpen, selectedKey = null, phase = 'dev', curatedOnly = false }: RegisterTreeProps): React.JSX.Element {
   if (suites.length === 0) {
     return (
       <p className="px-3 py-6 text-sm text-slate-500">
@@ -38,13 +41,13 @@ export function RegisterTree({ suites, fetchNode, onOpen, selectedKey = null, ph
   return (
     <ul className="space-y-1" role="tree" aria-label="Test register">
       {suites.map((s) => (
-        <Branch key={s.key} row={{ key: s.key, title: s.title, ...shareFor(s, phase), excluded: null, description: s.description, level: 'suite' }} depth={0} fetchNode={fetchNode} onOpen={onOpen} selectedKey={selectedKey} phase={phase} />
+        <Branch key={s.key} row={{ key: s.key, title: s.title, ...shareFor(s, phase), excluded: null, description: s.description, level: 'suite', curation: s.curation, curation_note: s.curation_note }} depth={0} fetchNode={fetchNode} onOpen={onOpen} selectedKey={selectedKey} phase={phase} curatedOnly={curatedOnly} />
       ))}
     </ul>
   );
 }
 
-function Branch({ row, depth, fetchNode, onOpen, selectedKey, phase = 'dev' }: { row: Row; depth: number } & Omit<RegisterTreeProps, 'suites'>): React.JSX.Element {
+function Branch({ row, depth, fetchNode, onOpen, selectedKey, phase = 'dev', curatedOnly = false }: { row: Row; depth: number } & Omit<RegisterTreeProps, 'suites'>): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const [children, setChildren] = useState<Row[] | null>(null);
   const [shown, setShown] = useState('');
@@ -62,7 +65,7 @@ function Branch({ row, depth, fetchNode, onOpen, selectedKey, phase = 'dev' }: {
       setError(null);
       fetchNode(row.key)
         .then((node) => {
-          setChildren(node.children.filter((c) => !isAtomicChild(c)).map((c) => ({ key: c.key, title: c.title, ...shareFor(c, phase), excluded: c.excluded, description: c.description, level: c.level, source: c.source, review_state: c.review_state })));
+          setChildren(node.children.filter((c) => !isAtomicChild(c)).map((c) => ({ key: c.key, title: c.title, ...shareFor(c, phase), excluded: c.excluded, description: c.description, level: c.level, source: c.source, review_state: c.review_state, curation: c.curation, curation_note: c.curation_note, curated_below: c.curated_below })));
           setShown(node.children_shown);
         })
         .catch((e: unknown) => setError(e instanceof Error ? e.message : 'This part of the register could not be read.'));
@@ -79,6 +82,10 @@ function Branch({ row, depth, fetchNode, onOpen, selectedKey, phase = 'dev' }: {
           <span className="min-w-0 flex-1">
             <span title={row.title} className={`block truncate text-sm ${depth === 0 ? 'font-semibold text-slate-800' : 'text-slate-700'}`}>{row.title}</span>
             {row.source === 'generated' ? <span className="mt-0.5 block"><GeneratedBadge state={row.review_state} /></span> : null}
+            {/* An area's own state is the sum of its features: it is only badged when the whole area is paused. */}
+            {(row.level !== 'suite' || row.curation === 'paused') && row.curation && row.curation !== 'curated' ? (
+              <span className="mt-0.5 block"><CurationBadge curation={row.curation} note={row.curation_note} /></span>
+            ) : null}
             {/* Areas and features say what they are; a part's words live in its panel. */}
             {!leaf && row.description && (
               <span title={row.description} className="block truncate text-xs text-slate-500">
@@ -108,7 +115,9 @@ function Branch({ row, depth, fetchNode, onOpen, selectedKey, phase = 'dev' }: {
           {error && <li className="px-3 py-2 text-xs text-red-600" style={{ paddingLeft: (depth + 1) * 16 + 12 }}>{error}</li>}
           {children === null && !error && <li className="px-3 py-2 text-xs text-slate-400" style={{ paddingLeft: (depth + 1) * 16 + 12 }}>Loading…</li>}
           {children?.length === 0 && <li className="px-3 py-2 text-xs text-slate-400" style={{ paddingLeft: (depth + 1) * 16 + 12 }}>Nothing under this yet.</li>}
-          {children?.map((c) => <Branch key={c.key} row={c} depth={depth + 1} fetchNode={fetchNode} onOpen={onOpen} selectedKey={selectedKey} phase={phase} />)}
+          {children
+            ?.filter((c) => !curatedOnly || c.level !== 'feature' || c.curation === undefined || c.curation === 'curated' || c.curated_below === true)
+            .map((c) => <Branch key={c.key} row={c} depth={depth + 1} fetchNode={fetchNode} onOpen={onOpen} selectedKey={selectedKey} phase={phase} curatedOnly={curatedOnly} />)}
           {children && shown && !shown.startsWith(`${children.length} of ${children.length}`) && (
             <li className="px-3 py-1 text-xs text-slate-400" style={{ paddingLeft: (depth + 1) * 16 + 12 }}>Showing {shown}. Ask Porter for the rest by name.</li>
           )}

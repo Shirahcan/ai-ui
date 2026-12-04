@@ -50,6 +50,34 @@ describe('RegisterTree', () => {
     expect(screen.getByText('Generated')).toBeTruthy();
   });
 
+  it('badges draft and paused features, and the curated-only view hides a feature with nothing curated in it', async () => {
+    const mixed: RegisterNode = { ...feature, children: [
+      { key: 'feature:a', title: 'Paying for a service', excluded: null, atomics: 1, tested: 0, percent: 0, level: 'feature', curation: 'curated' },
+      { key: 'feature:b', title: 'Conversations', excluded: null, atomics: 1, tested: 0, percent: 0, level: 'feature', curation: 'draft', curated_below: true },
+      { key: 'feature:c', title: 'Intake forms', excluded: null, atomics: 1, tested: 0, percent: 0, level: 'feature', curation: 'draft', curated_below: false },
+      { key: 'feature:d', title: 'The LMIA', excluded: null, atomics: 1, tested: 0, percent: 0, level: 'feature', curation: 'paused', curation_note: 'Overhaul coming', curated_below: false },
+    ] };
+    const suites = [{ key: 'suite:lmia', title: 'LMIA application', atomics: 4, tested: 1, percent: 25 }];
+    const { unmount } = render(<RegisterTree suites={suites} fetchNode={vi.fn(async () => mixed)} onOpen={vi.fn()} />);
+    fireEvent.click(screen.getByText('LMIA application'));
+    await waitFor(() => expect(screen.getByText('Intake forms')).toBeTruthy());
+    expect(screen.getAllByText('Draft')).toHaveLength(2);
+    expect(screen.getByText('Paused').getAttribute('title')).toBe('Paused: Overhaul coming');
+    unmount();
+
+    render(<RegisterTree suites={suites} fetchNode={vi.fn(async () => mixed)} onOpen={vi.fn()} curatedOnly />);
+    fireEvent.click(screen.getByText('LMIA application'));
+    await waitFor(() => expect(screen.getByText('Paying for a service')).toBeTruthy());
+    expect(screen.getByText('Conversations')).toBeTruthy();
+    expect(screen.queryByText('Intake forms')).toBeNull();
+    expect(screen.queryByText('The LMIA')).toBeNull();
+  });
+
+  it('says in the panel why a draft cannot be claimed', () => {
+    render(<RegisterNodePanel node={{ ...feature, unit: { ...feature.unit, curation: 'draft' } }} nameOf={(id) => id} />);
+    expect(screen.getByText(/A first draft: its checks are not curated yet/)).toBeTruthy();
+  });
+
   it('says what to do when the register is empty', () => {
     render(<RegisterTree suites={[]} fetchNode={vi.fn()} onOpen={vi.fn()} />);
     expect(screen.getByText(/The register is empty/)).toBeTruthy();
