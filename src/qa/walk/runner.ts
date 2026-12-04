@@ -96,6 +96,9 @@ export async function runTabStep(step: WalkStep, ctx: StepContext): Promise<Walk
       case 'say':
         // A demo's caption: the runtime shows it; as a step it only marks the place (a test run skips it).
         return { status: 'passed', evidence: { said: String(step.args.caption ?? '') } };
+      case 'reload':
+        // Recorded first, then the runtime loads the page again (2026-12-04): another party's change now shows.
+        return { status: 'passed', evidence: { reloaded: window.location.pathname } };
       case 'scenario':
         // The start of a named part of a demo: shown by the runtime; changes nothing.
         return { status: 'passed', evidence: { scenario: String(step.args.name ?? '') } };

@@ -28,4 +28,31 @@ describe('DemoEmails', () => {
     expect(frame.getAttribute('sandbox')).toBe('');
     expect(frame.getAttribute('srcdoc')).toContain('<p>Thanks</p>');
   });
+
+  it('opens the email a show email step found, at once', async () => {
+    const adapter = {
+      demoEmails: vi.fn(async () => []),
+      demoEmail: vi.fn(async () => ({ subject: 'Your request was approved', to: 'ada.demo@qa.portify.test', html: '<p>Approved</p>', text: null })),
+    } as unknown as WalkAdapter;
+
+    await act(async () => {
+      render(<DemoEmails adapter={adapter} walkId="wd" pollMs={1000} openId="e7" onClose={() => undefined} />);
+    });
+
+    await waitFor(() => expect(screen.getByTitle('Your request was approved')).toBeTruthy());
+    expect(adapter.demoEmail).toHaveBeenCalledWith('e7');
+  });
+});
+
+describe('reload and show in a tab walk (2026-12-04)', () => {
+  it('reload is the tab\'s step and show email is the server\'s', async () => {
+    const { onServer } = await import('../src/qa/walk/types');
+    const { runTabStep } = await import('../src/qa/walk/runner');
+    const step = (verb: string) => ({ line: 1, verb, args: {}, engine: 'both' as const, raw: verb });
+
+    expect(onServer(step('show'))).toBe(true);
+    expect(onServer({ ...step('reload'), engine: 'tab' as const })).toBe(false);
+    const out = await runTabStep({ ...step('reload'), engine: 'tab' as const }, { adapter: {} as WalkAdapter, walk: { saved: {} } as never, since: 0 });
+    expect(out.status).toBe('passed');
+  });
 });

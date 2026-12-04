@@ -6,6 +6,8 @@ export interface DemoEmailsProps {
   walkId: string;
   /** Ask again this often while the panel is open. */
   pollMs?: number;
+  /** Open this email at once: the one a demo's `show email` step found (2026-12-04). */
+  openId?: string | null;
   onClose(): void;
 }
 
@@ -13,7 +15,7 @@ export interface DemoEmailsProps {
  * The mail a demo run's people received (plan porter-walkthrough-demos 06b), newest first; one opens in a sandboxed
  * frame (no scripts). Walk chrome: left out of a recording. Bounded to the viewport, its list scrolls.
  */
-export function DemoEmails({ adapter, walkId, pollMs = 4000, onClose }: DemoEmailsProps) {
+export function DemoEmails({ adapter, walkId, pollMs = 4000, openId = null, onClose }: DemoEmailsProps) {
   const [emails, setEmails] = useState<DemoEmail[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<{ subject: string; to: string; html: string | null; text: string | null } | null>(null);
@@ -49,6 +51,19 @@ export function DemoEmails({ adapter, walkId, pollMs = 4000, onClose }: DemoEmai
       setError(e instanceof Error ? e.message : String(e));
     }
   };
+
+  // A `show email` step: fetch that email and open it (an outside read, so it belongs in an effect).
+  useEffect(() => {
+    if (!openId || !adapter.demoEmail) return undefined;
+    let alive = true;
+    adapter
+      .demoEmail(openId)
+      .then((e) => alive && setOpen(e))
+      .catch((e: unknown) => alive && setError(e instanceof Error ? e.message : String(e)));
+    return () => {
+      alive = false;
+    };
+  }, [adapter, openId]);
 
   return (
     <aside

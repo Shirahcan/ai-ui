@@ -163,6 +163,8 @@ export function onServer(step: WalkStep): boolean {
   return (
     step.engine === 'server' ||
     step.verb === 'as' ||
+    // A demo's `show email` is found on the server; the runtime then shows the email it found (2026-12-04).
+    step.verb === 'show' ||
     (step.verb === 'save' && !String(step.args.value ?? '').startsWith('path:'))
   );
 }

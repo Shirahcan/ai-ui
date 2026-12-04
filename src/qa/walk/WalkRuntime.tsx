@@ -116,6 +116,8 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
   const [missing, setMissing] = useState<string | null>(null);
   const [lookBack, setLookBack] = useState<number | null>(null);
   const [emailsOpen, setEmailsOpen] = useState(false);
+  // The email a demo's `show email` step found (2026-12-04) opens by itself until closed ("walkId:idx" once closed).
+  const [closedShow, setClosedShow] = useState<string | null>(null);
   // Reading captions aloud on Play (the browser voice; off by default, remembered in this browser).
   const [readAloud, setReadAloud] = useState(() => {
     try {
@@ -260,6 +262,11 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
           if (!autoplayRef.current && next && LIVE.includes(current.status) && !flows(current.steps, current.cursor)) await shot;
         }
         setWalk(current);
+        if (step.verb === 'reload' && outcome.status === 'passed') {
+          // Recorded, so the walk resumes after the load on the next step.
+          window.location.reload();
+          return;
+        }
         if (step.verb === 'goto' && outcome.status === 'passed') {
           // The page is changing under us: the next tick picks the walk up on the new page.
           return;
@@ -428,6 +435,9 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
   const lastDone = walk ? [...walk.results].reverse().find((r) => r.idx < walk.cursor) : undefined;
   const lastStep = lastDone && walk ? walk.steps[lastDone.idx] : undefined;
   const failedResult = walk?.results.find((r) => r.status === 'failed');
+  // The newest email a `show email` step found (its evidence names it), opened until the presenter closes it.
+  const showResult = walk ? [...walk.results].reverse().find((r) => walk.steps[r.idx]?.verb === 'show' && r.status === 'passed' && typeof r.evidence?.email_id === 'string') : undefined;
+  const shownEmail = walk && showResult ? { key: `${walk.id}:${showResult.idx}`, id: String(showResult.evidence?.email_id) } : null;
 
   if (walk && isDemo) {
     const demoPhase = phase === 'ended' ? 'ended' : missing ? 'missing' : phase === 'waiting' ? 'waiting' : phase === 'server' ? 'server' : phase === 'switching' ? 'switching' : phase === 'paused' ? 'paused' : 'acting';
@@ -464,7 +474,17 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
             </>
           ) : undefined}
         />
-        {emailsOpen && adapter.demoEmails ? <DemoEmails adapter={adapter} walkId={walk.id} onClose={() => setEmailsOpen(false)} /> : null}
+        {(emailsOpen || (shownEmail && closedShow !== shownEmail.key)) && adapter.demoEmails ? (
+          <DemoEmails
+            adapter={adapter}
+            walkId={walk.id}
+            openId={shownEmail && closedShow !== shownEmail.key ? shownEmail.id : null}
+            onClose={() => {
+              setEmailsOpen(false);
+              if (shownEmail) setClosedShow(shownEmail.key);
+            }}
+          />
+        ) : null}
         {note ? <p data-porter-chrome="" className="fixed bottom-1 left-1/2 z-[2147483000] -translate-x-1/2 text-xs text-slate-500">{note}</p> : null}
       </div>,
       document.body,
