@@ -81,3 +81,19 @@ describe('readPage watches an axios-style request', () => {
     expect(typeof XMLHttpRequest.prototype.setRequestHeader).toBe('function');
   });
 });
+
+describe('readPage does not blame the page for what a watch blocked', () => {
+  it('keeps no "Network Error" a blocked request makes the page log', async () => {
+    document.body.innerHTML = '<main><button>Send request</button></main>';
+    document.querySelector('button')!.addEventListener('click', () => {
+      const xhr = new XMLHttpRequest();
+      // What axios does with a request that errors: the app logs "Network Error".
+      xhr.addEventListener('error', () => console.error(new Error('Network Error')));
+      xhr.open('POST', '/api/proxy/v1/admin/qa/console/recap');
+      xhr.send('{}');
+    });
+    const r = await readPage([{ verb: 'watch', args: { target: ['button', 'Send request'], settle_ms: 50 } }, { verb: 'console', args: {} }], 'work-blocked');
+    expect(JSON.stringify(r.watch)).toContain('/recap');
+    expect(r.console).toEqual([]);
+  });
+});

@@ -6,7 +6,7 @@
  *   stopped before it leaves; a link is read, never followed.
  * - `console`: the console errors captured since the walk began.
  */
-import { consoleErrors, consoleSince, installCapture } from './capture';
+import { blockingRequests, consoleErrors, consoleSince, installCapture } from './capture';
 import { waitFor } from './actions';
 import { region } from './expect';
 import { find, nameOf, norm, visible } from './targets';
@@ -170,6 +170,7 @@ export async function watchClick(target: WalkTarget, settleMs = 1500): Promise<W
   };
   const stopSubmit = (e: Event) => e.preventDefault();
   document.addEventListener('submit', stopSubmit, true);
+  blockingRequests(true);
   try {
     (el as HTMLElement).click();
     await new Promise((r) => setTimeout(r, settleMs));
@@ -179,6 +180,7 @@ export async function watchClick(target: WalkTarget, settleMs = 1500): Promise<W
     XMLHttpRequest.prototype.send = realSend;
     XMLHttpRequest.prototype.setRequestHeader = realSetHeader;
     document.removeEventListener('submit', stopSubmit, true);
+    blockingRequests(false);
   }
   return { status: 'passed', evidence: { watch: { requests: watched } } };
 }

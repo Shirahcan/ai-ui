@@ -58,8 +58,19 @@ function seen(method: string, url: string, status: number): void {
  */
 const NOT_A_FAULT = [/^ResizeObserver loop (completed with undelivered notifications|limit exceeded)/];
 
+/**
+ * While a `watch click` blocks the page's requests (and a moment after, for the rejections it causes), an error the
+ * page logs is the walk's own doing: a blocked request reads back as axios "Network Error". It failed a signing check's
+ * audit on 2026-12-04 (a background request fired inside the watch window). Those errors are not kept.
+ */
+let blockedUntil = 0;
+export function blockingRequests(on: boolean): void {
+  blockedUntil = on ? Number.POSITIVE_INFINITY : Date.now() + 1000;
+}
+
 function keepError(args: unknown[]): void {
   if (!walkId) return;
+  if (Date.now() <= blockedUntil) return;
   const said = args.map((a) => (a instanceof Error ? a.message : typeof a === 'string' ? a : JSON.stringify(a))).join(' ');
   if (NOT_A_FAULT.some((re) => re.test(said.trim()))) return;
   try {
