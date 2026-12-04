@@ -1,3 +1,5 @@
+import type { AssistantAssist } from './AssistConfirm';
+
 /**
  * The message kinds ai-service emits, as a contract this package can render.
  *
@@ -56,7 +58,12 @@ export type AssistantMessageKind =
    * email resent): exactly what will change, before -> after, and a REQUIRED reason picked from
    * options or written. Nothing runs until the reader confirms; the product's handler runs it.
    */
-  | 'operation_confirm';
+  | 'operation_confirm'
+  /**
+   * A saved task the assistant offers to do in the reader's own tab: the changes it will ask about, the buttons the
+   * reader presses themselves, and the details it needs. Confirming starts it; the product's tab runtime does it.
+   */
+  | 'assist_confirm';
 
 /** A link the assistant offers after an answer. */
 export interface AssistantCta {
@@ -211,6 +218,7 @@ export function readKind(value: unknown): AssistantMessageKind {
     'it_snapshot_request',
     'grounded_answer',
     'operation_confirm',
+    'assist_confirm',
   ];
   const kind = readString(value);
 
@@ -435,4 +443,21 @@ export function readReadFrom(meta: AssistantMeta): Array<{ label: string; href?:
   }
 
   return out.slice(0, 6);
+}
+
+/** The task an `assist_confirm` card offers, or null when the meta is not one (the message then renders as prose). */
+export function readAssist(meta: AssistantMeta): AssistantAssist | null {
+  const bag = meta as Record<string, unknown>;
+  const assistId = readString(bag.assist_id);
+  const title = readString(bag.title);
+  if (assistId === null || title === null) return null;
+  const lines = (v: unknown): string[] => (Array.isArray(v) ? v.map(readString).filter((s): s is string => s !== null) : []);
+  const inputs = Array.isArray(bag.inputs)
+    ? bag.inputs.flatMap((i: unknown) => {
+        const r = record(i);
+        const name = r ? readString(r.name) : null;
+        return r && name ? [{ name, label: readString(r.label) ?? name, value: readString(r.value) }] : [];
+      })
+    : [];
+  return { assistId, title, description: readString(bag.description), changes: lines(bag.changes), yours: lines(bag.yours), inputs };
 }

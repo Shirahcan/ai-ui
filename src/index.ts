@@ -156,6 +156,7 @@ export type {
 } from './messages/kinds';
 
 export { ActionConfirm } from './messages/ActionConfirm';
+export { AssistConfirm, type AssistantAssist } from './messages/AssistConfirm';
 export type {
   AssistantActionOutcome,
   AssistantActionResult,

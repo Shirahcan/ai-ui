@@ -17,12 +17,14 @@ import {
 } from '../messages/blocks';
 import { GroundedAnswer } from './GroundedAnswer';
 import { OperationConfirm } from '../messages/OperationConfirm';
+import { AssistConfirm } from '../messages/AssistConfirm';
 import {
   readCtas,
   readGrounded,
   readKind,
   readMeta,
   readOperation,
+  readAssist,
   readSources,
   readString,
   readTables,
@@ -96,6 +98,11 @@ export interface AssistantMessageHandlers {
    */
   onRunOperation?: (run: AssistantOperationRun) => Promise<AssistantActionResult | void>;
   onCancelOperation?: (messageId: string) => void;
+  /**
+   * Start a saved task (`assist_confirm`) with the details the reader gave. Throw to report a refusal (the card stays).
+   * Starting is all it does: the product's tab runtime carries the task out and asks before every change.
+   */
+  onStartAssist?: (start: { messageId: string; assistId: string; inputs: Record<string, string> }) => Promise<AssistantActionResult | void>;
   /** Where a confirmed operation's background run has got (polled while its card is on screen). */
   onCheckOperation?: (messageId: string) => Promise<AssistantRunCheck | null>;
 
@@ -181,6 +188,7 @@ export function AssistantMessageBody({
     );
 
   const operation = kind === 'operation_confirm' ? readOperation(meta) : null;
+  const assist = kind === 'assist_confirm' ? readAssist(meta) : null;
 
   const confirm: AssistantActionConfirm = {
     messageId: message.id,
@@ -232,6 +240,17 @@ export function AssistantMessageBody({
           onCancel={() => handlers.onCancelOperation?.(message.id)}
           onNavigate={handlers.onNavigate}
           onCheck={handlers.onCheckOperation ? () => handlers.onCheckOperation!(message.id) : undefined}
+        />
+      ) : null}
+
+      {kind === 'assist_confirm' && handlers.onStartAssist && assist ? (
+        <AssistConfirm
+          assist={assist}
+          settled={state}
+          settledSummary={settledSummary}
+          onStart={(inputs) => handlers.onStartAssist!({ messageId: message.id, assistId: assist.assistId, inputs })}
+          onCancel={() => handlers.onCancelOperation?.(message.id)}
+          onNavigate={handlers.onNavigate}
         />
       ) : null}
 
