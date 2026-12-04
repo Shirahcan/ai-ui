@@ -97,3 +97,23 @@ describe('readPage does not blame the page for what a watch blocked', () => {
     expect(r.console).toEqual([]);
   });
 });
+
+describe('readPage names the API routes the page loaded (2026-12-04, demo watch links)', () => {
+  it('keeps same-origin fetch and XHR paths under /api, without queries, and nothing else', async () => {
+    const at = window.location.origin;
+    const entries = [
+      { name: `${at}/api/proxy/v1/client/cases/abc?x=1`, initiatorType: 'fetch' },
+      { name: `${at}/api/proxy/v1/client/cases/abc`, initiatorType: 'xmlhttprequest' },
+      { name: `${at}/logo.png`, initiatorType: 'img' },
+      { name: 'https://elsewhere.example/api/v1/x', initiatorType: 'fetch' },
+    ];
+    const original = performance.getEntriesByType.bind(performance);
+    performance.getEntriesByType = ((t: string) => (t === 'resource' ? entries : original(t))) as typeof performance.getEntriesByType;
+    try {
+      const { loadedRequests } = await import('../src/qa/walk/read');
+      expect(loadedRequests()).toEqual(['/api/proxy/v1/client/cases/abc']);
+    } finally {
+      performance.getEntriesByType = original;
+    }
+  });
+});

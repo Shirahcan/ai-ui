@@ -225,7 +225,7 @@ export async function readPage(steps: ReadStep[], captureId: string, settleMs = 
   installCapture(captureId);
   // A read that names what to wait for waits for that; otherwise the page is read once it has settled.
   if (steps[0]?.verb !== 'wait_for' && settleMs > 0) await settle(settleMs);
-  const out: { look: unknown[]; watch: unknown[]; console?: unknown } = { look: [], watch: [] };
+  const out: { look: unknown[]; watch: unknown[]; console?: unknown; requests?: string[] } = { look: [], watch: [], requests: loadedRequests() };
   for (const step of steps) {
     const target = step.args.target as WalkTarget;
     const r =
@@ -245,8 +245,28 @@ export async function readPage(steps: ReadStep[], captureId: string, settleMs = 
   return pick(out);
 }
 
-function pick(o: { look: unknown[]; watch: unknown[]; console?: unknown }): Record<string, unknown> {
+/**
+ * The API requests this page made while it loaded (2026-12-04, demo watch links): the browser's own resource timing,
+ * same-origin fetch / XHR paths only (no query, no values). It says WHICH routes a page reads, so a shared demo can be
+ * fenced to exactly them; it does not say the method, which a page load almost always sends as GET.
+ */
+export function loadedRequests(): string[] {
+  try {
+    const seen = new Set<string>();
+    for (const e of performance.getEntriesByType('resource') as PerformanceResourceTiming[]) {
+      if (e.initiatorType !== 'fetch' && e.initiatorType !== 'xmlhttprequest') continue;
+      const u = new URL(e.name, window.location.href);
+      if (u.origin === window.location.origin && u.pathname.startsWith('/api/')) seen.add(u.pathname);
+    }
+    return Array.from(seen).slice(0, 200);
+  } catch {
+    return [];
+  }
+}
+
+function pick(o: { look: unknown[]; watch: unknown[]; console?: unknown; requests?: string[] }): Record<string, unknown> {
   const r: Record<string, unknown> = {};
+  if (o.requests?.length) r.requests = o.requests;
   if (o.look.length) r.look = o.look.length === 1 ? o.look[0] : o.look;
   if (o.watch.length) r.watch = o.watch.length === 1 ? o.watch[0] : o.watch;
   if (o.console !== undefined) r.console = o.console;
