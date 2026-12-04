@@ -137,7 +137,22 @@ export function highlight(target: WalkTarget | null): () => void {
   window.addEventListener('scroll', place, true);
   window.addEventListener('resize', place);
   const timer = window.setInterval(place, 250);
+  // A modal that opens adds nodes: re-check on the next frame, so the ring leaves a button it covers at once instead of
+  // up to a tick later (owner 2026-12-04). Child lists only: the ring's own style changes are attributes, never a loop.
+  let frame = 0;
+  const watch = typeof MutationObserver === 'function'
+    ? new MutationObserver(() => {
+        if (frame) return;
+        frame = window.requestAnimationFrame(() => {
+          frame = 0;
+          place();
+        });
+      })
+    : null;
+  watch?.observe(document.body, { childList: true, subtree: true });
   return () => {
+    watch?.disconnect();
+    if (frame) window.cancelAnimationFrame(frame);
     window.clearInterval(timer);
     window.removeEventListener('scroll', place, true);
     window.removeEventListener('resize', place);
