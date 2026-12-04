@@ -78,25 +78,46 @@ export function scenarioAt(steps: WalkStep[], idx: number): DemoCaption | null {
  */
 export function highlight(target: WalkTarget | null): () => void {
   if (!target || typeof document === 'undefined') return () => undefined;
-  const el = find(target[0], target[1]);
-  if (!el) return () => undefined;
+  // Found lazily and found AGAIN when it leaves the page (2026-12-04: the ring missed a modal's text box, which was
+  // not on the page yet when the ring was drawn): a dialog that opens or re-renders gets its element ringed.
+  let el: Element | null = null;
   const ring = document.createElement('div');
   ring.setAttribute('data-demo-highlight', '');
-  ring.style.cssText = 'position:fixed;pointer-events:none;z-index:2147482000;border:3px solid #4361EE;border-radius:12px;box-shadow:0 0 0 6px rgba(67,97,238,0.18);transition:all .2s ease';
+  ring.style.cssText = 'position:fixed;pointer-events:none;z-index:2147482000;border:3px solid #4361EE;border-radius:12px;box-shadow:0 0 0 6px rgba(67,97,238,0.18);transition:all .2s ease;display:none';
   const place = () => {
+    // A dialog that opened on top wins: the same name behind its overlay is not what a person is looking at.
+    const dialog = document.querySelector('[role="dialog"], [role="alertdialog"]');
+    if (el && dialog && !dialog.contains(el)) {
+      const inDialog = find(target[0], target[1], dialog);
+      if (inDialog) el = null;
+    }
+    if (!el || !el.isConnected) {
+      const found = (dialog ? find(target[0], target[1], dialog) : null) ?? find(target[0], target[1]);
+      if (!found) {
+        el = null;
+        ring.style.display = 'none';
+        return;
+      }
+      el = found;
+      try {
+        el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      } catch {
+        // An element that cannot scroll is still ringed where it is.
+      }
+    }
     const r = el.getBoundingClientRect();
+    if (r.width === 0 && r.height === 0) {
+      ring.style.display = 'none';
+      return;
+    }
+    ring.style.display = '';
     ring.style.left = `${r.left - 6}px`;
     ring.style.top = `${r.top - 6}px`;
     ring.style.width = `${r.width + 12}px`;
     ring.style.height = `${r.height + 12}px`;
   };
-  place();
   document.body.appendChild(ring);
-  try {
-    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-  } catch {
-    // An element that cannot scroll is still ringed where it is.
-  }
+  place();
   window.addEventListener('scroll', place, true);
   window.addEventListener('resize', place);
   const timer = window.setInterval(place, 250);

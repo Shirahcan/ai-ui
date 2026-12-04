@@ -10,9 +10,12 @@ import { NoteComposer } from './NoteComposer';
 import { DemoBar } from './DemoBar';
 import { DemoEmails } from './DemoEmails';
 import { captionCount, captionsUpTo, demoWaits, highlight, scenarioAt } from './demo';
-import { hush, narrate, spokenText, type Narration } from './narrate';
+import { hush, narrate, readingMs, soundBlocked, spokenText, type Narration } from './narrate';
 import { onServer } from './types';
-import type { Walk, WalkAdapter, WalkOutcome, WalkWriting } from './types';
+import type { Walk, WalkAdapter, WalkOutcome, WalkTarget, WalkWriting } from './types';
+
+/** In a demo, how long the ring sits on what Porter is about to click or type into before it does (so it is seen). */
+const SHOW_ACTION_MS = 700;
 
 export interface WalkRuntimeProps {
   adapter: WalkAdapter;
@@ -118,16 +121,21 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
   const [emailsOpen, setEmailsOpen] = useState(false);
   // The email a demo's `show email` step found (2026-12-04) opens by itself until closed ("walkId:idx" once closed).
   const [closedShow, setClosedShow] = useState<string | null>(null);
-  // Reading captions aloud on Play (the browser voice; off by default, remembered in this browser).
+  // Reading captions aloud (ON by default since 2026-12-04; turning it off is remembered in this browser).
   const [readAloud, setReadAloud] = useState(() => {
     try {
-      return window.localStorage.getItem('qa-demo:read-aloud') === 'on';
+      return window.localStorage.getItem('qa-demo:read-aloud') !== 'off';
     } catch {
-      return false;
+      return true;
     }
   });
+  // The browser refused sound until the person presses something on the page (autoplay policy): the bar offers it.
+  const [soundOff, setSoundOff] = useState(false);
+  // In a demo, what Porter is clicking or typing into right now: the ring follows it (2026-12-04).
+  const [acting, setActing] = useState<WalkTarget | null>(null);
   const spokenFor = useRef<string | null>(null);
   const nextRef = useRef<() => void>(() => undefined);
+  const lookBackRef = useRef<number | null>(null);
 
   const tick = useCallback(async () => {
     if (tabBusy) return;
@@ -186,6 +194,7 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
         }
         // A demo waits only at its captions: Porter then acts through to the next one (the admin presses Next).
         if (demo && demoWaits(step) && released.current !== `${walkId}:${idx}`) {
+          setActing(null);
           setPhase('waiting');
           return;
         }
@@ -200,6 +209,12 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
         // second click on "Send request" is a second request.
         let outcome = tookAlready(walkId, idx);
         if (outcome === null) {
+          // A demo shows what it is about to act on: the ring moves there, a moment, then the click or the typing.
+          const aimed = step.args.target;
+          if (demo && ACTIONS.includes(step.verb) && Array.isArray(aimed) && aimed.length === 2) {
+            setActing([String(aimed[0]), String(aimed[1])]);
+            await new Promise((r) => setTimeout(r, SHOW_ACTION_MS));
+          }
           if (step.verb !== 'expect') lastAction.current = Date.now();
           let ran = await runTabStep(step, { adapter, walk: current, since: lastAction.current });
           // The step named something the page does not have: Porter repairs it in place from what the page offers,
@@ -316,33 +331,67 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
   const isDemo = walk?.mode === 'demo';
   const captions = isDemo && walk ? captionsUpTo(walk.steps, walk.cursor) : [];
   const shown = lookBack !== null ? captions[lookBack] ?? null : captions[captions.length - 1] ?? null;
-  const ringTarget = isDemo && phase !== 'ended' && shown?.target ? shown.target : null;
-  const ringKey = ringTarget ? `${shown?.idx}:${ringTarget.join('|')}` : '';
+  // While Porter acts between captions the ring follows what it acts on; at a caption, the caption's own target.
+  const following = isDemo && phase !== 'ended' && phase !== 'waiting' && lookBack === null ? acting : null;
+  const ringTarget = isDemo && phase !== 'ended' ? following ?? shown?.target ?? null : null;
+  const ringKey = ringTarget ? `${following ? 'act' : shown?.idx}:${ringTarget.join('|')}` : '';
   useEffect(() => {
-    // Ring the caption's target while it shows (on the page, so a recording keeps it).
+    // Ring the target while it shows (on the page, so a recording keeps it).
     if (!ringTarget) return undefined;
     return highlight(ringTarget);
     // ringKey names the target; the array itself is rebuilt each render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ringKey]);
 
-  // Each caption is read once when it shows; a recording then moves on when the voice ends (pacing by narration).
+  useEffect(() => {
+    lookBackRef.current = lookBack;
+  }, [lookBack]);
+
+  // Each caption is read once when it shows, and a demo then moves on by itself (2026-12-04: autoplay by default): when
+  // the voice ends plus a breath, or after the caption's reading time when nothing was heard. Pause and Back hold it.
   const captionKey = isDemo && walk && phase === 'waiting' && lookBack === null && shown ? `${walk.id}:${shown.idx}` : null;
   useEffect(() => {
-    if (!captionKey || !shown || spokenFor.current === captionKey) return undefined;
+    if (!captionKey || !shown || !walk || spokenFor.current === captionKey) return undefined;
     spokenFor.current = captionKey;
-    const how: Narration = adapter.demoNarration?.() ?? (readAloud ? { kind: 'browser' } : { kind: 'off' });
-    const auto = adapter.demoAutoplay?.() === true;
+    const how: Narration = adapter.demoNarration?.() ?? (readAloud ? adapter.demoVoice?.(walk) ?? { kind: 'browser' } : { kind: 'off' });
+    const auto = adapter.demoAutoplay?.() ?? true;
+    const text = spokenText(shown.scenario ? `Scenario ${shown.scenario.index} of ${shown.scenario.total}: ${shown.caption}` : shown.caption, shown.detail);
+    const started = Date.now();
     let cancelled = false;
-    void narrate(spokenText(shown.scenario ? `Scenario ${shown.scenario.index} of ${shown.scenario.total}: ${shown.caption}` : shown.caption, shown.detail), how, (e) => setNote(e instanceof Error ? e.message : String(e))).then(() => {
-      if (!cancelled && auto) nextRef.current();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // Whatever the last caption was still saying (Next pressed mid-sentence) gives way to this one.
+    hush();
+    void narrate(text, how, (e) => {
+      if (soundBlocked(e)) setSoundOff(true);
+      else setNote(e instanceof Error ? e.message : String(e));
+    }).then((heard) => {
+      if (cancelled || !auto) return;
+      const wait = heard ? 900 : Math.max(0, readingMs(text) - (Date.now() - started));
+      timer = setTimeout(() => {
+        if (!cancelled && !paused.current && lookBackRef.current === null) nextRef.current();
+      }, wait);
     });
     return () => {
       cancelled = true;
+      if (timer) clearTimeout(timer);
     };
-    // captionKey names the caption on screen; `shown` is rebuilt every render.
+    // captionKey names the caption on screen; `shown` and `walk` are rebuilt every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [captionKey]);
+
+  /** The person pressed "Turn on sound": that press lets the browser speak, so the caption on screen is read now. */
+  const turnOnSound = () => {
+    setSoundOff(false);
+    setReadAloud(true);
+    try {
+      window.localStorage.setItem('qa-demo:read-aloud', 'on');
+    } catch {
+      // A convenience only.
+    }
+    if (!shown || !walk) return;
+    const how: Narration = adapter.demoNarration?.() ?? adapter.demoVoice?.(walk) ?? { kind: 'browser' };
+    void narrate(spokenText(shown.caption, shown.detail), how, (e) => setNote(e instanceof Error ? e.message : String(e)));
+  };
 
   const stop = async () => {
     if (!walk) return;
@@ -414,6 +463,10 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
   const togglePause = () => {
     paused.current = !paused.current;
     if (paused.current) hush();
+    // A demo playing by itself that was paused on a caption carries on past it when resumed (it was already shown).
+    if (!paused.current && walk && isDemo && (adapter.demoAutoplay?.() ?? true) && demoWaits(walk.steps[walk.cursor])) {
+      released.current = `${walk.id}:${walk.cursor}`;
+    }
     setPhase(paused.current ? 'paused' : 'stepping');
     if (!paused.current) void tick();
   };
@@ -463,7 +516,11 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
           onClose={() => setHidden(true)}
           extra={phase !== 'ended' ? (
             <>
-            {adapter.demoNarration?.() ? null : (
+            {soundOff ? (
+              <button type="button" onClick={turnOnSound} className="whitespace-nowrap rounded-full bg-[#4361EE] px-3 py-1.5 text-xs font-medium text-white outline-none hover:bg-[#3651d4] focus-visible:ring-2 focus-visible:ring-[#4361EE]/40">
+                Turn on sound
+              </button>
+            ) : adapter.demoNarration?.() ? null : (
               <button type="button" onClick={toggleReadAloud} aria-pressed={readAloud} className={`whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-[#4361EE] ${readAloud ? 'bg-[#4361EE]/10 text-[#4361EE]' : 'bg-slate-900/5 text-slate-700 hover:bg-slate-900/10'}`}>
                 {readAloud ? 'Reading aloud' : 'Read aloud'}
               </button>

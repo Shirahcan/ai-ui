@@ -27,24 +27,56 @@ export function spokenText(caption: string, detail: string | null | undefined): 
 /** The longest a narration may take before the demo moves on anyway (a stuck voice never holds a recording). */
 const LIMIT_MS = 60000;
 
-export async function narrate(text: string, how: Narration, onError?: (e: unknown) => void): Promise<void> {
-  if (how.kind === 'off' || text.trim() === '') return;
+/**
+ * Reads `text` the way `how` says. Resolves TRUE when the words were spoken to the end, FALSE when nothing was heard
+ * (off, blocked, failed, hushed), so a demo playing by itself can fall back to {@link readingMs} for its pace.
+ *
+ * A studio clip the product cannot make (no voice set up, a refused request: `clip` resolves null or throws) falls back
+ * to the browser voice, so a demo is never silent only because the studio voice is not configured.
+ */
+export async function narrate(text: string, how: Narration, onError?: (e: unknown) => void): Promise<boolean> {
+  if (how.kind === 'off' || text.trim() === '') return false;
   const guard = <T,>(p: Promise<T>) => Promise.race([p, new Promise<void>((r) => setTimeout(r, LIMIT_MS))]);
   try {
     if (how.kind === 'browser') {
       await guard(speak(text, how.voice ?? null, how.rate ?? 1));
-      return;
+      return true;
     }
     if (how.kind === 'custom') {
       await guard(how.say(text));
-      return;
+      return true;
     }
-    const url = await how.clip(text);
-    if (!url) return;
+    let url: string | null = null;
+    try {
+      url = await how.clip(text);
+    } catch {
+      url = null;
+    }
+    if (!url) {
+      await guard(speak(text, null, 1));
+      return true;
+    }
     await guard(play(url, how.route));
+    return true;
   } catch (e) {
-    onError?.(e);
+    // Pause and Stop cut the voice off on purpose: that is not a failure worth a word.
+    if (!(e instanceof Error && e.name === 'Hushed')) onError?.(e);
+    return false;
   }
+}
+
+/** Whether a narration error is the browser refusing sound until the person interacts with the page (autoplay policy). */
+export function soundBlocked(e: unknown): boolean {
+  return e instanceof Error && (e.name === 'NotAllowedError' || /not-allowed/.test(e.message));
+}
+
+/**
+ * How long a caption stays on screen when nothing is read aloud: about 200 words a minute, at least 3.5 seconds and at
+ * most 15, so a demo playing silently still gives a person time to read and look.
+ */
+export function readingMs(text: string): number {
+  const words = text.trim().split(/\s+/).filter(Boolean).length;
+  return Math.min(15000, Math.max(3500, words * 300 + 1200));
 }
 
 /** Stops whatever is being spoken (Stop, Pause, leaving the demo). */
@@ -74,7 +106,13 @@ function speak(text: string, voiceName: string | null, rate: number): Promise<vo
       if (v) u.voice = v;
     }
     u.onend = () => resolve();
-    u.onerror = (e) => reject(new Error(`The browser voice failed: ${(e as SpeechSynthesisErrorEvent).error ?? 'unknown'}`));
+    u.onerror = (e) => {
+      const code = (e as SpeechSynthesisErrorEvent).error ?? 'unknown';
+      const err = new Error(code === 'not-allowed' ? 'Your browser blocked the sound until you press something on the page.' : `The browser voice failed: ${code}`);
+      if (code === 'not-allowed') err.name = 'NotAllowedError';
+      if (code === 'interrupted' || code === 'canceled') err.name = 'Hushed';
+      reject(err);
+    };
     synth.speak(u);
   });
 }
@@ -88,6 +126,14 @@ function play(url: string, route?: (audio: HTMLAudioElement) => void): Promise<v
     route?.(audio);
     audio.onended = () => resolve();
     audio.onerror = () => reject(new Error('The narration clip could not be played.'));
+    // A paused clip (Pause, Stop) never ends: hush() pauses it, so treat that as hushed rather than hang.
+    audio.onpause = () => {
+      if (!audio.ended) {
+        const err = new Error('Hushed');
+        err.name = 'Hushed';
+        reject(err);
+      }
+    };
     audio.play().catch(reject);
   });
 }

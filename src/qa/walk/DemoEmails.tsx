@@ -69,7 +69,7 @@ export function DemoEmails({ adapter, walkId, pollMs = 4000, openId = null, onCl
     <aside
       data-porter-chrome=""
       aria-label="Emails in this demo"
-      className="fixed right-4 top-4 z-[2147483000] flex max-h-[calc(100vh-2rem)] w-[min(380px,calc(100vw-2rem))] flex-col rounded-[1.5rem] border border-white bg-white/90 text-sm text-slate-700 shadow-2xl backdrop-blur-xl"
+      className="fixed right-4 top-4 z-[2147483000] flex max-h-[calc(100vh-2rem)] w-[min(462px,calc(100vw-2rem))] flex-col rounded-[1.5rem] border border-white bg-white/90 text-sm text-slate-700 shadow-2xl backdrop-blur-xl"
     >
       <div className="flex shrink-0 items-center justify-between gap-2 px-4 pb-2 pt-4">
         <p className="font-semibold text-slate-900">{open ? open.subject : 'Emails in this demo'}</p>
@@ -82,7 +82,9 @@ export function DemoEmails({ adapter, walkId, pollMs = 4000, openId = null, onCl
           <>
             <p className="text-xs text-slate-500">To {open.to}</p>
             {open.html ? (
-              <iframe title={open.subject} sandbox="" srcDoc={open.html} className="mt-2 h-[60vh] w-full rounded-xl border border-slate-200 bg-white" />
+              // A phone's width (2026-12-04): the panel is 462px so the email itself renders at 430px, the way a large phone
+              // shows it, rather than squeezed below any real screen.
+              <iframe title={open.subject} sandbox="" srcDoc={open.html} className="mt-2 h-[70vh] w-full rounded-xl border border-slate-200 bg-white" />
             ) : (
               <pre className="mt-2 whitespace-pre-wrap text-xs text-slate-700">{open.text ?? ''}</pre>
             )}

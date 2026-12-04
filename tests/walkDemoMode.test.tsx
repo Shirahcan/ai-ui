@@ -11,6 +11,8 @@ afterEach(() => {
   cleanup();
   document.body.innerHTML = '';
   window.localStorage.clear();
+  // The runtime remembers the steps it took per walk id ('wd' in every test): a later test must start clean.
+  window.sessionStorage.clear();
   vi.restoreAllMocks();
 });
 
@@ -54,6 +56,8 @@ describe('WalkRuntime in demo mode', () => {
 
   it('shows a caption with its detail and ring, waits for Next, then acts through to the next caption', async () => {
     const { adapter, records } = harness(PAYS);
+    // A presenter who drives it themselves (autoplay is the default since 2026-12-04).
+    adapter.demoAutoplay = () => false;
     await act(async () => {
       render(<WalkRuntime adapter={adapter} pollMs={30} />);
     });
@@ -107,16 +111,56 @@ describe('WalkRuntime in demo mode', () => {
   it('a recording reads each caption and moves on by itself when the narration ends', async () => {
     const { adapter, records } = harness(PAYS);
     const read: string[] = [];
-    adapter.demoNarration = () => ({ kind: 'studio', clip: async (text: string) => { read.push(text); return null; } });
-    adapter.demoAutoplay = () => true;
+    // The recorder speaks (custom): the demo moves on a breath after each caption's voice ends.
+    adapter.demoNarration = () => ({ kind: 'custom', say: async (text: string) => { read.push(text); } });
     await act(async () => {
       render(<WalkRuntime adapter={adapter} pollMs={30} />);
     });
 
-    await waitFor(() => expect(screen.getByText(/That is the end of the demo/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/That is the end of the demo/)).toBeTruthy(), { timeout: 6000 });
     expect(read).toEqual(['The client pays by card. Payment runs on a hosted page.', 'The payment is in']);
     expect(records.map((r) => r[0])).toEqual([0, 1, 2, 3, 4, 5]);
-  });
+  }, 10000);
+
+  it('plays by itself by default: with nothing heard, each caption stays for its reading time, then the demo moves on', async () => {
+    const { adapter, records } = harness(PAYS);
+    // Nothing can be spoken here (no speech in the test browser): the demo paces itself by reading time instead.
+    await act(async () => {
+      render(<WalkRuntime adapter={adapter} pollMs={30} />);
+    });
+    await waitFor(() => expect(screen.getByText('The client pays by card')).toBeTruthy());
+    await new Promise((r) => setTimeout(r, 1500));
+    // Still on the first caption well inside its reading time (only the opening goto is taken): a person gets to read it.
+    expect(records.map((r) => r[0])).toEqual([0]);
+    await waitFor(() => expect(screen.getByText(/That is the end of the demo/)).toBeTruthy(), { timeout: 12000 });
+    expect(records.map((r) => r[0])).toEqual([0, 1, 2, 3, 4, 5]);
+  }, 20000);
+
+  it('rings what Porter is about to click while it acts between captions (2026-12-04)', async () => {
+    // The caption names NO target, so any ring drawn comes from the click that follows it.
+    const { adapter } = harness([
+      step(1, 'goto', { path: '/' }),
+      step(2, 'say', { caption: 'The client pays by card', detail: null }),
+      step(3, 'click', { target: ['button', 'Pay now'] }),
+      step(4, 'say', { caption: 'The payment is in', detail: null }),
+    ]);
+    adapter.demoAutoplay = () => false;
+    const rung: string[] = [];
+    const watch = new MutationObserver(() => {
+      if (document.querySelector('[data-demo-highlight]')) rung.push('ring');
+    });
+    watch.observe(document.body, { childList: true });
+    await act(async () => {
+      render(<WalkRuntime adapter={adapter} pollMs={30} />);
+    });
+    await waitFor(() => expect(screen.getByText('The client pays by card')).toBeTruthy());
+    // Next is pressable once the caption is waiting (the opening steps may still be settling as it first shows).
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    await waitFor(() => expect(screen.getByText('The payment is in')).toBeTruthy(), { timeout: 5000 });
+    watch.disconnect();
+    expect(rung.length).toBeGreaterThan(0);
+  }, 10000);
 
   it('Stop ends the run through the adapter', async () => {
     const { adapter } = harness(PAYS);

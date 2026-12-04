@@ -142,11 +142,19 @@ export interface WalkAdapter {
   /** One of those emails as it was rendered. */
   demoEmail?(emailId: string): Promise<{ subject: string; to: string; html: string | null; text: string | null }>;
   /**
-   * How captions are read aloud, when the product decides (a recording); without it the bar's "Read aloud" toggle uses
-   * the browser voice. Read each time a caption shows.
+   * How captions are read aloud, when the product decides (a recording); without it the bar's "Read aloud" toggle
+   * decides, in {@link demoVoice}. Read each time a caption shows.
    */
   demoNarration?(): import('./narrate').Narration | null;
-  /** True while the demo should move on by itself once a caption's narration ends (a recording). */
+  /**
+   * The voice "Read aloud" uses (2026-12-04): the product's studio voice when it has one; a `studio` clip that cannot be
+   * made falls back to the browser voice by itself. Without it, the browser voice.
+   */
+  demoVoice?(walk: Walk): import('./narrate').Narration | null;
+  /**
+   * Whether a demo plays by itself (2026-12-04: it does by default). Each caption stays until its narration ends, or
+   * for its reading time when nothing is heard; Pause holds it. Return false for a presenter who presses Next.
+   */
   demoAutoplay?(): boolean;
 }
 
