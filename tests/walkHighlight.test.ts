@@ -36,6 +36,55 @@ describe('highlight', () => {
     expect(document.querySelector('[data-demo-highlight]')).toBeNull();
   });
 
+  it('hides the ring on a button a modal dialog now covers, but not under a popover', () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = '<main id="page"><button id="open">Request a plan</button></main>';
+    sized(document.getElementById('open')!, 100);
+    const done = highlight(['button', 'Request a plan']);
+    const ring = document.querySelector<HTMLElement>('[data-demo-highlight]')!;
+    expect(ring.style.display).toBe('');
+
+    // A popover (role=dialog, page NOT hidden): the button is still in view, so it stays ringed.
+    const pop = document.createElement('div');
+    pop.setAttribute('role', 'dialog');
+    pop.innerHTML = '<p>Tip</p>';
+    document.body.appendChild(pop);
+    vi.advanceTimersByTime(300);
+    expect(ring.style.display).toBe('');
+
+    // A modal (Radix hides the rest of the page): the button is under the overlay, so the ring goes.
+    document.getElementById('page')!.setAttribute('aria-hidden', 'true');
+    vi.advanceTimersByTime(300);
+    expect(ring.style.display).toBe('none');
+    done();
+  });
+
+  it('hides the ring on a button a plain overlay div now covers (no role, no aria-hidden), and ignores its own chrome', () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = '<main><button id="open">Request a plan</button></main><div data-demo-bar=""><p>caption</p></div>';
+    const button = document.getElementById('open')!;
+    sized(button, 100);
+    const bar = document.querySelector('[data-demo-bar] p')!;
+    let onTop: Element[] = [bar, button];
+    Object.defineProperty(document, 'elementsFromPoint', { configurable: true, value: () => onTop });
+    try {
+      const done = highlight(['button', 'Request a plan']);
+      const ring = document.querySelector<HTMLElement>('[data-demo-highlight]')!;
+      // The demo bar over it is the demo's own chrome: still ringed.
+      expect(ring.style.display).toBe('');
+
+      const overlay = document.createElement('div');
+      overlay.className = 'fixed inset-0';
+      document.body.appendChild(overlay);
+      onTop = [overlay, button];
+      vi.advanceTimersByTime(300);
+      expect(ring.style.display).toBe('none');
+      done();
+    } finally {
+      delete (document as { elementsFromPoint?: unknown }).elementsFromPoint;
+    }
+  });
+
   it('moves to the open dialog when the same name is also behind it', () => {
     vi.useFakeTimers();
     document.body.innerHTML = '<main><button id="behind">Send request</button></main>';

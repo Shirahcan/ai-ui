@@ -76,6 +76,9 @@ export function scenarioAt(steps: WalkStep[], idx: number): DemoCaption | null {
  * Draws a ring around a caption's target while it shows. The ring is on the PAGE (not in the walk chrome), so a
  * recording keeps it. Returns the clean-up; a target not on the page draws nothing.
  */
+/** The demo's own layers (the bar, its panels, the ring, a guest's click shield): never what "covers" an element. */
+const DEMO_CHROME = '[data-walk-overlay], [data-porter-chrome], [data-demo-highlight], [data-demo-bar], [data-guest-demo-shield]';
+
 export function highlight(target: WalkTarget | null): () => void {
   if (!target || typeof document === 'undefined') return () => undefined;
   // Found lazily and found AGAIN when it leaves the page (2026-12-04: the ring missed a modal's text box, which was
@@ -86,13 +89,26 @@ export function highlight(target: WalkTarget | null): () => void {
   ring.style.cssText = 'position:fixed;pointer-events:none;z-index:2147482000;border:3px solid #4361EE;border-radius:12px;box-shadow:0 0 0 6px rgba(67,97,238,0.18);transition:all .2s ease;display:none';
   const place = () => {
     // A dialog that opened on top wins: the same name behind its overlay is not what a person is looking at.
-    const dialog = document.querySelector('[role="dialog"], [role="alertdialog"]');
-    if (el && dialog && !dialog.contains(el)) {
-      const inDialog = find(target[0], target[1], dialog);
-      if (inDialog) el = null;
-    }
+    const dialogs = document.querySelectorAll('[role="dialog"], [role="alertdialog"]');
+    const dialog: Element | null = dialogs.item(dialogs.length - 1);
+    // Something drawn OVER the element (a modal and its overlay) means nobody can see it, so it is not ringed: the ring
+    // sat on the button that opened a modal, under its overlay, until the next step moved it (owner 2026-12-04). A hit
+    // test, because that modal was a plain fixed div with no role, no aria-hidden and no body lock.
+    const covered = (e: Element) => {
+      if (dialog !== null && !dialog.contains(e) && e.closest('[aria-hidden="true"], [inert]') !== null) return true;
+      if (typeof document.elementsFromPoint !== 'function') return false;
+      const r = e.getBoundingClientRect();
+      const x = r.left + r.width / 2;
+      const y = r.top + r.height / 2;
+      if (r.width === 0 || x < 0 || y < 0 || x > window.innerWidth || y > window.innerHeight) return false;
+      const top = document.elementsFromPoint(x, y).find((h) => !h.closest(DEMO_CHROME));
+      return top !== undefined && top !== e && !e.contains(top);
+    };
+    if (el && dialog && !dialog.contains(el) && find(target[0], target[1], dialog)) el = null;
+    if (el && covered(el)) el = null;
     if (!el || !el.isConnected) {
-      const found = (dialog ? find(target[0], target[1], dialog) : null) ?? find(target[0], target[1]);
+      const candidate = (dialog ? find(target[0], target[1], dialog) : null) ?? find(target[0], target[1]);
+      const found = candidate && !covered(candidate) ? candidate : null;
       if (!found) {
         el = null;
         ring.style.display = 'none';
