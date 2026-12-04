@@ -203,4 +203,36 @@ describe('WalkRuntime in demo mode', () => {
       [step(1, 'scenario', { name: 'A' }), step(2, 'say', { caption: 'x' }), step(3, 'scenario', { name: 'B' })], 2,
     ).map((c) => c.scenario?.index ?? 0)).toEqual([1, 0, 2]);
   });
+
+  it('answers the viewer keys (right = Next, left = Back, Space = pause) and remembers the speed', async () => {
+    const { adapter } = harness(PAYS);
+    adapter.demoAutoplay = () => false;
+    await act(async () => {
+      render(<WalkRuntime adapter={adapter} pollMs={30} />);
+    });
+    await waitFor(() => expect(screen.getByText('The client pays by card')).toBeTruthy());
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(false));
+
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    await waitFor(() => expect(screen.getByText('The payment is in')).toBeTruthy(), { timeout: 4000 });
+    fireEvent.keyDown(window, { key: 'ArrowLeft' });
+    expect(screen.getByText(/earlier, step 1 of 2/)).toBeTruthy();
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    expect(screen.getByText('The payment is in')).toBeTruthy();
+
+    fireEvent.keyDown(window, { key: ' ' });
+    expect(screen.getByRole('button', { name: 'Resume' })).toBeTruthy();
+    fireEvent.keyDown(window, { key: ' ' });
+    expect(screen.getByRole('button', { name: 'Pause' })).toBeTruthy();
+
+    // Typing in a field is never a key press for the demo.
+    const field = document.createElement('input');
+    document.body.appendChild(field);
+    fireEvent.keyDown(field, { key: ' ' });
+    expect(screen.getByRole('button', { name: 'Pause' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Speed 1x/ }));
+    expect(screen.getByRole('button', { name: /^Speed 1\.5x/ })).toBeTruthy();
+    expect(window.localStorage.getItem('qa-demo:speed')).toBe('1.5');
+  });
 });

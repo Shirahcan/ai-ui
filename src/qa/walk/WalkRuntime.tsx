@@ -129,6 +129,16 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
       return true;
     }
   });
+  // The viewer's pace (owner 2026-12-04): 1x or 1.5x, remembered in this browser. It speeds the browser voice and the
+  // silent reading time; a recorded studio clip keeps its own pace.
+  const [speed, setSpeed] = useState<number>(() => {
+    try {
+      return window.localStorage.getItem('qa-demo:speed') === '1.5' ? 1.5 : 1;
+    } catch {
+      return 1;
+    }
+  });
+  const atPace = (how: Narration): Narration => (how.kind === 'browser' ? { ...how, rate: (how.rate ?? 1) * speed } : how);
   // The browser refused sound until the person presses something on the page (autoplay policy): the bar offers it.
   const [soundOff, setSoundOff] = useState(false);
   // In a demo, what Porter is clicking or typing into right now: the ring follows it (2026-12-04).
@@ -353,7 +363,7 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
   useEffect(() => {
     if (!captionKey || !shown || !walk || spokenFor.current === captionKey) return undefined;
     spokenFor.current = captionKey;
-    const how: Narration = adapter.demoNarration?.() ?? (readAloud ? adapter.demoVoice?.(walk) ?? { kind: 'browser' } : { kind: 'off' });
+    const how: Narration = atPace(adapter.demoNarration?.() ?? (readAloud ? adapter.demoVoice?.(walk) ?? { kind: 'browser' } : { kind: 'off' }));
     const auto = adapter.demoAutoplay?.() ?? true;
     const text = spokenText(shown.scenario ? `Scenario ${shown.scenario.index} of ${shown.scenario.total}: ${shown.caption}` : shown.caption, shown.detail);
     const started = Date.now();
@@ -366,7 +376,7 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
       else setNote(e instanceof Error ? e.message : String(e));
     }).then((heard) => {
       if (cancelled || !auto) return;
-      const wait = heard ? 900 : Math.max(0, readingMs(text) - (Date.now() - started));
+      const wait = heard ? 900 / speed : Math.max(0, readingMs(text) / speed - (Date.now() - started));
       timer = setTimeout(() => {
         if (!cancelled && !paused.current && lookBackRef.current === null) nextRef.current();
       }, wait);
@@ -389,7 +399,7 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
       // A convenience only.
     }
     if (!shown || !walk) return;
-    const how: Narration = adapter.demoNarration?.() ?? adapter.demoVoice?.(walk) ?? { kind: 'browser' };
+    const how: Narration = atPace(adapter.demoNarration?.() ?? adapter.demoVoice?.(walk) ?? { kind: 'browser' });
     void narrate(spokenText(shown.caption, shown.detail), how, (e) => setNote(e instanceof Error ? e.message : String(e)));
   };
 
@@ -452,6 +462,16 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
     }
   };
 
+  const toggleSpeed = () => {
+    const to = speed === 1 ? 1.5 : 1;
+    setSpeed(to);
+    try {
+      window.localStorage.setItem('qa-demo:speed', String(to));
+    } catch {
+      // A convenience only.
+    }
+  };
+
   const toggleAutoplay = () => {
     const on = !autoplayRef.current;
     autoplayRef.current = on;
@@ -470,6 +490,33 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
     setPhase(paused.current ? 'paused' : 'stepping');
     if (!paused.current) void tick();
   };
+
+  // The viewer's keys (owner 2026-12-04): Space pauses and resumes, the right arrow is Next, the left arrow is Back.
+  // Not while typing in a field, and only while a demo plays (a test walk's tester types into the page).
+  const keysRef = useRef<(e: KeyboardEvent) => void>(() => undefined);
+  useEffect(() => {
+    keysRef.current = (e: KeyboardEvent) => {
+      if (!walk || phase === 'ended' || e.altKey || e.ctrlKey || e.metaKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return;
+      if (e.key === ' ' && !missing) {
+        e.preventDefault();
+        togglePause();
+      } else if (e.key === 'ArrowRight' && (phase === 'waiting' || lookBack !== null)) {
+        e.preventDefault();
+        next();
+      } else if (e.key === 'ArrowLeft' && captions.length > 1 && (lookBack === null || lookBack > 0)) {
+        e.preventDefault();
+        setLookBack((b) => (b === null ? captions.length - 2 : Math.max(0, b - 1)));
+      }
+    };
+  });
+  useEffect(() => {
+    if (!isDemo || hidden) return undefined;
+    const onKey = (e: KeyboardEvent) => keysRef.current(e);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isDemo, hidden]);
 
   if (hidden || (phase === 'idle' && !walk && !writing) || typeof document === 'undefined') return null;
 
@@ -525,6 +572,9 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
                 {readAloud ? 'Reading aloud' : 'Read aloud'}
               </button>
             )}
+            <button type="button" onClick={toggleSpeed} aria-label={`Speed ${speed === 1 ? '1x' : '1.5x'}, press for ${speed === 1 ? '1.5x' : '1x'}`} title="Keys: Space pauses, arrows go back and next" className="whitespace-nowrap rounded-full bg-slate-900/5 px-3 py-1.5 text-xs font-medium text-slate-700 outline-none hover:bg-slate-900/10 focus-visible:ring-2 focus-visible:ring-[#4361EE]">
+              {speed === 1 ? '1x' : '1.5x'}
+            </button>
             {adapter.demoEmails ? <button type="button" onClick={() => setEmailsOpen((o) => !o)} aria-pressed={emailsOpen} className="whitespace-nowrap rounded-full bg-slate-900/5 px-3 py-1.5 text-xs font-medium text-slate-700 outline-none hover:bg-slate-900/10 focus-visible:ring-2 focus-visible:ring-[#4361EE]">
               Emails
             </button> : null}

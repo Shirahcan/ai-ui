@@ -36,7 +36,9 @@ const pill = 'whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium out
  */
 export function DemoBar(p: DemoBarProps) {
   const status =
-    p.phase === 'server' ? 'Setting up the people and data for this demo…'
+    // Before the first caption the server makes the demo's people; after it, a server step readies the next part
+    // (owner 2026-12-04: "Setting up the people" mid-demo read as starting over).
+    p.phase === 'server' ? (p.caption ? 'Getting the next part ready…' : 'Setting up the people and data for this demo…')
     : p.phase === 'switching' ? 'Switching person…'
     : p.phase === 'acting' ? 'I am doing this step…'
     : p.phase === 'paused' ? 'Paused.'
