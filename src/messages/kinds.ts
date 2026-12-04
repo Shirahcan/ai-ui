@@ -448,7 +448,8 @@ export function readReadFrom(meta: AssistantMeta): Array<{ label: string; href?:
 /** The task an `assist_confirm` card offers, or null when the meta is not one (the message then renders as prose). */
 export function readAssist(meta: AssistantMeta): AssistantAssist | null {
   const bag = meta as Record<string, unknown>;
-  const assistId = readString(bag.assist_id);
+  const craftGoal = readString(bag.craft_goal);
+  const assistId = readString(bag.assist_id) ?? (craftGoal !== null ? '' : null);
   const title = readString(bag.title);
   if (assistId === null || title === null) return null;
   const lines = (v: unknown): string[] => (Array.isArray(v) ? v.map(readString).filter((s): s is string => s !== null) : []);
@@ -459,5 +460,5 @@ export function readAssist(meta: AssistantMeta): AssistantAssist | null {
         return r && name ? [{ name, label: readString(r.label) ?? name, value: readString(r.value) }] : [];
       })
     : [];
-  return { assistId, title, description: readString(bag.description), changes: lines(bag.changes), yours: lines(bag.yours), inputs };
+  return { assistId, title, description: readString(bag.description), changes: lines(bag.changes), yours: lines(bag.yours), inputs, craftGoal, craftAudiences: lines(bag.craft_audiences) };
 }

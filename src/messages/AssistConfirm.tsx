@@ -11,6 +11,13 @@ export interface AssistantAssist {
   /** Steps the reader presses themselves (a payment, a signature): the run ends there. */
   yours: string[];
   inputs: Array<{ name: string; label: string; value: string | null }>;
+  /** Set when there is no saved task yet and the card offers to MAKE one for this goal (assistId is then ''). */
+  craftGoal?: string | null;
+  /**
+   * Set when an admin is AUTHORING the task for other people (not asking for it to be done for them): who it is for.
+   * Empty when the task is made for the reader themselves.
+   */
+  craftAudiences?: string[];
 }
 
 const FIELD =
@@ -44,6 +51,7 @@ export function AssistConfirm({
   assist: AssistantAssist;
   settled?: AssistantActionOutcome;
   settledSummary?: string;
+  /** For a "Make it" card, called with no inputs: the goal and audiences come from the card itself. */
   onStart: (inputs: Record<string, string>) => Promise<AssistantActionResult | void>;
   onCancel?: () => void;
   onNavigate?: (url: string) => void;
@@ -52,6 +60,32 @@ export function AssistConfirm({
     Object.fromEntries(assist.inputs.map((i) => [i.name, i.value ?? ''])),
   );
   const missing = assist.inputs.filter((i) => (values[i.name] ?? '').trim() === '');
+
+  if (assist.craftGoal) {
+    const forOthers = (assist.craftAudiences ?? []).length > 0;
+    return (
+      <ActionConfirm
+        title={assist.title}
+        detail={
+          <p className="text-sm text-slate-700">
+            {forOthers
+              ? `I read the screens ${(assist.craftAudiences ?? []).map((a) => `${a}s`).join(', ')} see and write the steps in a card you can follow. It stays a draft you review; nobody else sees it until you make it live.`
+              : 'I read the screens this takes and write the steps in a card you can follow. Then you use it, or send it back with what to change. It runs in your tab and asks before every change.'}
+          </p>
+        }
+        confirmLabel={forOthers ? 'Write it' : 'Make it'}
+        cancelLabel="Not now"
+        settled={settled}
+        settledSummary={settledSummary}
+        onConfirm={async () => {
+          const result = await onStart({});
+          return { summary: 'I have started making it. Follow along in the card at the bottom of your screen.', ...(result ?? {}) };
+        }}
+        onCancel={onCancel}
+        onNavigate={onNavigate}
+      />
+    );
+  }
 
   const start = async (): Promise<AssistantActionResult | void> => {
     if (missing.length > 0) throw new Error(`I still need: ${missing.map((i) => i.label).join(', ')}.`);

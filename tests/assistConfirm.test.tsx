@@ -51,4 +51,21 @@ describe('assist_confirm', () => {
     expect(screen.queryByText('Do it for me')).toBeNull();
     expect(screen.getByText('Here is what I will do in this tab.')).toBeTruthy();
   });
+  it('offers to make a task when there is none, through its own handler', async () => {
+    const onCraftAssist = vi.fn(async () => undefined);
+    const onStartAssist = vi.fn(async () => undefined);
+    const craft = { ...message, id: 'm2', meta: { craft_goal: 'set my availability', title: 'Make a task: set my availability' } } as unknown as PanelMessage;
+    render(<AssistantMessageBody message={craft} handlers={{ onCraftAssist, onStartAssist }} />);
+    fireEvent.click(screen.getByText('Make it'));
+    await waitFor(() => expect(onCraftAssist).toHaveBeenCalledWith({ messageId: 'm2', goal: 'set my availability', audiences: [] }));
+    expect(onStartAssist).not.toHaveBeenCalled();
+  });
+  it('says Write it when an admin authors a task for other people', async () => {
+    const onCraftAssist = vi.fn(async () => undefined);
+    const authoring = { ...message, id: 'm3', meta: { craft_goal: 'set up a booking page', title: 'New assist for consultants', craft_audiences: ['consultant'] } } as unknown as PanelMessage;
+    render(<AssistantMessageBody message={authoring} handlers={{ onCraftAssist }} />);
+    expect(screen.getByText(/stays a draft you review/)).toBeTruthy();
+    fireEvent.click(screen.getByText('Write it'));
+    await waitFor(() => expect(onCraftAssist).toHaveBeenCalledWith({ messageId: 'm3', goal: 'set up a booking page', audiences: ['consultant'] }));
+  });
 });

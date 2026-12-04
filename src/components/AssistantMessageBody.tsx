@@ -103,6 +103,8 @@ export interface AssistantMessageHandlers {
    * Starting is all it does: the product's tab runtime carries the task out and asks before every change.
    */
   onStartAssist?: (start: { messageId: string; assistId: string; inputs: Record<string, string> }) => Promise<AssistantActionResult | void>;
+  /** "Make it": start making a saved task for this goal (an `assist_confirm` card with `craft_goal`). Throw to refuse. */
+  onCraftAssist?: (craft: { messageId: string; goal: string; audiences: string[] }) => Promise<AssistantActionResult | void>;
   /** Where a confirmed operation's background run has got (polled while its card is on screen). */
   onCheckOperation?: (messageId: string) => Promise<AssistantRunCheck | null>;
 
@@ -243,12 +245,16 @@ export function AssistantMessageBody({
         />
       ) : null}
 
-      {kind === 'assist_confirm' && handlers.onStartAssist && assist ? (
+      {kind === 'assist_confirm' && assist && (assist.craftGoal ? handlers.onCraftAssist : handlers.onStartAssist) ? (
         <AssistConfirm
           assist={assist}
           settled={state}
           settledSummary={settledSummary}
-          onStart={(inputs) => handlers.onStartAssist!({ messageId: message.id, assistId: assist.assistId, inputs })}
+          onStart={(inputs) =>
+            assist.craftGoal
+              ? handlers.onCraftAssist!({ messageId: message.id, goal: assist.craftGoal, audiences: assist.craftAudiences ?? [] })
+              : handlers.onStartAssist!({ messageId: message.id, assistId: assist.assistId, inputs })
+          }
           onCancel={() => handlers.onCancelOperation?.(message.id)}
           onNavigate={handlers.onNavigate}
         />
