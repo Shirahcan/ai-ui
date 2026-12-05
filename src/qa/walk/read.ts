@@ -255,8 +255,36 @@ export async function readPage(steps: ReadStep[], captureId: string, settleMs = 
   // A read that names what to wait for waits for that; otherwise the page is read once it has settled.
   if (steps[0]?.verb !== 'wait_for' && settleMs > 0) await settle(settleMs);
   // A look after a wait_for settles too: the awaited heading often renders before the data under it (2026-12-05).
-  let settled = steps[0]?.verb !== 'wait_for' || settleMs <= 0;
+  const settled = steps[0]?.verb !== 'wait_for' || settleMs <= 0;
   const out: { look: unknown[]; watch: unknown[]; console?: unknown; requests?: string[] } = { look: [], watch: [], requests: loadedRequests() };
+  try {
+    return await readSteps(steps, captureId, settleMs, settled, out);
+  } finally {
+    if (steps.some((s) => s.verb === 'watch')) await closeWhatAWatchOpened();
+  }
+}
+
+/**
+ * A read leaves the page as it found it (Portify 2026-12-05): a `watch click` that opened a dialog left it open, the
+ * page behind went aria-hidden, and every later read of that tab answered "There is no button" for the very button
+ * that had opened it. Escape closes a dialog, a menu or a popover the way a person would.
+ */
+async function closeWhatAWatchOpened(): Promise<void> {
+  for (let i = 0; i < 3 && document.querySelector('[role=dialog], [role=alertdialog], [role=menu]') !== null; i++) {
+    const at = document.activeElement ?? document.body;
+    at.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+    await new Promise((r) => setTimeout(r, 150));
+  }
+}
+
+async function readSteps(
+  steps: ReadStep[],
+  captureId: string,
+  settleMs: number,
+  settledAtStart: boolean,
+  out: { look: unknown[]; watch: unknown[]; console?: unknown; requests?: string[] },
+): Promise<Record<string, unknown>> {
+  let settled = settledAtStart;
   for (const step of steps) {
     const target = step.args.target as WalkTarget;
     const r =

@@ -110,6 +110,34 @@ describe('readPage does not blame the page for what a watch blocked', () => {
   });
 });
 
+describe('readPage leaves the page as it found it', () => {
+  it('closes a dialog its watch click opened, so the next read can find the button again', async () => {
+    // Portify 2026-12-05: the Test inbox dialog a read opened stayed open, the page behind went aria-hidden, and every
+    // later read answered "There is no button \"Test inbox\"".
+    document.body.innerHTML = '<main><button>Test inbox, 6 unread</button></main>';
+    const main = document.querySelector('main')!;
+    main.querySelector('button')!.addEventListener('click', () => {
+      main.setAttribute('aria-hidden', 'true');
+      const d = document.createElement('div');
+      d.setAttribute('role', 'dialog');
+      d.innerHTML = '<h2>Test inbox</h2><button>Mark all read</button>';
+      document.body.appendChild(d);
+      document.addEventListener('keydown', function close(e) {
+        if (e.key !== 'Escape') return;
+        d.remove();
+        main.removeAttribute('aria-hidden');
+        document.removeEventListener('keydown', close);
+      });
+    });
+
+    const r = await readPage([{ verb: 'watch', args: { target: ['button', 'Test inbox'] } }, { verb: 'look', args: {} }], 'work-close', 0);
+
+    expect(JSON.stringify(r.look)).toContain('Mark all read');
+    expect(document.querySelector('[role=dialog]')).toBeNull();
+    expect(main.hasAttribute('aria-hidden')).toBe(false);
+  });
+});
+
 describe('readPage names the API routes the page loaded (2026-12-04, demo watch links)', () => {
   it('keeps same-origin fetch and XHR paths under /api, without queries, and nothing else', async () => {
     const at = window.location.origin;
