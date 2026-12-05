@@ -55,6 +55,26 @@ describe('the read verbs (Porter work sessions)', () => {
     expect(JSON.stringify(out)).not.toContain('Maria');
   });
 
+  it('watch click lets a read through, so a dialog that loads its list on opening shows it, and still stops a write', async () => {
+    document.body.innerHTML = '<button>Open inbox</button>';
+    const sent: string[] = [];
+    window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      sent.push(`${(init?.method ?? 'GET').toUpperCase()} ${String(input)}`);
+      return new Response('{"data":[]}');
+    }) as typeof window.fetch;
+    let loaded = false;
+    document.querySelector('button')!.addEventListener('click', () => {
+      void window.fetch('/api/v1/admin/qa/inbox').then(() => { loaded = true; });
+      void window.fetch('/api/v1/admin/qa/inbox/read-all', { method: 'POST', body: '{}' }).catch(() => undefined);
+    });
+
+    const out = await watchClick(['button', 'Open inbox'], 20);
+
+    expect(loaded).toBe(true);
+    expect(sent).toEqual(['GET /api/v1/admin/qa/inbox']);
+    expect((out.evidence as { watch: { requests: { method: string }[] } }).watch.requests.map((r) => r.method)).toEqual(['GET', 'POST']);
+  });
+
   it('watch click on a link reads where it goes and does not follow it', async () => {
     document.body.innerHTML = '<a href="/client/payments">Pay now</a>';
 

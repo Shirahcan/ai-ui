@@ -140,8 +140,9 @@ const pathOf = (url: string): string => {
 const BLOCKED = 'Stopped by the walk: watch only reads what a click would send.';
 
 /**
- * Clicks once with every request stopped before it leaves, and reports what would have gone. The page's own code sees
- * a failed request (as if offline), which is the price of sending nothing.
+ * Clicks once and reports every request the click makes. A read (GET, HEAD) goes through, so a dialog that loads its
+ * list on opening shows it; anything that could change something is stopped before it leaves, and the page's own code
+ * sees that request fail (as if offline), which is the price of sending nothing.
  */
 export async function watchClick(target: WalkTarget, settleMs = 1500): Promise<WalkOutcome> {
   const el = find(target[0], target[1]);
@@ -158,20 +159,29 @@ export async function watchClick(target: WalkTarget, settleMs = 1500): Promise<W
   // OPENED" on every axios call, before send: the request was lost and the throw read back as the PAGE's console error
   // (2026-12-03, the client journey "logged" it on every audit). Headers are accepted and dropped while watching.
   const realSetHeader = XMLHttpRequest.prototype.setRequestHeader;
+  // A READ goes through (Portify 2026-12-05): a dialog that loads its list when it opens showed "could not load" to every
+  // page read, so a walk could never be written against its rows. Only a request that could change something is stopped;
+  // every request is still reported.
+  const reads = (method: string) => method === 'GET' || method === 'HEAD';
   window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
     const url = input instanceof Request ? input.url : String(input);
     watched.push({ method, path: pathOf(url), fields: bodyFields(init?.body) });
+    if (reads(method)) return realFetch(input, init);
     throw new TypeError(BLOCKED);
   }) as typeof window.fetch;
-  XMLHttpRequest.prototype.open = function (this: XMLHttpRequest & { __watch?: [string, string] }, method: string, url: string | URL) {
+  type Watching = XMLHttpRequest & { __watch?: [string, string] };
+  XMLHttpRequest.prototype.open = function (this: Watching, method: string, url: string | URL, ...rest: unknown[]) {
     this.__watch = [method.toUpperCase(), String(url)];
+    if (reads(this.__watch[0])) (realOpen as (...a: unknown[]) => void).call(this, method, url, ...rest);
   } as typeof XMLHttpRequest.prototype.open;
-  XMLHttpRequest.prototype.setRequestHeader = function () {
-    // Nothing is sent while watching.
+  XMLHttpRequest.prototype.setRequestHeader = function (this: Watching, name: string, value: string) {
+    // A stopped request was never opened, so its headers are dropped (the real call would throw "must be OPENED").
+    if (this.__watch && reads(this.__watch[0])) realSetHeader.call(this, name, value);
   };
-  XMLHttpRequest.prototype.send = function (this: XMLHttpRequest & { __watch?: [string, string] }, body?: Document | XMLHttpRequestBodyInit | null) {
+  XMLHttpRequest.prototype.send = function (this: Watching, body?: Document | XMLHttpRequestBodyInit | null) {
     if (this.__watch) watched.push({ method: this.__watch[0], path: pathOf(this.__watch[1]), fields: bodyFields(body) });
+    if (this.__watch && reads(this.__watch[0])) return realSend.call(this, body);
     queueMicrotask(() => this.dispatchEvent(new ProgressEvent('error')));
   };
   const stopSubmit = (e: Event) => e.preventDefault();
