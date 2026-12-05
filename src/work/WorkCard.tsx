@@ -36,6 +36,8 @@ export interface WorkCardProps {
   children?: React.ReactNode;
   /** A big thing Porter waits on (the map, the drafts), opened in a modal from the card. */
   review?: WorkReview | null;
+  /** "What I know": Porter's working memory and what it read, in a modal (plan porter-resource-memory 11). */
+  knows?: WorkReview | null;
   /**
    * Fold to the pill while something else holds this corner: it folds each time this turns true and opens again when
    * it turns false (unless the person folded it themselves); the pill still opens it.
@@ -121,7 +123,7 @@ function CurrentStep({ step, working }: { step: WorkStep; working: boolean }): R
   );
 }
 
-export function WorkCard({ session, steps, onStop, onInstruct, onPause, onNote, children, review, collapse = false, tabs, onSwitch }: WorkCardProps): React.JSX.Element {
+export function WorkCard({ session, steps, onStop, onInstruct, onPause, onNote, children, review, knows, collapse = false, tabs, onSwitch }: WorkCardProps): React.JSX.Element {
   const [small, setSmall] = React.useState(collapse);
   const [wasCollapsed, setWasCollapsed] = React.useState(collapse);
   const [foldedForCorner, setFoldedForCorner] = React.useState(collapse);
@@ -138,7 +140,7 @@ export function WorkCard({ session, steps, onStop, onInstruct, onPause, onNote, 
   const [busy, setBusy] = React.useState<'stop' | 'pause' | 'instruct' | null>(null);
   const [instructing, setInstructing] = React.useState(false);
   const [instruction, setInstruction] = React.useState('');
-  const [modal, setModal] = React.useState<'log' | 'review' | null>(null);
+  const [modal, setModal] = React.useState<'log' | 'review' | 'knows' | null>(null);
   // Decided: the proposal is gone, so its modal closes (and the next proposal waits for its own Review press).
   if (modal === 'review' && !review) setModal(null);
   const paused = session.paused === true;
@@ -265,6 +267,7 @@ export function WorkCard({ session, steps, onStop, onInstruct, onPause, onNote, 
           </button>
         ) : null}
         <button type="button" className={quiet} onClick={() => setModal('log')}>See all that has happened</button>
+        {knows ? <button type="button" className={quiet} onClick={() => setModal('knows')}>{knows.label}</button> : null}
       </div>
       {onNote ? <NoteComposer walkId={session.id} onSave={onNote} /> : null}
 
@@ -272,6 +275,9 @@ export function WorkCard({ session, steps, onStop, onInstruct, onPause, onNote, 
         <WorkModal title={`${label}: ${heading}`} onClose={() => setModal(null)}>
           <WorkSteps steps={steps} working={working} />
         </WorkModal>
+      ) : null}
+      {modal === 'knows' && knows ? (
+        <WorkModal title={knows.title} onClose={() => setModal(null)}>{knows.content}</WorkModal>
       ) : null}
       {modal === 'review' && review ? (
         <WorkModal title={review.title} onClose={() => setModal(null)}>{review.content}</WorkModal>

@@ -13,3 +13,5 @@ export { GeneratedBadge } from './GeneratedBadge';
 export type { GeneratedState } from './GeneratedBadge';
 export { WorkModal } from './WorkModal';
 export type { WorkReview, WorkTab } from './WorkCard';
+export { WorkMemoryPanel } from './WorkMemoryPanel';
+export type { WorkCite, WorkFact, WorkMemoryPanelProps, WorkMemoryView, WorkResourceView } from './WorkMemoryPanel';
