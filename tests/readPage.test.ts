@@ -19,6 +19,18 @@ describe('readPage', () => {
   });
 });
 
+describe('readPage reads words held in a div', () => {
+  it('reads a card title and description, but not a wrapper div twice', async () => {
+    // 2026-12-05: CardTitle / CardDescription are divs, and "Verify Your Email" was never read.
+    document.body.innerHTML = '<main><div><div>Verify Your Email</div><div>Enter the code we sent to verify your email</div></div></main>';
+    const r = await readPage([{ verb: 'look', args: {} }], 'work-div');
+    const texts = (r.look as { texts: string[] }).texts;
+    expect(texts).toContain('Verify Your Email');
+    expect(texts).toContain('Enter the code we sent to verify your email');
+    expect(texts.some((t) => t.includes('Verify Your EmailEnter'))).toBe(false);
+  });
+});
+
 describe('readPage skips Porter chrome', () => {
   it('never reads the console or a work card as part of the page', async () => {
     document.body.innerHTML = '<main><h1>Your journey</h1><div data-porter-chrome=""><h2>Porter console</h2><button>Ask</button></div></main>';

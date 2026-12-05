@@ -72,8 +72,11 @@ function read(root: ParentNode, behindDialog: boolean): LookCapture {
   const shown = (el: Element): boolean => (behindDialog ? drawn(el) : visible(el));
   const all = (sel: string): Element[] => Array.from(root.querySelectorAll(sel)).filter((el) => shown(el) && el.closest('[data-porter-chrome]') === null);
   const headings = all('h1, h2, h3, h4, [role=heading]').map((h) => clean(h.textContent ?? ''));
-  const texts = all('p, li, td, th, dt, dd, label, span, small, [role=status], [role=alert]')
+  // A `div` holding words and no element of its own counts too: card titles and descriptions are divs
+  // (2026-12-05: "Verify Your Email" and its line were never read, so a sign-up demo could not cite them).
+  const texts = all('p, li, td, th, dt, dd, label, span, small, div, [role=status], [role=alert]')
     .filter((el) => Array.from(el.children).every((c) => !norm(c.textContent)))
+    .filter((el) => el.tagName !== 'DIV' || el.children.length === 0)
     .map((el) => clean(el.textContent ?? ''))
     .filter((t) => t.length >= 2 && t.length <= 200);
   const fields = all('input:not([type=hidden]):not([type=button]):not([type=submit]), textarea, select, [role=combobox], [role=textbox]').map((el) => ({
