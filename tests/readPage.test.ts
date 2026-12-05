@@ -142,3 +142,21 @@ describe('readPage reads a role tick-box as a field', () => {
     expect(look.buttons).toEqual(['Create account']);
   });
 });
+
+describe('readPage waits for data under a heading it was told to wait for', () => {
+  it('a look after wait_for reads the list, not its skeleton', async () => {
+    // 2026-12-05: `wait_for heading "Services"` passed on the heading while five skeleton cards stood in for the list.
+    document.body.innerHTML = '<main><h1>Services</h1><div class="animate-pulse"></div><div class="animate-pulse"></div></main>';
+    setTimeout(() => { document.body.innerHTML = '<main><h1>Services</h1><a href="/marketplace/services/study">Study Visa Application</a></main>'; }, 500);
+    const r = await readPage([{ verb: 'wait_for', args: { target: ['heading', 'Services'] } }, { verb: 'look', args: {} }], 'work-skel', 5000);
+    expect(JSON.stringify(r.look)).toContain('Study Visa Application');
+  });
+
+  it('a single pulsing dot is decoration and does not hold the read', async () => {
+    document.body.innerHTML = '<main><h1>Live</h1><span class="animate-pulse"></span><p>Online now</p></main>';
+    const started = Date.now();
+    const r = await readPage([{ verb: 'look', args: {} }], 'work-dot', 5000);
+    expect(JSON.stringify(r.look)).toContain('Online now');
+    expect(Date.now() - started).toBeLessThan(3000);
+  });
+});

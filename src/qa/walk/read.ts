@@ -219,7 +219,7 @@ export async function settle(maxMs = 15000, everyMs = 400): Promise<void> {
     const r = look({});
     const c = (r.evidence?.look ?? {}) as Partial<LookCapture>;
     const size = (c.headings?.length ?? 0) + (c.texts?.length ?? 0) + (c.buttons?.length ?? 0) + (c.fields?.length ?? 0);
-    const busy = document.querySelector('main [aria-busy="true"], main .animate-spin, main [role="progressbar"]') !== null;
+    const busy = document.querySelector('main [aria-busy="true"], main .animate-spin, main [role="progressbar"]') !== null || loadingBars() >= 2;
     const now = JSON.stringify(c);
     if (size > 0 && !busy && now === last) return;
     last = now;
@@ -227,16 +227,31 @@ export async function settle(maxMs = 15000, everyMs = 400): Promise<void> {
   }
 }
 
+/**
+ * Empty pulsing bars: a skeleton standing in for data that has not arrived (2026-12-05: a services list showed five
+ * skeleton cards under a finished heading, and the read reported no services). A loading state draws several; a single
+ * pulsing dot is decoration, so it takes two to count.
+ */
+function loadingBars(): number {
+  let n = 0;
+  for (const el of Array.from(document.querySelectorAll('main .animate-pulse'))) {
+    if ((el.textContent ?? '').trim() === '' && el.querySelector('img, svg, video, canvas') === null && ++n >= 2) break;
+  }
+  return n;
+}
+
 export async function readPage(steps: ReadStep[], captureId: string, settleMs = 15000): Promise<Record<string, unknown>> {
   installCapture(captureId);
   // A read that names what to wait for waits for that; otherwise the page is read once it has settled.
   if (steps[0]?.verb !== 'wait_for' && settleMs > 0) await settle(settleMs);
+  // A look after a wait_for settles too: the awaited heading often renders before the data under it (2026-12-05).
+  let settled = steps[0]?.verb !== 'wait_for' || settleMs <= 0;
   const out: { look: unknown[]; watch: unknown[]; console?: unknown; requests?: string[] } = { look: [], watch: [], requests: loadedRequests() };
   for (const step of steps) {
     const target = step.args.target as WalkTarget;
     const r =
       step.verb === 'wait_for' ? await waitFor(target)
-      : step.verb === 'look' ? look(step.args)
+      : step.verb === 'look' ? (settled ? look(step.args) : (await settle(settleMs), (settled = true), look(step.args)))
       : step.verb === 'watch' ? await watchClick(target)
       // Only this page's errors: the session's list spans every page it read (and every fix since).
       : step.verb === 'console' ? ({ status: 'passed', evidence: { console: consoleSince(captureId, Math.floor(performance.timeOrigin)) } } as WalkOutcome)
