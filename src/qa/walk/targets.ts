@@ -83,14 +83,28 @@ function candidates(role: string, root: ParentNode): Element[] {
  */
 export function find(role: string, name: string, root: ParentNode = document): Element | null {
   const want = norm(name);
-  const seen = candidates(role, root).filter(visible);
-  const named = seen.map((el) => [el, norm(nameOf(el))] as const);
-  return (
-    named.find(([, n]) => n === want)?.[0] ??
-    named.find(([, n]) => n.startsWith(want))?.[0] ??
-    named.find(([, n]) => n.includes(want))?.[0] ??
-    null
-  );
+  const pick = (els: Element[]): Element | null => {
+    const named = els.filter(visible).map((el) => [el, norm(nameOf(el))] as const);
+    return (
+      named.find(([, n]) => n === want)?.[0] ??
+      named.find(([, n]) => n.startsWith(want))?.[0] ??
+      named.find(([, n]) => n.includes(want))?.[0] ??
+      null
+    );
+  };
+  const found = pick(candidates(role, root));
+  // Words split across inline tags (2026-12-05: `<h1>Support for hiring <span>international talent.</span></h1>` was
+  // read whole, but no single leaf holds the phrase): an element with words of its own beside its children, matched on
+  // all its words. A wrapper with no words of its own never matches, so a section is not taken for its sentence.
+  return found ?? (role === 'text' ? pick(mixedText(root)) : null);
+}
+
+/** Elements holding words of their own next to child elements, deepest first. */
+function mixedText(root: ParentNode): Element[] {
+  return Array.from(root.querySelectorAll('body *'))
+    .filter((el) => !['SCRIPT', 'STYLE', 'NOSCRIPT'].includes(el.tagName) && el.children.length > 0
+      && Array.from(el.childNodes).some((c) => c.nodeType === Node.TEXT_NODE && norm(c.textContent) !== ''))
+    .reverse();
 }
 
 /** Whether an element (or one around it) is announced as this role. */
