@@ -177,10 +177,15 @@ export function onServer(step: WalkStep): boolean {
   );
 }
 
-/** Every {name} in a value, from what the walk saved. */
+/**
+ * Every unescaped {name} in a value, from what the walk saved; then `\{` and `\}` become the literal braces a person
+ * types (qa-kit Bwl::fill, the same rule; Portify 2026-12-05: "Police Clearance - \{country\}").
+ */
 export function fill<T>(value: T, saved: Record<string, string>): T {
   if (typeof value === 'string') {
-    return value.replace(/\{([a-z][a-z0-9_]*)\}/g, (m, n: string) => saved[n] ?? m) as T;
+    return value
+      .replace(/(?<!\\)\{([a-z][a-z0-9_]*)\}/g, (m, n: string) => saved[n] ?? m)
+      .replace(/\\([{}])/g, '$1') as T;
   }
   if (Array.isArray(value)) {
     return value.map((v) => fill(v, saved)) as T;
