@@ -27,6 +27,22 @@ export interface LookCapture {
 }
 
 const clean = (s: string): string => s.replace(/\s+/g, ' ').trim();
+/**
+ * Texts in page order, a repeat kept only when it follows different words (Portify 2026-12-05): "$2,500" under
+ * "Starting At" and again under "Estimated Total" read as one, so the reader concluded the total had no figure and a
+ * demo told viewers so. A value is only meaningful beside its label; card boilerplate repeated with the same
+ * neighbour still collapses.
+ */
+const uniqBesideLabel = (xs: string[]): string[] => {
+  const seen = new Set<string>();
+  return xs.filter((x, i) => {
+    const k = `${i > 0 ? xs[i - 1] : ''}\u0000${x}`;
+    if (!x || seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+};
+
 const uniq = <T,>(xs: T[], key: (x: T) => string): T[] => {
   const seen = new Set<string>();
   return xs.filter((x) => {
@@ -91,7 +107,7 @@ function read(root: ParentNode, behindDialog: boolean): LookCapture {
   const links = all('a[href]').map((a) => ({ text: clean(nameOf(a)), href: (a as HTMLAnchorElement).getAttribute('href') ?? '' }));
   return {
     headings: uniq(headings, (x) => x).slice(0, MAX),
-    texts: uniq(texts, (x) => x).slice(0, MAX),
+    texts: uniqBesideLabel(texts).slice(0, MAX),
     fields: uniq(fields, (f) => `${f.label}|${f.type}`).slice(0, MAX),
     buttons: uniq(buttons, (x) => x).slice(0, MAX),
     links: uniq(links, (l) => `${l.text}|${l.href}`).slice(0, MAX),

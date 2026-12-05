@@ -138,6 +138,19 @@ describe('readPage leaves the page as it found it', () => {
   });
 });
 
+describe('readPage keeps a value beside each of its labels', () => {
+  it('reads the same price under two labels twice, but card boilerplate once', async () => {
+    // Portify 2026-12-05: "Estimated Total" was read with no figure, because its "$2,500" had been folded into Starting At's.
+    const block = '<p>Featured</p><p>Now accepting bookings</p>';
+    document.body.innerHTML = `<main><p>Starting At</p><p>$2,500</p><p>Estimated Total</p><p>$2,500</p>${block.repeat(6)}</main>`;
+    const r = await readPage([{ verb: 'look', args: {} }], 'work-pairs', 0);
+    const texts = (r.look as { texts: string[] }).texts;
+    expect(texts.slice(0, 4)).toEqual(['Starting At', '$2,500', 'Estimated Total', '$2,500']);
+    // Six identical blocks: each (neighbour, words) pair is kept once, so the list never grows with the repeats.
+    expect(texts.slice(4)).toEqual(['Featured', 'Now accepting bookings', 'Featured']);
+  });
+});
+
 describe('readPage reads what a watch opened once it has loaded', () => {
   it('waits for a dialog that is still loading its list', async () => {
     // Portify 2026-12-05: the Test inbox dialog read "Loading..." because the look after the watch did not wait.
