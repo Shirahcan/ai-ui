@@ -172,7 +172,10 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
       setHidden(false);
       liveTabWalk.current = w.id;
       installCapture(w.id);
-      if (w.acting_as && adapter.whoAmI()?.toLowerCase() !== w.acting_as.toLowerCase()) {
+      // Only a LIVE walk switches person (2026-12-05: a watched sign-up failed at its `as`, its new account was cleaned
+      // up, and the bar asked to switch to it forever: "Switching person...", refused every tick). An ended walk falls
+      // through to the end below and leaves.
+      if (w.acting_as && LIVE.includes(w.status) && adapter.whoAmI()?.toLowerCase() !== w.acting_as.toLowerCase()) {
         setPhase('switching');
         await adapter.actAs(w.acting_as);
         return;

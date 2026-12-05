@@ -247,6 +247,23 @@ describe('WalkRuntime leaves the test person when a walk is over (owner 2026-12-
     expect(leave).toHaveBeenCalledTimes(1);
   });
 
+  it('never switches to the person of an ENDED walk; it leaves instead (2026-12-05: "Switching person..." forever)', async () => {
+    sessionStorage.clear();
+    const walk: Walk = {
+      id: 'w-ended-as', unit_key: 'demo:x', engine: 'tab', status: 'failed', cursor: 18,
+      steps: [step(1, 'as', { person: 'visitor@qa.portify.test' }, 'both')],
+      acting_as: 'visitor@qa.portify.test', error: 'Nobody is "visitor@qa.portify.test".', saved: {}, finding_id: null, results: [], started_at: null, ended_at: null,
+    };
+    const leave = vi.fn(async () => undefined);
+    const adapter = adapterFor(() => walk, leave);
+
+    await act(async () => {
+      render(<WalkRuntime adapter={adapter} pollMs={5000} />);
+    });
+    await waitFor(() => expect(leave).toHaveBeenCalled(), { timeout: 3000 });
+    expect(adapter.actAs).not.toHaveBeenCalled();
+  });
+
   it('leaves when the server ends the walk this tab was taking', async () => {
     sessionStorage.clear();
     document.body.innerHTML = `<main></main>`;
