@@ -26,6 +26,21 @@ describe('the read verbs (Porter work sessions)', () => {
     expect(JSON.stringify(out)).not.toContain('Maria Secret');
   });
 
+  it('look keeps the tester\'s own buttons apart from the page the person sees (Portify G38)', () => {
+    document.body.innerHTML = `<main>
+      <span data-qa-tester-chrome=""><button aria-label="Test inbox, 2 unread">2</button><button aria-label="Open the test console"></button></span>
+      <button>Book the first call</button>
+    </main>`;
+
+    const cap = (look({}).evidence as { look: { buttons: string[]; texts: string[]; tester_only?: string[] } }).look;
+    expect(cap.buttons).toEqual(['Book the first call']);
+    expect(cap.tester_only).toEqual(['Test inbox, 2 unread', 'Open the test console']);
+    expect(cap.texts).not.toContain('2');
+
+    document.body.innerHTML = '<main><button>Only the page</button></main>';
+    expect((look({}).evidence as { look: { tester_only?: string[] } }).look.tester_only).toBeUndefined();
+  });
+
   it('look in a section reads only that section, and says when it is not there', () => {
     document.body.innerHTML = '<main><section aria-label="Next steps"><h3>Next steps</h3><button>Upload</button></section><button>Elsewhere</button></main>';
 

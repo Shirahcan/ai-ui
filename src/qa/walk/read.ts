@@ -24,7 +24,16 @@ export interface LookCapture {
   dialog?: string;
   /** With a dialog open: what the page behind it shows. */
   behind?: LookCapture;
+  /**
+   * Buttons drawn only for the TESTER (inside `[data-qa-tester-chrome]`: the Test inbox, the test console), never for
+   * the person being acted as (Portify G38 2026-12-05: a read through impersonation made Porter conclude "a signed-in
+   * client sees the Test inbox"). Kept apart so a walk can still click them, and nobody mistakes them for the page.
+   */
+  tester_only?: string[];
 }
+
+/** Marks chrome shown to the tester and never to the person being acted as. */
+const TESTER_CHROME = '[data-qa-tester-chrome]';
 
 const clean = (s: string): string => s.replace(/\s+/g, ' ').trim();
 /**
@@ -86,7 +95,10 @@ function read(root: ParentNode, behindDialog: boolean): LookCapture {
   // Porter's own chrome (the console, the walk and work cards) is never part of the page being read. Behind a dialog,
   // aria-hidden is the dialog's doing, not the page's, so only real hiding counts there.
   const shown = (el: Element): boolean => (behindDialog ? drawn(el) : visible(el));
-  const all = (sel: string): Element[] => Array.from(root.querySelectorAll(sel)).filter((el) => shown(el) && el.closest('[data-porter-chrome]') === null);
+  const onPage = (el: Element): boolean => shown(el) && el.closest('[data-porter-chrome]') === null;
+  const all = (sel: string): Element[] => Array.from(root.querySelectorAll(sel)).filter((el) => onPage(el) && el.closest(TESTER_CHROME) === null);
+  const testerOnly = Array.from(root.querySelectorAll(`${TESTER_CHROME} button, ${TESTER_CHROME} [role=button]`))
+    .filter(onPage).map((b) => clean(nameOf(b))).filter(Boolean);
   const headings = all('h1, h2, h3, h4, [role=heading]').map((h) => clean(h.textContent ?? ''));
   // A `div` holding words and no element of its own counts too: card titles and descriptions are divs
   // (2026-12-05: "Verify Your Email" and its line were never read, so a sign-up demo could not cite them).
@@ -111,6 +123,7 @@ function read(root: ParentNode, behindDialog: boolean): LookCapture {
     fields: uniq(fields, (f) => `${f.label}|${f.type}`).slice(0, MAX),
     buttons: uniq(buttons, (x) => x).slice(0, MAX),
     links: uniq(links, (l) => `${l.text}|${l.href}`).slice(0, MAX),
+    ...(testerOnly.length > 0 ? { tester_only: uniq(testerOnly, (x) => x) } : {}),
   };
 }
 
