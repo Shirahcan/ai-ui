@@ -179,12 +179,14 @@ export function onServer(step: WalkStep): boolean {
 
 /**
  * Every unescaped {name} in a value, from what the walk saved; then `\{` and `\}` become the literal braces a person
- * types (qa-kit Bwl::fill, the same rule; Portify 2026-12-05: "Police Clearance - \{country\}").
+ * types (qa-kit Bwl::fill, the same rule; Portify 2026-12-05: "Police Clearance - \{country\}"). A dotted
+ * `{name.path}` (qa-kit 0.35.0) is one field of a fetched record or list, saved flat under its whole key
+ * (`applicants.0.id`), so it is filled by key like any other name.
  */
 export function fill<T>(value: T, saved: Record<string, string>): T {
   if (typeof value === 'string') {
     return value
-      .replace(/(?<!\\)\{([a-z][a-z0-9_]*)\}/g, (m, n: string) => saved[n] ?? m)
+      .replace(/(?<!\\)\{([a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*)\}/g, (m, n: string) => saved[n] ?? m)
       .replace(/\\([{}])/g, '$1') as T;
   }
   if (Array.isArray(value)) {

@@ -18,6 +18,12 @@ describe('fill', () => {
     expect(fill('{nothing}', {})).toBe('{nothing}');
   });
 
+  it('fills a dotted {name.path} by its whole key, as a fetched record or list is saved (qa-kit 0.35.0)', () => {
+    const saved = { 'applicants.count': '2', 'applicants.1.given_name': 'Ada', 'inv.amount': '150.00' };
+    expect(fill('{applicants.1.given_name} of {applicants.count}, {inv.amount}', saved)).toBe('Ada of 2, 150.00');
+    expect(fill('{applicants.9.id}', saved)).toBe('{applicants.9.id}');
+  });
+
   it('fills inside nested values', () => {
     expect(fill({ title: '\\{x\\} {case}', list: ['{case}'] }, { case: 'C-2' })).toEqual({ title: '{x} C-2', list: ['C-2'] });
   });
