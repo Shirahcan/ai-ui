@@ -79,12 +79,15 @@ function read(root: ParentNode, behindDialog: boolean): LookCapture {
     .filter((el) => el.tagName !== 'DIV' || el.children.length === 0)
     .map((el) => clean(el.textContent ?? ''))
     .filter((t) => t.length >= 2 && t.length <= 200);
-  const fields = all('input:not([type=hidden]):not([type=button]):not([type=submit]), textarea, select, [role=combobox], [role=textbox]').map((el) => ({
+  // A Radix/shadcn tick-box is a <button role="checkbox"> (also switch, radio): it is a field the walk checks, not a button
+  // (2026-12-05: the sign-up terms box read as a button, so the audit could not back `check checkbox`).
+  const TOGGLE = '[role=checkbox], [role=switch], [role=radio]';
+  const fields = all(`input:not([type=hidden]):not([type=button]):not([type=submit]), textarea, select, [role=combobox], [role=textbox], ${TOGGLE}`).map((el) => ({
     label: clean(nameOf(el)),
     type: el instanceof HTMLInputElement ? el.type || 'text' : el.tagName.toLowerCase() === 'textarea' ? 'textarea' : el.tagName.toLowerCase() === 'select' ? 'select' : el.getAttribute('role') ?? 'field',
     required: el.hasAttribute('required') || el.getAttribute('aria-required') === 'true',
   }));
-  const buttons = all('button, [role=button], input[type=submit], input[type=button]').map((b) => clean(nameOf(b)));
+  const buttons = all('button, [role=button], input[type=submit], input[type=button]').filter((b) => !b.matches(TOGGLE)).map((b) => clean(nameOf(b)));
   const links = all('a[href]').map((a) => ({ text: clean(nameOf(a)), href: (a as HTMLAnchorElement).getAttribute('href') ?? '' }));
   return {
     headings: uniq(headings, (x) => x).slice(0, MAX),

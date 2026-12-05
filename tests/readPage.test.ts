@@ -129,3 +129,16 @@ describe('readPage names the API routes the page loaded (2026-12-04, demo watch 
     }
   });
 });
+
+describe('readPage reads a role tick-box as a field', () => {
+  it('lists a <button role="checkbox"> under fields as a checkbox, never under buttons', async () => {
+    // 2026-12-05: the sign-up terms box (shadcn Checkbox) read as a button, so the audit could not back `check checkbox`.
+    document.body.innerHTML = '<main><button type="button" role="checkbox" aria-checked="false" id="terms"></button>'
+      + '<label for="terms">I agree to the Terms</label><button role="switch" aria-label="Email me updates"></button><button>Create account</button></main>';
+    const r = await readPage([{ verb: 'look', args: {} }], 'work-toggle');
+    const look = r.look as { fields: { label: string; type: string }[]; buttons: string[] };
+    expect(look.fields).toContainEqual(expect.objectContaining({ label: 'I agree to the Terms', type: 'checkbox' }));
+    expect(look.fields).toContainEqual(expect.objectContaining({ label: 'Email me updates', type: 'switch' }));
+    expect(look.buttons).toEqual(['Create account']);
+  });
+});
