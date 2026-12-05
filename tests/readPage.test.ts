@@ -138,6 +138,24 @@ describe('readPage leaves the page as it found it', () => {
   });
 });
 
+describe('readPage reads what a watch opened once it has loaded', () => {
+  it('waits for a dialog that is still loading its list', async () => {
+    // Portify 2026-12-05: the Test inbox dialog read "Loading..." because the look after the watch did not wait.
+    document.body.innerHTML = '<main><button>Test inbox</button></main>';
+    document.querySelector('button')!.addEventListener('click', () => {
+      const d = document.createElement('div');
+      d.setAttribute('role', 'dialog');
+      d.innerHTML = '<h2>Test inbox</h2><p role="status" aria-busy="true">Loading…</p>';
+      document.body.appendChild(d);
+      setTimeout(() => { d.innerHTML = '<h2>Test inbox</h2><ul><li>Unread: Your Portify verification code</li></ul>'; }, 2500);
+    });
+
+    const r = await readPage([{ verb: 'watch', args: { target: ['button', 'Test inbox'] } }, { verb: 'look', args: {} }], 'work-load', 6000);
+
+    expect(JSON.stringify(r.look)).toContain('Unread: Your Portify verification code');
+  });
+});
+
 describe('readPage names the API routes the page loaded (2026-12-04, demo watch links)', () => {
   it('keeps same-origin fetch and XHR paths under /api, without queries, and nothing else', async () => {
     const at = window.location.origin;

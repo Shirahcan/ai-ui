@@ -229,7 +229,9 @@ export async function settle(maxMs = 15000, everyMs = 400): Promise<void> {
     const r = look({});
     const c = (r.evidence?.look ?? {}) as Partial<LookCapture>;
     const size = (c.headings?.length ?? 0) + (c.texts?.length ?? 0) + (c.buttons?.length ?? 0) + (c.fields?.length ?? 0);
-    const busy = document.querySelector('main [aria-busy="true"], main .animate-spin, main [role="progressbar"]') !== null || loadingBars() >= 2;
+    // A dialog is drawn outside main (a portal), so its loading counts too (Portify 2026-12-05).
+    const busy = document.querySelector(['main', '[role="dialog"]'].flatMap((at) => [`${at} [aria-busy="true"]`, `${at} .animate-spin`, `${at} [role="progressbar"]`]).join(', ')) !== null
+      || loadingBars() >= 2;
     const now = JSON.stringify(c);
     if (size > 0 && !busy && now === last) return;
     last = now;
@@ -290,7 +292,9 @@ async function readSteps(
     const r =
       step.verb === 'wait_for' ? await waitFor(target)
       : step.verb === 'look' ? (settled ? look(step.args) : (await settle(settleMs), (settled = true), look(step.args)))
-      : step.verb === 'watch' ? await watchClick(target)
+      // What a watch opened loads after the click (Portify 2026-12-05: the Test inbox read "Loading..."), so the look
+      // after it settles again.
+      : step.verb === 'watch' ? await watchClick(target).then((w) => ((settled = settleMs <= 0), w))
       // Only this page's errors: the session's list spans every page it read (and every fix since).
       : step.verb === 'console' ? ({ status: 'passed', evidence: { console: consoleSince(captureId, Math.floor(performance.timeOrigin)) } } as WalkOutcome)
       : ({ status: 'failed', error: `"${String(step.verb)}" is not a read step.` } as WalkOutcome);
