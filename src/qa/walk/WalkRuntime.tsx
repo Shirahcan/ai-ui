@@ -5,7 +5,7 @@ import { runTabStep } from './runner';
 import { pageControls, pageForJudge, screenWords, type ScreenWords } from './screen';
 import { shoot } from './shot';
 import { GuidedCard } from './GuidedCard';
-import { flows, readAutoplay, writeAutoplay } from './autoplay';
+import { flows, readAutoplay, startsWindow, writeAutoplay } from './autoplay';
 import { NoteComposer } from './NoteComposer';
 import { DemoBar } from './DemoBar';
 import { DemoEmails } from './DemoEmails';
@@ -228,7 +228,7 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
             setActing([String(aimed[0]), String(aimed[1])]);
             await new Promise((r) => setTimeout(r, SHOW_ACTION_MS));
           }
-          if (step.verb !== 'expect') lastAction.current = Date.now();
+          if (startsWindow(step)) lastAction.current = Date.now();
           let ran = await runTabStep(step, { adapter, walk: current, since: lastAction.current });
           // The step named something the page does not have: Porter repairs it in place from what the page offers,
           // and the walk carries on from here (owner 2026-12-01), instead of the whole walk starting again.

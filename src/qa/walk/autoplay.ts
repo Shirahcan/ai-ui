@@ -25,6 +25,19 @@ const MOMENTARY = ['toast', 'request', 'no_console_errors'];
 
 const KEY = 'qa-walk:autoplay';
 
+/** Steps that only read, wait or keep a value: the page does nothing because of them. */
+const READS = ['expect', 'wait_for', 'save', 'look', 'watch', 'console', 'say'];
+
+/**
+ * Whether this step starts a new "since" window for `expect request|toast|...` (Portify 2026-12-05). Only a step that
+ * acts does: `click "Save" -> wait_for "the note" -> expect request POST /notes` checks the request the click sent.
+ * Before this every non-expect step reset the window, so the wait between them hid the save, and a note that WAS saved
+ * read "The page sent no POST .../notes".
+ */
+export function startsWindow(step: WalkStep): boolean {
+  return !READS.includes(step.verb);
+}
+
 /** Whether this step is taken without waiting for Next. */
 export function flows(steps: WalkStep[], idx: number): boolean {
   const step = steps[idx];
