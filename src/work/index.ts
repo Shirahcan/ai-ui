@@ -9,6 +9,8 @@ export { WorkMapProposal } from './WorkMapProposal';
 export type { WorkMapDecision, WorkMapNode, WorkMapProposalProps } from './WorkMapProposal';
 export { WorkDraftReview } from './WorkDraftReview';
 export type { WorkDraft, WorkDraftAction, WorkDraftDecision, WorkDraftReviewProps } from './WorkDraftReview';
+export { WorkAuditFlags } from './WorkAuditFlags';
+export type { WorkAuditFlag, WorkAuditFlagStatus } from './WorkAuditFlags';
 export { GeneratedBadge } from './GeneratedBadge';
 export type { GeneratedState } from './GeneratedBadge';
 export { WorkModal } from './WorkModal';

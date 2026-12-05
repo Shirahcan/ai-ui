@@ -5,6 +5,7 @@
  */
 import * as React from 'react';
 import { GeneratedBadge } from './GeneratedBadge';
+import { WorkAuditFlags, type WorkAuditFlag } from './WorkAuditFlags';
 
 export interface WorkDraft {
   key: string;
@@ -12,7 +13,8 @@ export interface WorkDraft {
   description?: string;
   expectations?: { kind: string; text: string }[];
   walk?: { id: string; engine: string; script: string } | null;
-  audit?: { passed: boolean; needs_review?: boolean; findings?: string[] } | null;
+  /** `flags`: the judge's findings and what became of each (the flag loop); `findings` are the older plain list. */
+  audit?: { passed: boolean; needs_review?: boolean; findings?: string[]; flags?: WorkAuditFlag[] } | null;
 }
 
 export type WorkDraftAction = 'approve' | 'edit' | 'send_back';
@@ -79,7 +81,8 @@ export function WorkDraftReview({ drafts, summary, onDecide, noun = 'test' }: Wo
                   {d.expectations.map((e, i) => <li key={i}><span className="text-slate-400">{e.kind}:</span> {e.text}</li>)}
                 </ul>
               ) : null}
-              {d.audit?.findings && d.audit.findings.length && !d.audit.passed ? (
+              {d.audit?.flags && d.audit.flags.length ? <WorkAuditFlags flags={d.audit.flags} /> : null}
+              {!d.audit?.flags?.length && d.audit?.findings && d.audit.findings.length && !d.audit.passed ? (
                 <ul className="mt-1 space-y-0.5 text-[11px] text-red-700">
                   {d.audit.findings.map((f, i) => <li key={i}>{f}</li>)}
                 </ul>

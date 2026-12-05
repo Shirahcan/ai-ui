@@ -43,4 +43,18 @@ describe('reviewing drafts', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save walk' }));
     await waitFor(() => expect(onDecide).toHaveBeenCalledWith({ draft_ids: ['c1'], action: 'edit', edits: { w1: '# read: x\nas y' } }));
   });
+
+  it('shows each audit flag with the answer and the replay, the ones to weigh first', () => {
+    render(<WorkDraftReview onDecide={vi.fn()} drafts={[{ key: 'd1', title: 'A visitor opens a service', walk: { id: 'demo:1', engine: 'tab', script: 'as guest' },
+      audit: { passed: true, needs_review: true, flags: [
+        { id: 2, line: null, claim: 'It never checks the email.', status: 'maintained', worker_note: 'No walk can read that inbox.', rounds: 0 },
+        { id: 1, line: 4, claim: 'No evidence for the button.', status: 'verified', worker_note: 'Named it exactly.', replay_note: 'Line 4 is on page #3.', rounds: 1 },
+      ] } }]} />);
+    expect(screen.getByText('The auditor raised 2 flags; 1 fixed and confirmed')).toBeTruthy();
+    const items = screen.getByRole('list', { name: 'Audit flags' }).querySelectorAll('li');
+    expect(items[0]!.textContent).toContain('Stands: for you to weigh');
+    expect(items[0]!.textContent).toContain('Why it could not be fixed: No walk can read that inbox.');
+    expect(items[1]!.textContent).toContain('Fixed and confirmed');
+    expect(items[1]!.textContent).toContain("The auditor's replay: Line 4 is on page #3.");
+  });
 });
