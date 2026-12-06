@@ -1,0 +1,111 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+/** Plan walk-sync-journal 01 (owner 2026-12-06): the journal survives a load, keeps every text, and never drops an open entry. */
+type Journal = typeof import('../src/qa/walk/journal');
+
+/** A fresh copy of the module, as a full page load gives: memory is gone, sessionStorage is not. */
+async function fresh(): Promise<Journal> {
+  vi.resetModules();
+  return import('../src/qa/walk/journal');
+}
+
+beforeEach(() => {
+  sessionStorage.clear();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('the walk journal', () => {
+  it('records nothing while no walk is live', async () => {
+    const j = await fresh();
+    expect(j.begin('flash', { text: 'Saved' })).toBe('');
+    expect(j.journal()).toEqual([]);
+  });
+
+  it('keeps a toast\'s every text, its tone and how long it showed', async () => {
+    const j = await fresh();
+    j.openJournal('w-1');
+    const id = j.begin('flash', { text: 'Saving...', tone: 'loading', at: 1000 });
+    j.update(id, { text: 'Saving...' }); // the same text twice is kept once
+    j.update(id, { text: 'Saved', tone: 'success' });
+    j.end(id, 1800);
+    j.end(id, 9999); // ending twice keeps the first time
+
+    const entry = j.journal()[0]!;
+    expect(entry.text).toEqual(['Saving...', 'Saved']);
+    expect(entry.tone).toBe('success');
+    expect(j.duration(entry)).toBe(800);
+  });
+
+  it('survives a full page load for the same walk, and is never another walk\'s', async () => {
+    let j = await fresh();
+    j.openJournal('w-1');
+    j.setJournalStep(3);
+    const id = j.begin('request', { data: { method: 'POST', path: '/api/x' } });
+    j.flushJournal();
+
+    j = await fresh(); // the page reloaded
+    j.openJournal('w-1');
+    expect(j.open('request').map((e) => e.id)).toEqual([id]);
+    expect(j.forStep(3, 'request')).toHaveLength(1);
+    j.end(id, Date.now(), { data: { status: 200 } });
+    expect(j.journal()[0]?.data).toEqual({ method: 'POST', path: '/api/x', status: 200 });
+
+    j = await fresh();
+    j.openJournal('w-2');
+    expect(j.journal()).toEqual([]);
+  });
+
+  it('attributes each entry to the step that was running when it began', async () => {
+    const j = await fresh();
+    j.openJournal('w-1');
+    j.begin('load');
+    j.setJournalStep(0);
+    j.begin('request');
+    j.setJournalStep(1);
+    j.begin('flash', { text: 'Sent' });
+    expect(j.journal().map((e) => e.step)).toEqual([null, 0, 1]);
+    expect(j.forStep(1).map((e) => e.kind)).toEqual(['flash']);
+  });
+
+  it('drops the oldest ended entries over the window, never an open one', async () => {
+    const j = await fresh();
+    j.openJournal('w-1');
+    const first = j.begin('request', { at: 1 }); // still in flight: must stay
+    for (let i = 0; i < j.JOURNAL_MAX_PER_KIND + 5; i++) j.begin('request', { at: 10 + i, ended: 11 + i });
+    const kept = j.journal().filter((e) => e.kind === 'request');
+    expect(kept).toHaveLength(j.JOURNAL_MAX_PER_KIND);
+    expect(kept.some((e) => e.id === first)).toBe(true);
+    expect(kept.some((e) => e.at === 10)).toBe(false); // the oldest ended one went first
+  });
+
+  it('caps the whole record across kinds', async () => {
+    const j = await fresh();
+    j.openJournal('w-1');
+    const kinds = ['flash', 'request', 'query', 'push', 'console'] as const;
+    for (const kind of kinds) for (let i = 0; i < j.JOURNAL_MAX_PER_KIND; i++) j.begin(kind, { at: i, ended: i + 1 });
+    expect(j.journal().length).toBeLessThanOrEqual(j.JOURNAL_MAX);
+  });
+
+  it('reads what began since a moment, by kind', async () => {
+    const j = await fresh();
+    j.openJournal('w-1');
+    j.begin('flash', { text: 'Old', at: 100, ended: 200 });
+    j.begin('flash', { text: 'New', at: 500 });
+    j.begin('request', { at: 600 });
+    expect(j.since(400, 'flash').map((e) => e.text)).toEqual([['New']]);
+    expect(j.since(400)).toHaveLength(2);
+  });
+
+  it('forgets the walk when it is closed', async () => {
+    const j = await fresh();
+    j.openJournal('w-1');
+    j.begin('flash', { text: 'x' });
+    j.flushJournal();
+    j.closeJournal('w-1');
+    expect(j.journalOpen()).toBe(false);
+    expect(sessionStorage.getItem('qa-walk:journal:w-1')).toBeNull();
+  });
+});
