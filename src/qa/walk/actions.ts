@@ -5,6 +5,7 @@
  */
 import { find, insideRole, isClickable, nameOf, nearby, norm, otherKind, visible, waitFind } from './targets';
 import type { WalkOutcome, WalkTarget } from './types';
+import { since as journalSince } from './journal';
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -279,6 +280,32 @@ export async function press(key: string): Promise<WalkOutcome> {
   // Enter in a form field submits its form, as a browser would for a real key.
   if (go && key === 'Enter' && el instanceof HTMLInputElement && el.form) el.form.requestSubmit();
   return passed({ pressed: key, on: el.tagName.toLowerCase() });
+}
+
+/** How long `wait_for event` waits for a push before it fails (a bound, never a verdict). */
+export const EVENT_WAIT_MS = 60_000;
+
+/**
+ * `wait_for event "<name>" [on "<channel>"]` (qa-kit 0.43.0, plan walk-sync-journal 06): a live push the tab RECEIVED
+ * after `since` (the last action), read from the journal, so a push that arrived before this step began still counts.
+ * The app reports pushes through `tapPush`.
+ */
+export async function waitForEvent(event: string, channel: string | null, since: number, bound = EVENT_WAIT_MS): Promise<WalkOutcome> {
+  const started = Date.now();
+  const hit = () =>
+    journalSince(since, 'push').find((p) => p.data?.event === event && (channel === null || String(p.data?.channel ?? '') === channel));
+  for (;;) {
+    const found = hit();
+    if (found) return passed({ event, channel: String(found.data?.channel ?? ''), arrived_after_ms: Math.max(0, found.at - since) });
+    if (Date.now() - started >= bound) break;
+    await sleep(100);
+  }
+  const heard = [...new Set(journalSince(since, 'push').map((p) => `${String(p.data?.event ?? '')} on ${String(p.data?.channel ?? '')}`))];
+  return {
+    status: 'failed',
+    evidence: { looked_for: channel ? `${event} on ${channel}` : event, heard },
+    error: `No ${event} arrived${channel ? ` on ${channel}` : ''} in ${Math.round(bound / 1000)} s.` + (heard.length ? ` The page heard: ${heard.join(', ')}.` : ' The page heard no live updates at all.'),
+  };
 }
 
 export async function waitFor(target: WalkTarget): Promise<WalkOutcome> {

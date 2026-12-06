@@ -249,8 +249,9 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
           if (ready.how === 'app' && ran.status !== 'failed') ran = { ...ran, evidence: { ...ran.evidence, page_ready_ms: ready.waited_ms } };
           // An action is done when the page has TAKEN it (plan walk-sync-journal 03): its requests answered, the app
           // idle, the page still. The next check then reads the page once, never racing the click's effect. Opening a
-          // page in the app is an action too: its data arrives after the address changes.
-          if ((ACTIONS.includes(step.verb) || step.verb === 'goto') && ran.status === 'passed') {
+          // page in the app is an action too: its data arrives after the address changes. So is a wait that ended on a
+          // live push: the app re-reads its data when one arrives.
+          if ((ACTIONS.includes(step.verb) || step.verb === 'goto' || step.verb === 'wait_for') && ran.status === 'passed') {
             const settled = await settle(idx);
             ran = settled.settled
               ? { ...ran, evidence: { ...ran.evidence, settled_ms: settled.waited_ms } }

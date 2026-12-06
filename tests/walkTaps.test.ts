@@ -134,6 +134,29 @@ describe('flashes, dialogs, validation and pushes at the source (plan walk-sync-
   });
 });
 
+describe('wait_for event (qa-kit 0.43.0, plan walk-sync-journal 06)', () => {
+  it('passes on a push received since the last action, even one that came before the step, on the named channel', async () => {
+    const { taps } = await fresh('w-event');
+    const actions = await import('../src/qa/walk/actions');
+    const since = Date.now();
+    taps.tapPush('private-case.c-2', 'message.sent'); // another case: never counts when a channel is named
+    taps.tapPush('private-case.c-1', 'message.sent');
+    const out = await actions.waitForEvent('message.sent', 'private-case.c-1', since, 500);
+    expect(out).toMatchObject({ status: 'passed', evidence: { event: 'message.sent', channel: 'private-case.c-1' } });
+  });
+
+  it('waits for a push still to come, and fails naming what it heard when none arrives', async () => {
+    const { taps } = await fresh('w-event-late');
+    const actions = await import('../src/qa/walk/actions');
+    const since = Date.now();
+    setTimeout(() => taps.tapPush('private-case.c-1', 'status.changed'), 150);
+    expect((await actions.waitForEvent('status.changed', null, since, 2000)).status).toBe('passed');
+    const none = await actions.waitForEvent('message.sent', null, since, 300);
+    expect(none.status).toBe('failed');
+    expect(none.error).toContain('No message.sent arrived in 0 s. The page heard: status.changed on private-case.c-1.');
+  });
+});
+
 describe('what leaves the page (plan walk-sync-journal 05c)', () => {
   it('journals a copy, a new tab and a download, and changes none of them', async () => {
     vi.resetModules();

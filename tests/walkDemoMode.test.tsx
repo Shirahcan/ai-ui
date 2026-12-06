@@ -212,15 +212,16 @@ describe('WalkRuntime in demo mode', () => {
     await act(async () => {
       render(<WalkRuntime adapter={adapter} pollMs={30} />);
     });
-    await waitFor(() => expect(screen.getByText('The client pays by card')).toBeTruthy());
+    // The goto settles the page first (plan walk-sync-journal 04a): the caption comes a quiet beat later.
+    await waitFor(() => expect(screen.getByText('The client pays by card')).toBeTruthy(), { timeout: 3000 });
     await waitFor(() => expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(false));
 
     fireEvent.keyDown(window, { key: 'ArrowRight' });
     await waitFor(() => expect(screen.getByText('The payment is in')).toBeTruthy(), { timeout: 4000 });
     fireEvent.keyDown(window, { key: 'ArrowLeft' });
-    expect(screen.getByText(/earlier, step 1 of 2/)).toBeTruthy();
+    await waitFor(() => expect(screen.getByText(/earlier, step 1 of 2/)).toBeTruthy());
     fireEvent.keyDown(window, { key: 'ArrowRight' });
-    expect(screen.getByText('The payment is in')).toBeTruthy();
+    await waitFor(() => expect(screen.getByText('The payment is in')).toBeTruthy());
 
     fireEvent.keyDown(window, { key: ' ' });
     expect(screen.getByRole('button', { name: 'Resume' })).toBeTruthy();
