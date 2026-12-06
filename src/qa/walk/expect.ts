@@ -7,14 +7,15 @@
  *  - STATE checks (text, link_to, visible, disabled, enabled, field) ask what the page shows NOW. They never wait: the
  *    runtime settles the page after every action and on every new page, so each is read ONCE, and `not` simply flips
  *    the answer. A "wait up to 10 s" passed `expect text` the moment stale words were still there.
- *  - EVENT checks (toast, request, console_errors) ask whether something HAPPENED since the last action.
+ *  - EVENT checks (toast, request, console_errors) ask whether something HAPPENED since the last action. They read the
+ *    walk journal (04b), never the live page: a toast that came and went before the walk looked is still there, with
+ *    every text it showed and how long it showed.
  */
-import { missing, sleep } from './actions';
-import { MESSAGES, appearedAt, consoleErrors, messagesSince, requestsSince, stillSending } from './capture';
+import { missing } from './actions';
+import { consoleErrors } from './capture';
+import { duration, since as journalSince, type JournalEntry } from './journal';
 import { find as findTarget, nearby, norm } from './targets';
 import type { WalkOutcome, WalkTarget } from './types';
-
-const WAIT = 10000;
 
 /** The page's words, never the walk's own overlay (it shows the step being checked, words and all). */
 function pageText(): string {
@@ -72,23 +73,6 @@ function namedSectionOf(words: string): string | null {
   // The innermost one: a labelled block inside a labelled page section names the block.
   const inner = holders.find((el) => !holders.some((o) => o !== el && el.contains(o)));
   return inner?.getAttribute('aria-label')?.trim() || null;
-}
-
-/** Messages the page showed as a REPLY: a standing banner (there before the walk began) never counts. */
-const toasts = (since = 0) => {
-  const now = Array.from(document.querySelectorAll(MESSAGES)).filter((t) => !t.closest('[data-walk-overlay]') && (t.matches('[data-sonner-toast]') || appearedAt(t) > 0));
-  // ...and the replies that came and went since the walk's last action (a toast lasts a few seconds).
-  const gone = since > 0 ? messagesSince(since).filter((t) => !now.includes(t)) : [];
-  return [...now, ...gone];
-};
-
-async function until(test: () => boolean, ms = WAIT): Promise<boolean> {
-  const end = Date.now() + ms;
-  for (;;) {
-    if (test()) return true;
-    if (Date.now() >= end) return false;
-    await sleep(200);
-  }
 }
 
 export interface ExpectContext {
@@ -273,16 +257,25 @@ export async function expectTab(args: Record<string, unknown>, ctx: ExpectContex
   return flipped.status === 'failed' ? { ...flipped, error: happened(what, out) ?? flipped.error } : flipped;
 }
 
-async function checkEvent(args: Record<string, unknown>, ctx: ExpectContext): Promise<WalkOutcome> {
+/** A flash as a tester reads it: every text in order ("Saving... -> Saved"). */
+const shownAs = (f: JournalEntry) => (f.text ?? []).join(' -> ');
+
+/** A request as a tester reads it, answered or not. */
+const sentAs = (r: JournalEntry) =>
+  `${String(r.data?.method ?? '')} ${String(r.data?.path ?? '')} -> ${r.ended === undefined ? 'no answer yet' : String(r.data?.status ?? '')}`;
+
+function checkEvent(args: Record<string, unknown>, ctx: ExpectContext): WalkOutcome {
   const what = String(args.what);
   switch (what) {
     case 'toast': {
       const words = String(args.words);
-      const hit = () => toasts(ctx.since).some((t) => norm(t.textContent).includes(norm(words)));
-      if (await until(hit)) return { status: 'passed', evidence: { toast: words } };
-      // A toast's title and description are separate nodes: join their words with a space ("Request sent. We'll email you").
-      const words_of = (t: Element) => Array.from(t.querySelectorAll('*')).filter((n) => n.children.length === 0).map((n) => (n.textContent ?? '').trim()).filter(Boolean).join(' ') || (t.textContent ?? '').trim();
-      const shown = [...new Set(toasts(ctx.since).map(words_of).filter(Boolean))];
+      const flashes = journalSince(ctx.since, 'flash');
+      // Any text the message showed counts, so "Saving..." that became "Saved" is found by either.
+      const hit = flashes.find((f) => (f.text ?? []).some((t) => norm(t).includes(norm(words))));
+      if (hit) {
+        return { status: 'passed', evidence: { toast: words, showed: hit.text ?? [], shown_ms: duration(hit), ...(hit.tone ? { tone: hit.tone } : {}) } };
+      }
+      const shown = [...new Set(flashes.map(shownAs).filter(Boolean))];
       // The words may be on the page as an inline notice: then the WALK expected the wrong kind of thing, not the product.
       const inline = pageText().includes(norm(words));
       return {
@@ -298,25 +291,29 @@ async function checkEvent(args: Record<string, unknown>, ctx: ExpectContext): Pr
       const method = String(args.method);
       const path = String(args.path);
       const status = Number(args.status);
-      const match = () => requestsSince(ctx.since).filter((r) => r.method === method && r.path.includes(path));
-      const wanted = (r: { method: string; path: string }) => r.method === method && r.path.includes(path);
-      await until(() => match().length > 0);
-      // Still on its way: wait for the answer (up to a minute) rather than call a slow request a missing one.
-      if (match().length === 0 && stillSending(wanted)) await until(() => match().length > 0 || !stillSending(wanted), 60_000);
-      const hits = match();
+      // Sent since the last action began: the click's own request, never an earlier one with the same address.
+      const sent = journalSince(ctx.since, 'request');
+      const hits = sent.filter((r) => r.data?.method === method && String(r.data?.path ?? '').includes(path));
       const last = hits[hits.length - 1];
       if (!last) {
-        const sent = requestsSince(ctx.since).filter((r) => r.method !== 'GET').map((r) => `${r.method} ${r.path} -> ${r.status}`);
-        return { status: 'failed', evidence: { looked_for: `${method} …${path}`, sent }, error: `The page sent no ${method} …${path}.` };
+        return { status: 'failed', evidence: { looked_for: `${method} …${path}`, sent: sent.filter((r) => r.data?.method !== 'GET').map(sentAs) },
+          error: `The page sent no ${method} …${path}.` };
       }
-      return last.status === status
-        ? { status: 'passed', evidence: { request: `${last.method} ${last.path} -> ${last.status}` } }
-        : { status: 'failed', evidence: { request: `${last.method} ${last.path} -> ${last.status}` }, error: `${last.method} ${last.path} answered ${last.status}, not ${status}.` };
+      // The action already settled, and settle waits on every request its step sent: one still open is a real fault.
+      if (last.ended === undefined) {
+        return { status: 'failed', evidence: { request: sentAs(last), waited_ms: duration(last) }, error: `${method} ${String(last.data?.path ?? '')} was sent and never answered.` };
+      }
+      const got = Number(last.data?.status);
+      return got === status
+        ? { status: 'passed', evidence: { request: sentAs(last), took_ms: duration(last) } }
+        : { status: 'failed', evidence: { request: sentAs(last) }, error: `${method} ${String(last.data?.path ?? '')} answered ${got}, not ${status}.` };
     }
     case 'console_errors': {
       const errors = consoleErrors(ctx.walkId);
+      // The steps they came in (from the journal), so a judge can tell which step caused each.
+      const steps = [...new Set(journalSince(0, 'console').map((e) => e.step).filter((s): s is number => s !== null))];
       return errors.length > 0
-        ? { status: 'passed', evidence: { console_errors: errors.slice(0, 10) } }
+        ? { status: 'passed', evidence: { console_errors: errors.slice(0, 10), ...(steps.length ? { in_steps: steps } : {}) } }
         : { status: 'failed', evidence: {}, error: 'The console has no errors.' };
     }
     default:

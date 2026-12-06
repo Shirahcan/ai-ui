@@ -2,19 +2,42 @@ import { describe, expect, it } from 'vitest';
 import { expectTab } from '../src/qa/walk/expect';
 import { installCapture } from '../src/qa/walk/capture';
 
-describe('a slow request is waited for, never called missing (2026-12-01)', () => {
-  it('keeps waiting while a matching request is still on its way', async () => {
-    // The page's own fetch, answering after the 10s wait (an instalment request that notifies every admin).
-    window.fetch = (() => new Promise<Response>((resolve) => setTimeout(() => resolve(new Response('{}', { status: 200 })), 11_500))) as typeof fetch;
+/** The page's fetch, faked ONCE (the capture wraps whatever fetch it finds the first time it installs). */
+let respond: () => Promise<Response> = () => Promise.resolve(new Response('{}', { status: 200 }));
+window.fetch = (() => respond()) as typeof fetch;
+
+describe('a slow request is never called missing (2026-12-01; plan walk-sync-journal 04b)', () => {
+  it('is in the journal from the moment it is sent, and is read once it has answered', async () => {
+    // Answering late (an instalment request that notifies every admin). Settle waits for it; the check reads what the
+    // journal holds.
+    respond = () => new Promise<Response>((resolve) => setTimeout(() => resolve(new Response('{}', { status: 200 })), 300));
     installCapture('w-slow');
     const since = Date.now();
-    void window.fetch('/api/proxy/v1/client/cases/c1/journey/instalment-unlock-request', { method: 'POST' });
+    const sent = window.fetch('/api/proxy/v1/client/cases/c1/journey/instalment-unlock-request', { method: 'POST' });
+    const args = { what: 'request', method: 'POST', path: '/instalment-unlock-request', status: 200 };
 
-    const out = await expectTab({ what: 'request', method: 'POST', path: '/instalment-unlock-request', status: 200 }, { walkId: 'w-slow', since });
+    const early = await expectTab(args, { walkId: 'w-slow', since });
+    expect(early.status).toBe('failed');
+    expect(early.error).toContain('was sent and never answered');
 
+    await sent;
+    const out = await expectTab(args, { walkId: 'w-slow', since });
     expect(out.status).toBe('passed');
     expect(out.evidence).toMatchObject({ request: 'POST /api/proxy/v1/client/cases/c1/journey/instalment-unlock-request -> 200' });
-  }, 30_000);
+  });
+
+  it('matches the request the last action sent, never an earlier one to the same address', async () => {
+    let answer = 422;
+    respond = () => Promise.resolve(new Response('{}', { status: answer }));
+    installCapture('w-two');
+    await window.fetch('/api/approve', { method: 'POST' }); // an earlier click, refused
+    await new Promise((r) => setTimeout(r, 5));
+    const since = Date.now();
+    answer = 200;
+    await window.fetch('/api/approve', { method: 'POST' });
+    const out = await expectTab({ what: 'request', method: 'POST', path: '/api/approve', status: 200 }, { walkId: 'w-two', since });
+    expect(out.status).toBe('passed');
+  });
 });
 
 describe('browser notices are not page errors (2026-12-01)', () => {

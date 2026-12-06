@@ -72,6 +72,33 @@ describe('a toast that came and went still counts (2026-12-01: "Request sent" sh
 
     expect(out.status).toBe('passed');
   });
+
+  it('knows how long a flash showed and every text it showed (plan walk-sync-journal 04b)', async () => {
+    document.body.innerHTML = '<main><p>Payment</p></main>';
+    installCapture('w-flash');
+    const since = Date.now();
+    const toast = document.createElement('li');
+    toast.setAttribute('data-sonner-toast', '');
+    toast.setAttribute('data-type', 'loading');
+    toast.innerHTML = '<div>Saving...</div>';
+    document.body.appendChild(toast);
+    await new Promise((r) => setTimeout(r, 30));
+    toast.setAttribute('data-type', 'error');
+    toast.innerHTML = '<div>Could not save</div><div>Try again</div>';
+    await new Promise((r) => setTimeout(r, 200));
+    toast.remove();
+    await new Promise((r) => setTimeout(r, 30));
+
+    const failed = await expectTab({ what: 'toast', words: 'Could not save' }, { walkId: 'w-flash', since });
+    expect(failed.status).toBe('passed');
+    expect(failed.evidence).toMatchObject({ showed: ['Saving...', 'Could not save Try again'], tone: 'error' });
+    expect(Number(failed.evidence?.shown_ms)).toBeGreaterThanOrEqual(200);
+
+    // "Saved" never showed: a miss says what the message did say, in order.
+    const saved = await expectTab({ what: 'toast', words: 'Saved' }, { walkId: 'w-flash', since });
+    expect(saved.status).toBe('failed');
+    expect(saved.error).toContain('It said: Saving... -> Could not save Try again.');
+  });
 });
 
 describe('words inside one banner (2026-12-01)', () => {

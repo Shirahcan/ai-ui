@@ -4,17 +4,9 @@
  * what they return. Console errors are kept per walk in sessionStorage, so "since the walk started" survives the full
  * reload an impersonation does.
  */
-import { begin, closeJournal, end, openJournal } from './journal';
+import { begin, closeJournal, end, openJournal, update } from './journal';
 import { recordLoad } from './pageLoad';
 
-export interface SeenRequest {
-  method: string;
-  path: string;
-  status: number;
-  at: number;
-}
-
-const requests: SeenRequest[] = [];
 let installed = false;
 let walkId: string | null = null;
 
@@ -29,9 +21,9 @@ function pathOf(url: string): string {
 }
 
 /**
- * Requests sent and not answered yet. A request is SEEN only when it answers, so a slow one (an instalment request
- * that notifies every admin took longer than the wait, 2026-12-01: the button still read "Sending...") looked like no
- * request at all. An expectation keeps waiting while a matching one is still on its way.
+ * Requests sent and not answered yet, each with its journal entry. The journal holds every request from send to answer
+ * (plan walk-sync-journal 04b), so a slow one (2026-12-01: an instalment request that notifies every admin) is an open
+ * entry settle waits on, never a missing request.
  */
 const inFlight = new Map<number, { method: string; path: string; entry: string }>();
 let nextFlight = 0;
@@ -51,17 +43,6 @@ function answered(flight: number | null, status: number): void {
   const f = inFlight.get(flight);
   inFlight.delete(flight);
   if (f?.entry) end(f.entry, Date.now(), { data: { status } });
-}
-
-/** Whether a request matching the test is still on its way. */
-export function stillSending(test: (r: { method: string; path: string }) => boolean): boolean {
-  for (const r of inFlight.values()) if (test(r)) return true;
-  return false;
-}
-
-function seen(method: string, url: string, status: number): void {
-  requests.push({ method: method.toUpperCase(), path: pathOf(url), status, at: Date.now() });
-  if (requests.length > 300) requests.splice(0, requests.length - 300);
 }
 
 /**
@@ -86,6 +67,9 @@ function keepError(args: unknown[]): void {
   if (Date.now() <= blockedUntil) return;
   const said = args.map((a) => (a instanceof Error ? a.message : typeof a === 'string' ? a : JSON.stringify(a))).join(' ');
   if (NOT_A_FAULT.some((re) => re.test(said.trim()))) return;
+  // In the journal too, against the step it came in, so a judge can tell which step caused it.
+  const now = Date.now();
+  begin('console', { text: said.slice(0, 500), tone: 'error', at: now, ended: now });
   try {
     const list = JSON.parse(sessionStorage.getItem(KEY(walkId)) ?? '[]') as string[];
     list.push(said.slice(0, 500));
@@ -116,38 +100,59 @@ export function consoleSince(id: string, since: number): string[] {
   }
 }
 
-/** A message (toast, status, alert) and when it first appeared; one already standing when the walk began is 0. */
+/** What the page shows as a message: a toast, a status line, an alert. */
 export const MESSAGES = '[data-sonner-toast], [role=status], [role=alert], .toast, [data-radix-toast-viewport] li';
-const firstSeen = new WeakMap<Element, number>();
+
 /**
- * Every message that APPEARED while the walk ran, kept after it is gone: a toast shows for a few seconds, and the walk
- * records a step and keeps a screenshot before it looks (2026-12-01: "Request sent" was shown and then missed).
- * A removed element keeps its text, so it is read when the walk looks. The last 50 only.
+ * Flashes (plan walk-sync-journal 04b, owner 2026-12-06: "they should report the following: on init, duration, on
+ * destruct"). Every message that APPEARS while the walk runs is a `flash` entry in the journal: when it appeared, every
+ * text it showed ("Saving..." then "Saved"), its tone, and when it went. A toast shown for a second and gone before the
+ * walk looks is still known. This DOM watch is the FALLBACK source: an app tap (Portify's toast libraries) reports
+ * flashes it knows directly. A message already standing when the walk began (an impersonation banner) is no flash.
  */
-const appeared: Array<{ el: Element; at: number }> = [];
+const standing = new WeakSet<Element>();
+const showing = new Map<Element, string>();
 
-function note(el: Element, at: number): void {
-  if (firstSeen.has(el)) return;
-  firstSeen.set(el, at);
-  if (at > 0) {
-    appeared.push({ el, at });
-    if (appeared.length > 50) appeared.shift();
+/** The words a message shows: its title and description are separate nodes, joined with a space. */
+export function messageWords(el: Element): string {
+  const leaves = Array.from(el.querySelectorAll('*'))
+    .filter((n) => n.children.length === 0)
+    .map((n) => (n.textContent ?? '').trim())
+    .filter(Boolean);
+  return (leaves.length ? leaves.join(' ') : (el.textContent ?? '')).replace(/\s+/g, ' ').trim();
+}
+
+const TONES = ['success', 'error', 'warning', 'info', 'loading'] as const;
+
+function toneOf(el: Element): (typeof TONES)[number] | undefined {
+  const said = el.getAttribute('data-type') ?? '';
+  return (TONES as readonly string[]).includes(said) ? (said as (typeof TONES)[number]) : undefined;
+}
+
+function noteFlash(el: Element): void {
+  if (standing.has(el) || showing.has(el) || el.closest('[data-walk-overlay]')) return;
+  const tone = toneOf(el);
+  const id = begin('flash', { text: messageWords(el), ...(tone ? { tone } : {}), data: { source: 'page' } });
+  if (id) showing.set(el, id);
+}
+
+function noteMessages(root: ParentNode, seen: (el: Element) => void): void {
+  if (root instanceof Element && root.matches(MESSAGES)) seen(root);
+  root.querySelectorAll?.(MESSAGES).forEach(seen);
+}
+
+/** Every flash still showing: a new text is added to its record, and one no longer on the page has ended. */
+function followFlashes(): void {
+  const now = Date.now();
+  for (const [el, id] of showing) {
+    if (!el.isConnected) {
+      end(id, now);
+      showing.delete(el);
+      continue;
+    }
+    const tone = toneOf(el);
+    update(id, { text: messageWords(el), ...(tone ? { tone } : {}) });
   }
-}
-
-function noteMessages(root: ParentNode, at: number): void {
-  if (root instanceof Element && root.matches(MESSAGES)) note(root, at);
-  root.querySelectorAll?.(MESSAGES).forEach((el) => note(el, at));
-}
-
-/** The messages that appeared at or after `since` (ms), whether or not they are still on the page. */
-export function messagesSince(since: number): Element[] {
-  return appeared.filter((m) => m.at >= since).map((m) => m.el);
-}
-
-/** When this message first appeared (ms), 0 when it was already on the page as the walk began (a standing banner). */
-export function appearedAt(el: Element): number {
-  return firstSeen.get(el) ?? 0;
 }
 
 export function installCapture(forWalk: string): void {
@@ -161,12 +166,12 @@ export function installCapture(forWalk: string): void {
 
   // Plan walk-reliability 03: a missed toast once listed the standing "You're impersonating" banner as what the page
   // "said". Messages present now are standing; one that appears later is a reply to something the walk did.
-  noteMessages(document, 0);
+  noteMessages(document, (el) => standing.add(el));
   if (typeof MutationObserver !== 'undefined') {
     new MutationObserver((changes) => {
-      const at = Date.now();
-      for (const c of changes) c.addedNodes.forEach((n) => n instanceof Element && noteMessages(n, at));
-    }).observe(document.body, { childList: true, subtree: true });
+      for (const c of changes) c.addedNodes.forEach((n) => n instanceof Element && noteMessages(n, noteFlash));
+      if (showing.size) followFlashes();
+    }).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['data-type'] });
   }
 
   const realFetch = window.fetch.bind(window);
@@ -178,7 +183,6 @@ export function installCapture(forWalk: string): void {
     try {
       const res = await realFetch(input, init);
       status = res.status;
-      seen(method, url, res.status);
       return res;
     } finally {
       answered(flight, status);
@@ -186,14 +190,12 @@ export function installCapture(forWalk: string): void {
   };
 
   const open = XMLHttpRequest.prototype.open;
-  XMLHttpRequest.prototype.open = function (this: XMLHttpRequest & { __walk?: [string, string] }, method: string, url: string | URL, ...rest: unknown[]) {
-    this.__walk = [method, String(url)];
+  XMLHttpRequest.prototype.open = function (this: XMLHttpRequest, method: string, url: string | URL, ...rest: unknown[]) {
     let flight: number | null = null;
     this.addEventListener('loadstart', () => { flight = started(method, String(url)); });
     this.addEventListener('loadend', () => {
       answered(flight, this.status);
       flight = null;
-      if (this.__walk) seen(this.__walk[0], this.__walk[1], this.status);
     });
     return (open as (...a: unknown[]) => void).call(this, method, url, ...rest);
   } as typeof XMLHttpRequest.prototype.open;
@@ -205,11 +207,6 @@ export function installCapture(forWalk: string): void {
   };
   window.addEventListener('error', (e) => keepError([e.message]));
   window.addEventListener('unhandledrejection', (e) => keepError([e.reason instanceof Error ? e.reason.message : String(e.reason)]));
-}
-
-/** Requests seen since `since` (ms), newest last. */
-export function requestsSince(since: number): SeenRequest[] {
-  return requests.filter((r) => r.at >= since);
 }
 
 export function consoleErrors(id: string): string[] {
