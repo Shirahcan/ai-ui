@@ -85,6 +85,22 @@ describe('WalkRuntime', () => {
     expect(adapter.actAs).not.toHaveBeenCalled();
   });
 
+  it('says a written walk waits for the person\'s review, not that it could not be written (2026-12-06)', async () => {
+    const adapter: WalkAdapter = {
+      live: vi.fn(async () => ({ walk: null, writing: { unit_key: 'k', engine: 'api' as const, state: 'review' as const,
+        error: 'The audit left questions only you can settle. Open the work card to approve it.', session_id: 's1' } })),
+      record: vi.fn(), stop: vi.fn(), specimen: vi.fn(), navigate: vi.fn(), whoAmI: () => 'admin@example.com', actAs: vi.fn(),
+    };
+
+    await act(async () => {
+      render(<WalkRuntime adapter={adapter} pollMs={50} />);
+    });
+
+    await waitFor(() => expect(screen.getByText('The walk needs your review')).toBeTruthy());
+    expect(screen.queryByText('Porter could not write the walk')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy();
+  });
+
   it('switches to the person the walk acts as before taking a step', async () => {
     const walk: Walk = {
       id: 'w2', unit_key: 'k', engine: 'tab', status: 'running', cursor: 1, steps: [step(1, 'as', { person: 'x' }, 'both'), step(2, 'click', { target: ['button', 'Go'] })],

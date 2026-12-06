@@ -61,12 +61,17 @@ export interface Walk {
   ended_at: string | null;
 }
 
-/** While Porter writes a walk (or could not). */
+/**
+ * While Porter writes a walk (or could not). `review`: written, but its audit left questions only a person can settle;
+ * the walk waits on its work card for Approve / Edit / Send back and runs once approved (2026-12-06).
+ */
 export interface WalkWriting {
   unit_key: string;
   engine: 'api' | 'tab';
-  state: 'writing' | 'failed';
+  state: 'writing' | 'failed' | 'review';
   error: string | null;
+  /** The work session writing it, when the product writes walks in one (its card is where a review happens). */
+  session_id?: string | null;
 }
 
 export interface WalkOutcome {

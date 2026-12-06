@@ -710,10 +710,12 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
         </>
       ) : writing ? (
         <>
-          <p className="font-semibold text-slate-900">{writing.state === 'writing' ? 'Porter is writing the walk' : 'Porter could not write the walk'}</p>
+          <p className="font-semibold text-slate-900">
+            {writing.state === 'writing' ? 'Porter is writing the walk' : writing.state === 'review' ? 'The walk needs your review' : 'Porter could not write the walk'}
+          </p>
           <p className="mt-1 text-xs text-slate-500">{title(writing.unit_key)}</p>
-          {writing.error ? <p className="mt-2 text-xs text-red-700">{writing.error}</p> : null}
-          {writing.state === 'failed' ? (
+          {writing.error ? <p className={`mt-2 text-xs ${writing.state === 'review' ? 'text-slate-700' : 'text-red-700'}`}>{writing.error}</p> : null}
+          {writing.state === 'failed' || writing.state === 'review' ? (
             <button type="button" onClick={() => setHidden(true)} className="mt-3 whitespace-nowrap rounded-full bg-slate-900/5 px-3 py-1.5 text-xs font-medium text-slate-700 outline-none hover:bg-slate-900/10">
               Close
             </button>
