@@ -18,6 +18,9 @@ export { GuidedCard } from './walk/GuidedCard';
 export { NoteComposer } from './walk/NoteComposer';
 export type { WalkRuntimeProps } from './walk/WalkRuntime';
 export { onServer as walkStepOnServer } from './walk/types';
+// How the tab fills a walk's {name}: exported so Portify runs it over qa-kit's resources/bwl/fill-cases.json (the
+// server's Bwl::fill runs the same file), so the two engines never fill differently (audit 2026-12-06, finding 7).
+export { fill as walkFill } from './walk/types';
 export { readPage, settle } from './walk/read';
 export { WALK_OWN_HEADER } from './walk/capture';
 export { tapApp, tapDialog, tapFlash, tapFlashGone, tapFlashSource, tapPush, tapRoute, tapSession, tapValidation } from './walk/taps';

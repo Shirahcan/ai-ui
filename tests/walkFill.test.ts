@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { fill } from '../src/qa/walk/types';
+import { walkFill } from '../src/qa';
+import shared from './fixtures/bwl-fill-cases.json';
+
+/**
+ * The tab's half of the fill contract: a byte-identical copy of qa-kit's resources/bwl/fill-cases.json (the server runs
+ * the original with Bwl::fill; Portify's bwlFillConformance runs walkFill over the original, so the copies cannot drift).
+ */
+describe('walkFill matches the shared cases', () => {
+  for (const c of shared.cases) {
+    it(c.why, () => {
+      expect(walkFill(c.value, c.saved as Record<string, string>)).toBe(c.filled);
+    });
+  }
+});
 
 /**
  * Portify 2026-12-05: a walk could not type the placeholder an admin types ("Police Clearance - {country}"), because
