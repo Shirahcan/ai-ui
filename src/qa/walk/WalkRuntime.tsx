@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { installCapture, forgetWalk } from './capture';
 import { setJournalStep } from './journal';
 import { pageReady } from './pageLoad';
+import { notSettled, settle } from './settle';
 import { runTabStep } from './runner';
 import { effectiveWhat } from './expect';
 import { pageControls, pageForJudge, screenWords, type ScreenWords } from './screen';
@@ -241,6 +242,14 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
                 error: `The page ${ready.path} never finished loading (waited ${Math.round(ready.waited_ms / 1000)} s), so this step was not taken.` }
             : await runTabStep(step, { adapter, walk: current, since: lastAction.current });
           if (ready.how === 'app' && ran.status !== 'failed') ran = { ...ran, evidence: { ...ran.evidence, page_ready_ms: ready.waited_ms } };
+          // An action is done when the page has TAKEN it (plan walk-sync-journal 03): its requests answered, the app
+          // idle, the page still. The next check then reads the page once, never racing the click's effect.
+          if (ACTIONS.includes(step.verb) && ran.status === 'passed') {
+            const settled = await settle(idx);
+            ran = settled.settled
+              ? { ...ran, evidence: { ...ran.evidence, settled_ms: settled.waited_ms } }
+              : { status: 'failed', evidence: { ...ran.evidence, waiting_on: settled.waiting_on ?? [] }, error: notSettled(settled) };
+          }
           // The step named something the page does not have: Porter repairs it in place from what the page offers,
           // and the walk carries on from here (owner 2026-12-01), instead of the whole walk starting again.
           // A missed text check is JUDGED the same way (owner 2026-12-02): Porter reads the page and the check, and the
@@ -252,7 +261,11 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
           if (demo && ran.status === 'failed') {
             const lookedFor = String(ran.evidence?.looked_for ?? (Array.isArray(step.args.target) ? (step.args.target as string[]).join(' "') + '"' : step.raw));
             demoMissed.current = `${walkId}:${idx}`;
-            setMissing(`I could not find ${lookedFor} on this page, so I stopped here. Skip this step, or stop the demo.`);
+            // A page that never settled or never loaded is not a missing control: say what really happened.
+            const notFound = ran.evidence?.waiting_on === undefined && ran.evidence?.waited_ms === undefined;
+            setMissing(notFound
+              ? `I could not find ${lookedFor} on this page, so I stopped here. Skip this step, or stop the demo.`
+              : `${ran.error ?? 'This step did not finish.'} I stopped here. Skip this step, or stop the demo.`);
             setPhase('paused');
             void adapter.demoMissing?.(walkId, idx, lookedFor).catch(() => undefined);
             return;

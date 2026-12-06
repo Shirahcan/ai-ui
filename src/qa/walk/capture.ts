@@ -4,7 +4,7 @@
  * what they return. Console errors are kept per walk in sessionStorage, so "since the walk started" survives the full
  * reload an impersonation does.
  */
-import { closeJournal, openJournal } from './journal';
+import { begin, closeJournal, end, openJournal } from './journal';
 import { recordLoad } from './pageLoad';
 
 export interface SeenRequest {
@@ -33,13 +33,24 @@ function pathOf(url: string): string {
  * that notifies every admin took longer than the wait, 2026-12-01: the button still read "Sending...") looked like no
  * request at all. An expectation keeps waiting while a matching one is still on its way.
  */
-const inFlight = new Map<number, { method: string; path: string }>();
+const inFlight = new Map<number, { method: string; path: string; entry: string }>();
 let nextFlight = 0;
 
+/** A request leaving: in flight, and in the journal against the step that sent it (settle waits on exactly these). */
 function started(method: string, url: string): number {
   const id = ++nextFlight;
-  inFlight.set(id, { method: method.toUpperCase(), path: pathOf(url) });
+  const m = method.toUpperCase();
+  const path = pathOf(url);
+  inFlight.set(id, { method: m, path, entry: begin('request', { data: { method: m, path } }) });
   return id;
+}
+
+/** A request answered (status 0: it never got an answer, a network failure or an abort). */
+function answered(flight: number | null, status: number): void {
+  if (flight === null) return;
+  const f = inFlight.get(flight);
+  inFlight.delete(flight);
+  if (f?.entry) end(f.entry, Date.now(), { data: { status } });
 }
 
 /** Whether a request matching the test is still on its way. */
@@ -163,12 +174,14 @@ export function installCapture(forWalk: string): void {
     const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
     const url = input instanceof Request ? input.url : String(input);
     const flight = started(method, url);
+    let status = 0;
     try {
       const res = await realFetch(input, init);
+      status = res.status;
       seen(method, url, res.status);
       return res;
     } finally {
-      inFlight.delete(flight);
+      answered(flight, status);
     }
   };
 
@@ -178,7 +191,8 @@ export function installCapture(forWalk: string): void {
     let flight: number | null = null;
     this.addEventListener('loadstart', () => { flight = started(method, String(url)); });
     this.addEventListener('loadend', () => {
-      if (flight !== null) inFlight.delete(flight);
+      answered(flight, this.status);
+      flight = null;
       if (this.__walk) seen(this.__walk[0], this.__walk[1], this.status);
     });
     return (open as (...a: unknown[]) => void).call(this, method, url, ...rest);
