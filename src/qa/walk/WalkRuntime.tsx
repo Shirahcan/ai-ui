@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { installCapture, forgetWalk } from './capture';
 import { runTabStep } from './runner';
+import { effectiveWhat } from './expect';
 import { pageControls, pageForJudge, screenWords, type ScreenWords } from './screen';
 import { shoot } from './shot';
 import { GuidedCard } from './GuidedCard';
@@ -234,7 +235,8 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
           // and the walk carries on from here (owner 2026-12-01), instead of the whole walk starting again.
           // A missed text check is JUDGED the same way (owner 2026-12-02): Porter reads the page and the check, and the
           // step comes back in the page's own words, or passes as "a different thing", or the miss stands.
-          const judged = step.verb === 'expect' && JUDGED.includes(String((step.args as { what?: unknown }).what));
+          // By the check it really ran: `not text` is judged as no_text; an inverted check (`not toast`) is never judged.
+          const judged = step.verb === 'expect' && JUDGED.includes(effectiveWhat(step.args as Record<string, unknown>));
           // A demo is never repaired or judged while someone watches: it pauses, says what it could not find, and the
           // product marks the demo to refresh.
           if (demo && ran.status === 'failed') {

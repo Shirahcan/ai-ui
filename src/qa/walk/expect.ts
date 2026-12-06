@@ -93,7 +93,47 @@ export interface ExpectContext {
   since: number;
 }
 
+/**
+ * `expect not <check>` (qa-kit 0.39.0, owner 2026-12-06: "the negation should be standard regardless of what
+ * follows"). A check with its own negative runs THAT, keeping its own wait and words: absent text waits a beat then
+ * looks once, where inverting "text" would wait the whole 10 s for words that should never come. `not disabled` is a
+ * control that is there and switched on, so it is `enabled`, and the other way round.
+ */
+const OWN_NEGATIVE: Record<string, string> = {
+  text: 'no_text',
+  link_to: 'no_link_to',
+  visible: 'no_visible',
+  console_errors: 'no_console_errors',
+  disabled: 'enabled',
+  enabled: 'disabled',
+};
+
+/** The check a step really runs: its own negative when negated and it has one, `not_<what>` when it is inverted. */
+export function effectiveWhat(args: Record<string, unknown>): string {
+  const what = String(args.what);
+  if (!args.negated) return what;
+  return OWN_NEGATIVE[what] ?? `not_${what}`;
+}
+
+/** The ONE place a tab check is inverted. A check that could not run (not checked, skipped) stays as it was. */
+export function negate(outcome: WalkOutcome): WalkOutcome {
+  if (outcome.status === 'passed') {
+    return { status: 'failed', evidence: { ...outcome.evidence, negated: true }, error: 'This should NOT hold, and it does.' };
+  }
+  if (outcome.status === 'failed') {
+    return { status: 'passed', evidence: { ...outcome.evidence, negated: true, as_expected: outcome.error ?? '' } };
+  }
+  return outcome;
+}
+
 export async function expectTab(args: Record<string, unknown>, ctx: ExpectContext): Promise<WalkOutcome> {
+  if (!args.negated) return checkTab(args, ctx);
+  const own = OWN_NEGATIVE[String(args.what)];
+  const positive = { ...args, negated: undefined };
+  return own ? checkTab({ ...positive, what: own }, ctx) : negate(await checkTab(positive, ctx));
+}
+
+async function checkTab(args: Record<string, unknown>, ctx: ExpectContext): Promise<WalkOutcome> {
   const what = String(args.what);
   switch (what) {
     case 'text': {
@@ -249,6 +289,13 @@ export async function expectTab(args: Record<string, unknown>, ctx: ExpectContex
       return errors.length === 0
         ? { status: 'passed', evidence: {} }
         : { status: 'failed', evidence: { console_errors: errors.slice(0, 10) }, error: `The console has ${errors.length} error(s): ${errors[0]}` };
+    }
+    // The positive of no_console_errors (qa-kit 0.39.0), so `not console_errors` reads like every other negation.
+    case 'console_errors': {
+      const errors = consoleErrors(ctx.walkId);
+      return errors.length > 0
+        ? { status: 'passed', evidence: { console_errors: errors.slice(0, 10) } }
+        : { status: 'failed', evidence: {}, error: 'The console has no errors.' };
     }
     default:
       return { status: 'not_checked', evidence: { why: `The server checks "${what}".` } };

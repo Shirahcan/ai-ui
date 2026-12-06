@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest';
+import { effectiveWhat, expectTab, negate } from '../src/qa/walk/expect';
+import { installCapture } from '../src/qa/walk/capture';
+
+/** qa-kit 0.39.0 (owner 2026-12-06): one negation for every tab check, `expect not <check>`. */
+describe('expect not <check>', () => {
+  it('runs a check with its own negative as that negative, and inverts the rest', () => {
+    expect(effectiveWhat({ what: 'text', negated: true })).toBe('no_text');
+    expect(effectiveWhat({ what: 'disabled', negated: true })).toBe('enabled');
+    expect(effectiveWhat({ what: 'enabled', negated: true })).toBe('disabled');
+    expect(effectiveWhat({ what: 'toast', negated: true })).toBe('not_toast');
+    expect(effectiveWhat({ what: 'text' })).toBe('text');
+  });
+
+  it('passes not text when the words are absent and fails when they are there', async () => {
+    document.body.innerHTML = '<main><p>Balance due</p></main>';
+    installCapture('w-not');
+    const ctx = { walkId: 'w-not', since: Date.now() };
+    expect((await expectTab({ what: 'text', words: 'Paid in full', negated: true }, ctx)).status).toBe('passed');
+    const there = await expectTab({ what: 'text', words: 'Balance due', negated: true }, ctx);
+    expect(there.status).toBe('failed');
+  }, 10_000);
+
+  it('reads not disabled as a control that is there and switched on', async () => {
+    document.body.innerHTML = '<main><button>Save</button><button disabled>Send</button></main>';
+    installCapture('w-btn');
+    const ctx = { walkId: 'w-btn', since: Date.now() };
+    expect((await expectTab({ what: 'disabled', target: ['button', 'Save'], negated: true }, ctx)).status).toBe('passed');
+    expect((await expectTab({ what: 'enabled', target: ['button', 'Send'], negated: true }, ctx)).status).toBe('passed');
+  }, 30_000);
+
+  it('passes not console_errors on a clean console', async () => {
+    installCapture('w-clean');
+    expect((await expectTab({ what: 'console_errors', negated: true }, { walkId: 'w-clean', since: Date.now() })).status).toBe('passed');
+  });
+
+  it('never turns a check that could not run into a pass', () => {
+    expect(negate({ status: 'not_checked', evidence: { why: 'server' } }).status).toBe('not_checked');
+    expect(negate({ status: 'passed', evidence: {} }).status).toBe('failed');
+    expect(negate({ status: 'failed', evidence: {}, error: 'x' })).toMatchObject({ status: 'passed', evidence: { as_expected: 'x' } });
+  });
+});
