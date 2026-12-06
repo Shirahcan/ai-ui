@@ -85,6 +85,21 @@ function load(id: string): JournalEntry[] {
   }
 }
 
+/**
+ * What the LAST page left open ended with it: a request it sent, a query it fetched, a toast it showed. This page can
+ * never answer them, so read back open they would hold settle forever (2026-12-06: a demo reloaded while its voice list
+ * was on its way stopped at its first caption, "still waiting on GET .../voices", on every load after). Each is closed
+ * at the moment of reading, marked cut off; a request gets status 0, "it never got an answer".
+ */
+function cutOffByLoad(list: JournalEntry[]): JournalEntry[] {
+  const now = Date.now();
+  return list.map((e) => (e.ended !== undefined ? e : {
+    ...e,
+    ended: now,
+    data: { ...(e.data ?? {}), cut_by_load: true, ...(e.kind === 'request' ? { status: 0 } : {}) },
+  }));
+}
+
 /** Writes now. Storage that is full or blocked leaves the record in memory for this page. */
 export function flushJournal(): void {
   flushQueued = false;
@@ -129,7 +144,7 @@ function trim(): void {
 export function openJournal(forWalk: string): void {
   if (walkId === forWalk) return;
   walkId = forWalk;
-  entries = load(forWalk);
+  entries = cutOffByLoad(load(forWalk));
   seq = entries.length;
   if (!pagehideBound && typeof window !== 'undefined') {
     pagehideBound = true;

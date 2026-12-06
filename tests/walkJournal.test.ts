@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-/** Plan walk-sync-journal 01 (owner 2026-12-06): the journal survives a load, keeps every text, and never drops an open entry. */
+/**
+ * Plan walk-sync-journal 01 (owner 2026-12-06): the journal survives a load and keeps every text; what the old page
+ * left open is closed by the load (cut off), never dropped and never left open for settle to wait on.
+ */
 type Journal = typeof import('../src/qa/walk/journal');
 
 /** A fresh copy of the module, as a full page load gives: memory is gone, sessionStorage is not. */
@@ -48,10 +51,11 @@ describe('the walk journal', () => {
 
     j = await fresh(); // the page reloaded
     j.openJournal('w-1');
-    expect(j.open('request').map((e) => e.id)).toEqual([id]);
-    expect(j.forStep(3, 'request')).toHaveLength(1);
-    j.end(id, Date.now(), { data: { status: 200 } });
-    expect(j.journal()[0]?.data).toEqual({ method: 'POST', path: '/api/x', status: 200 });
+    // Still in the record for its step, but the old page took it with it: closed, cut off, never answered (a request
+    // left open would hold settle forever, 2026-12-06).
+    expect(j.forStep(3, 'request').map((e) => e.id)).toEqual([id]);
+    expect(j.open('request')).toEqual([]);
+    expect(j.journal()[0]?.data).toEqual({ method: 'POST', path: '/api/x', cut_by_load: true, status: 0 });
 
     j = await fresh();
     j.openJournal('w-2');
