@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { installCapture, forgetWalk } from './capture';
+import { setJournalStep } from './journal';
+import { pageReady } from './pageLoad';
 import { runTabStep } from './runner';
 import { effectiveWhat } from './expect';
 import { pageControls, pageForJudge, screenWords, type ScreenWords } from './screen';
@@ -223,6 +225,10 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
         // second click on "Send request" is a second request.
         let outcome = tookAlready(walkId, idx);
         if (outcome === null) {
+          setJournalStep(idx);
+          // No step reads or acts on a page that is still starting up (plan walk-sync-journal 02): after a goto, a
+          // reload, a switch of person or a click that navigated, the app says when this address is ready.
+          const ready = await pageReady();
           // A demo shows what it is about to act on: the ring moves there, a moment, then the click or the typing.
           const aimed = step.args.target;
           if (demo && ACTIONS.includes(step.verb) && Array.isArray(aimed) && aimed.length === 2) {
@@ -230,7 +236,11 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
             await new Promise((r) => setTimeout(r, SHOW_ACTION_MS));
           }
           if (startsWindow(step)) lastAction.current = Date.now();
-          let ran = await runTabStep(step, { adapter, walk: current, since: lastAction.current });
+          let ran: WalkOutcome = ready.how === 'timeout'
+            ? { status: 'failed', evidence: { page: ready.path, waited_ms: ready.waited_ms },
+                error: `The page ${ready.path} never finished loading (waited ${Math.round(ready.waited_ms / 1000)} s), so this step was not taken.` }
+            : await runTabStep(step, { adapter, walk: current, since: lastAction.current });
+          if (ready.how === 'app' && ran.status !== 'failed') ran = { ...ran, evidence: { ...ran.evidence, page_ready_ms: ready.waited_ms } };
           // The step named something the page does not have: Porter repairs it in place from what the page offers,
           // and the walk carries on from here (owner 2026-12-01), instead of the whole walk starting again.
           // A missed text check is JUDGED the same way (owner 2026-12-02): Porter reads the page and the check, and the

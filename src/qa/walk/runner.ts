@@ -5,6 +5,7 @@
  */
 import { choose, click, drag, press, setChecked, sign, type, upload, waitFor } from './actions';
 import { expectTab } from './expect';
+import { pageReady } from './pageLoad';
 import { consoleNow, look, watchClick } from './read';
 import { fill } from './types';
 import type { Walk, WalkAdapter, WalkOutcome, WalkStep, WalkTarget } from './types';
@@ -52,9 +53,15 @@ export async function runTabStep(step: WalkStep, ctx: StepContext): Promise<Walk
           const tick = () => (window.location.pathname === path.split('?')[0] ? resolve(true) : Date.now() > end ? resolve(false) : setTimeout(tick, 150));
           tick();
         });
-        return arrived
-          ? { status: 'passed', evidence: { opened: path } }
-          : { status: 'failed', evidence: { wanted: path, at: window.location.pathname }, error: `Could not open ${path}: the browser stayed on ${window.location.pathname}.` };
+        if (!arrived) {
+          return { status: 'failed', evidence: { wanted: path, at: window.location.pathname }, error: `Could not open ${path}: the browser stayed on ${window.location.pathname}.` };
+        }
+        // Arrived is not loaded (plan walk-sync-journal 02): an in-app move is done when the app says the page is
+        // ready. A full load ends this page first; the next step then waits for ready on the new one.
+        const ready = await pageReady();
+        return ready.how === 'timeout'
+          ? { status: 'failed', evidence: { opened: path, waited_ms: ready.waited_ms }, error: `${path} opened but never finished loading (waited ${Math.round(ready.waited_ms / 1000)} s).` }
+          : { status: 'passed', evidence: { opened: path, ...(ready.how === 'app' ? { page_ready_ms: ready.waited_ms } : {}) } };
       }
       case 'click':
         return await click(target);

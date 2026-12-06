@@ -4,6 +4,8 @@
  * what they return. Console errors are kept per walk in sessionStorage, so "since the walk started" survives the full
  * reload an impersonation does.
  */
+import { closeJournal, openJournal } from './journal';
+import { recordLoad } from './pageLoad';
 
 export interface SeenRequest {
   method: string;
@@ -139,6 +141,10 @@ export function appearedAt(el: Element): number {
 
 export function installCapture(forWalk: string): void {
   walkId = forWalk;
+  // The journal (plan walk-sync-journal 01-02) lives exactly as long as the capture: opened here on every load (it
+  // reads back what the walk recorded before the load), with this page's own load written first.
+  openJournal(forWalk);
+  recordLoad();
   if (installed || typeof window === 'undefined') return;
   installed = true;
 
@@ -210,5 +216,6 @@ export function forgetWalk(id: string): void {
   } catch {
     // nothing kept
   }
+  closeJournal(id);
   if (walkId === id) walkId = null;
 }
