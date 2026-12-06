@@ -8,7 +8,7 @@
  * while a walk's journal is open in the tab (the journal's own rule); outside a walk it is a few closures and nothing
  * more.
  */
-import { begin, end } from './journal';
+import { begin, end, update, type JournalTone } from './journal';
 import { READY_EVENT } from './pageLoad';
 
 /** The parts of a React Query (TanStack) client a tap reads. */
@@ -157,4 +157,99 @@ export function tapRoute(route: string): void {
 /** The session resolved (or changed): the page may now be ready. */
 export function tapSession(): void {
   queueCheck();
+}
+
+/**
+ * Flashes at the source (plan walk-sync-journal 05b): a toast library knows its toast's id, tone and every text it
+ * showed, and when it was dismissed, better than the DOM can tell. `appId` is the library's own id; a second call with
+ * the same id adds its text and tone to the same flash ("Saving..." then "Saved").
+ */
+const flashIds = new Map<string, string>();
+
+export interface FlashFields {
+  text?: string;
+  tone?: JournalTone;
+  /** Which library reported it ("sonner", "react-hot-toast", "radix"). */
+  source: string;
+}
+
+export function tapFlash(appId: string, fields: FlashFields): void {
+  const key = `${fields.source}:${appId}`;
+  const known = flashIds.get(key);
+  if (known) {
+    update(known, { ...(fields.text ? { text: fields.text } : {}), ...(fields.tone ? { tone: fields.tone } : {}) });
+    return;
+  }
+  const id = begin('flash', { ...(fields.text ? { text: fields.text } : {}), ...(fields.tone ? { tone: fields.tone } : {}), data: { source: fields.source, app_id: appId } });
+  if (id) flashIds.set(key, id);
+}
+
+/** The library dismissed or removed the flash. */
+export function tapFlashGone(appId: string, source: string): void {
+  const key = `${source}:${appId}`;
+  const id = flashIds.get(key);
+  if (!id) return;
+  end(id);
+  flashIds.delete(key);
+}
+
+/**
+ * Flashes the app reports itself are not ALSO read off the DOM: the DOM watch skips elements matching these
+ * selectors (e.g. `[data-sonner-toast]` once sonner is tapped), so one toast is one entry.
+ */
+const tappedSelectors = new Set<string>();
+
+export function tapFlashSource(selector: string): void {
+  tappedSelectors.add(selector);
+}
+
+export function reportedByApp(el: Element): boolean {
+  for (const s of tappedSelectors) {
+    try {
+      if (el.matches(s)) return true;
+    } catch {
+      // A selector the browser cannot read: it never matches.
+    }
+  }
+  return false;
+}
+
+/** A dialog, sheet or alert dialog opened or closed (05b), by the app's own wrapper. */
+const dialogIds = new Map<string, string>();
+
+export function tapDialog(appId: string, open: boolean, fields: { title?: string; kind?: string } = {}): void {
+  const known = dialogIds.get(appId);
+  if (open && !known) {
+    const id = begin('dialog', { ...(fields.title ? { text: fields.title } : {}), data: { kind: fields.kind ?? 'dialog' } });
+    if (id) dialogIds.set(appId, id);
+  } else if (!open && known) {
+    end(known);
+    dialogIds.delete(appId);
+  }
+}
+
+/** A form field's message shown (or cleared, with null) (05b). */
+const fieldIds = new Map<string, string>();
+
+export function tapValidation(field: string, message: string | null): void {
+  const known = fieldIds.get(field);
+  if (message) {
+    if (known) update(known, { text: message });
+    else {
+      const id = begin('validation', { text: message, tone: 'error', data: { field } });
+      if (id) fieldIds.set(field, id);
+    }
+  } else if (known) {
+    end(known);
+    fieldIds.delete(field);
+  }
+}
+
+/**
+ * A live push the tab RECEIVED (05c): the one change settle cannot see, because another person or a queued job made
+ * it. A walk waits for it by name.
+ */
+export function tapPush(channel: string, event: string): void {
+  const now = Date.now();
+  begin('push', { data: { channel, event }, at: now, ended: now });
 }

@@ -19,8 +19,8 @@ export { NoteComposer } from './walk/NoteComposer';
 export type { WalkRuntimeProps } from './walk/WalkRuntime';
 export { onServer as walkStepOnServer } from './walk/types';
 export { readPage, settle } from './walk/read';
-export { tapApp, tapRoute, tapSession } from './walk/taps';
-export type { AppTapOptions, QueryClientLike } from './walk/taps';
+export { tapApp, tapDialog, tapFlash, tapFlashGone, tapFlashSource, tapPush, tapRoute, tapSession, tapValidation } from './walk/taps';
+export type { AppTapOptions, FlashFields, QueryClientLike } from './walk/taps';
 export type { ReadStep } from './walk/read';
 export type { GuidedVerdict, Walk, WalkAdapter, WalkNote, WalkNoteKind, WalkGuide, WalkOutcome, WalkStatus, WalkStep, WalkStepResult, WalkStepStatus, WalkTarget, WalkWriting } from './walk/types';
 // Walkthrough demos (Portify plan porter-walkthrough-demos 06): narration, the recorder window, and the demo-tab side of it.

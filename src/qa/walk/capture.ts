@@ -6,6 +6,7 @@
  */
 import { begin, closeJournal, end, openJournal, update } from './journal';
 import { recordLoad } from './pageLoad';
+import { reportedByApp } from './taps';
 
 let installed = false;
 let walkId: string | null = null;
@@ -130,7 +131,8 @@ function toneOf(el: Element): (typeof TONES)[number] | undefined {
 }
 
 function noteFlash(el: Element): void {
-  if (standing.has(el) || showing.has(el) || el.closest('[data-walk-overlay]')) return;
+  // A flash the app reports itself (taps.ts tapFlash) is one entry, never a second one read off the DOM.
+  if (standing.has(el) || showing.has(el) || el.closest('[data-walk-overlay]') || reportedByApp(el)) return;
   const tone = toneOf(el);
   const id = begin('flash', { text: messageWords(el), ...(tone ? { tone } : {}), data: { source: 'page' } });
   if (id) showing.set(el, id);
@@ -207,6 +209,63 @@ export function installCapture(forWalk: string): void {
   };
   window.addEventListener('error', (e) => keepError([e.message]));
   window.addEventListener('unhandledrejection', (e) => keepError([e.reason instanceof Error ? e.reason.message : String(e.reason)]));
+  installExits();
+}
+
+/**
+ * What leaves the page (plan walk-sync-journal 05c): a copy to the clipboard, a download, a new tab, a native browser
+ * dialog. A walk could not see any of them before. Nothing is blocked or changed: each wrapper calls the real function
+ * and journals what it did.
+ */
+function installExits(): void {
+  const now = () => Date.now();
+  const clip = typeof navigator !== 'undefined' ? navigator.clipboard : undefined;
+  if (clip && typeof clip.writeText === 'function') {
+    const write = clip.writeText.bind(clip);
+    try {
+      clip.writeText = async (text: string) => {
+        await write(text);
+        const at = now();
+        begin('clipboard', { text: String(text).slice(0, 500), at, ended: at });
+      };
+    } catch {
+      // A browser that will not let the method be replaced: copies are simply not journalled.
+    }
+  }
+
+  const openWindow = window.open?.bind(window);
+  if (openWindow) {
+    window.open = (url?: string | URL, target?: string, features?: string) => {
+      const opened = openWindow(url, target, features);
+      const at = now();
+      begin('window', { data: { url: url === undefined ? null : String(url), target: target ?? null }, at, ended: at });
+      return opened;
+    };
+  }
+
+  // A download is a link with `download`, or a blob: link, clicked (by a person or by code).
+  document.addEventListener('click', (e) => {
+    const a = (e.target instanceof Element ? e.target.closest('a[href]') : null) as HTMLAnchorElement | null;
+    if (!a || a.closest('[data-walk-overlay]')) return;
+    if (!a.hasAttribute('download') && !a.href.startsWith('blob:')) return;
+    const at = now();
+    begin('download', { data: { file: a.getAttribute('download') || null, href: a.href.startsWith('blob:') ? 'blob' : a.href }, at, ended: at });
+  }, true);
+
+  // A native dialog is forbidden by the product's own UI rules: journalled so a walk can flag one if it ever fires.
+  const native = (kind: 'alert' | 'confirm' | 'prompt') => {
+    const real = window[kind]?.bind(window) as ((...a: unknown[]) => unknown) | undefined;
+    if (!real) return;
+    (window as unknown as Record<string, unknown>)[kind] = (...args: unknown[]) => {
+      const id = begin('dialog', { text: String(args[0] ?? ''), data: { kind, native: true } });
+      const answer = real(...args);
+      end(id, now(), { data: { answer: answer === undefined ? null : typeof answer === 'string' ? answer : Boolean(answer) } });
+      return answer;
+    };
+  };
+  native('alert');
+  native('confirm');
+  native('prompt');
 }
 
 export function consoleErrors(id: string): string[] {

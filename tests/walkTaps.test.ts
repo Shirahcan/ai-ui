@@ -94,3 +94,73 @@ describe('app taps', () => {
     expect(journal.journal().filter((e) => e.kind === 'navigation').map((n) => n.data)).toEqual([{ from: '/admin/cases', to: '/admin/cases/c-1' }]);
   });
 });
+
+describe('flashes, dialogs, validation and pushes at the source (plan walk-sync-journal 05b-05c)', () => {
+  it('keeps one flash per library id, with every text and tone, until the library dismisses it', async () => {
+    const { taps, journal } = await fresh('w-source');
+    taps.tapFlash('t1', { source: 'sonner', text: 'Saving...', tone: 'loading' });
+    taps.tapFlash('t1', { source: 'sonner', text: 'Saved', tone: 'success' });
+    taps.tapFlash('t1', { source: 'react-hot-toast', text: 'Other library, same id' });
+    taps.tapFlashGone('t1', 'sonner');
+    const flashes = journal.journal().filter((e) => e.kind === 'flash');
+    expect(flashes).toHaveLength(2);
+    expect(flashes[0]).toMatchObject({ text: ['Saving...', 'Saved'], tone: 'success', data: { source: 'sonner' } });
+    expect(flashes[0]?.ended).toBeDefined();
+    expect(flashes[1]?.ended).toBeUndefined();
+  });
+
+  it('records dialogs, field messages and pushes', async () => {
+    const { taps, journal } = await fresh('w-misc');
+    taps.tapDialog('d1', true, { title: 'Decline for good?', kind: 'alert-dialog' });
+    taps.tapDialog('d1', false);
+    taps.tapValidation('reason', 'Tell us why');
+    taps.tapValidation('reason', null);
+    taps.tapPush('private-case.c-1', 'MessageSent');
+    const kinds = journal.journal().map((e) => [e.kind, e.text?.[0] ?? e.data?.event, e.ended !== undefined]);
+    expect(kinds).toEqual([
+      ['dialog', 'Decline for good?', true],
+      ['validation', 'Tell us why', true],
+      ['push', 'MessageSent', true],
+    ]);
+  });
+
+  it('never reads a tapped library\'s toast off the DOM a second time', async () => {
+    const { taps } = await fresh('w-dom');
+    taps.tapFlashSource('[data-sonner-toast]');
+    const el = document.createElement('li');
+    el.setAttribute('data-sonner-toast', '');
+    expect(taps.reportedByApp(el)).toBe(true);
+    expect(taps.reportedByApp(document.createElement('div'))).toBe(false);
+  });
+});
+
+describe('what leaves the page (plan walk-sync-journal 05c)', () => {
+  it('journals a copy, a new tab and a download, and changes none of them', async () => {
+    vi.resetModules();
+    const opened: unknown[] = [];
+    window.open = ((url?: string | URL) => (opened.push(url), null)) as typeof window.open;
+    const copied: string[] = [];
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t: string) => void copied.push(t) }, configurable: true });
+    const { installCapture } = await import('../src/qa/walk/capture');
+    const journal = await import('../src/qa/walk/journal');
+    installCapture('w-exits');
+
+    await navigator.clipboard.writeText('EMP-LMIA-2026-9262');
+    window.open('/receipts/r-1', '_blank');
+    const a = document.createElement('a');
+    a.href = 'https://example.com/receipt.pdf';
+    a.setAttribute('download', 'receipt.pdf');
+    a.addEventListener('click', (e) => e.preventDefault());
+    document.body.appendChild(a);
+    a.click();
+
+    expect(copied).toEqual(['EMP-LMIA-2026-9262']);
+    expect(opened).toEqual(['/receipts/r-1']);
+    const kinds = journal.journal().filter((e) => ['clipboard', 'window', 'download'].includes(e.kind));
+    expect(kinds.map((e) => [e.kind, e.text?.[0] ?? e.data?.url ?? e.data?.file])).toEqual([
+      ['clipboard', 'EMP-LMIA-2026-9262'],
+      ['window', '/receipts/r-1'],
+      ['download', 'receipt.pdf'],
+    ]);
+  });
+});
