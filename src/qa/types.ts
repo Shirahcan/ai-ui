@@ -51,6 +51,11 @@ export interface RegisterWords {
   curation_note?: string | null;
   /** 1.102.0: something at or under this feature is curated (a draft parent can hold curated sub-features). */
   curated_below?: boolean;
+  /**
+   * 1.129.6: why this cannot be claimed or run whole (an area, or a feature holding sub-features: only a leaf is
+   * claimed), in the product's words; null or absent when it can be.
+   */
+  claim_refusal?: string | null;
 }
 
 export interface RegisterSuite extends RegisterShare, RegisterWords {

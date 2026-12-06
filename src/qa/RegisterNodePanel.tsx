@@ -135,10 +135,18 @@ export function RegisterNodePanel({ node, renderActions, nameOf = (id) => id, on
         </div>
       )}
 
+      {/* One bullet per claim (Portify owner 2026-12-07): joined with semicolons, a busy area read as one long paragraph. */}
       {node.holders.length > 0 && (
-        <p className="text-sm text-slate-600">
-          {node.holders.map((h) => `${nameOf(h.tester)} is testing ${h.unit_key === unit.key ? 'this' : showKeys ? h.unit_key : 'part of this'}${holderPhase(h.phase)} until ${when(h.expires_at)}${h.fixer && h.fixer !== h.tester ? `, and ${nameOf(h.fixer)} fixes what it finds` : ''}`).join('; ')}.
-        </p>
+        <div className="text-sm text-slate-600">
+          <p className="font-medium text-slate-700">Being tested</p>
+          <ul className="mt-1 list-disc space-y-1 pl-5">
+            {node.holders.map((h, i) => (
+              <li key={`${h.tester}-${h.unit_key}-${h.phase ?? ''}-${i}`} className="break-words">
+                {`${nameOf(h.tester)} is testing ${h.unit_key === unit.key ? 'this' : showKeys ? h.unit_key : 'part of this'}${holderPhase(h.phase)} until ${when(h.expires_at)}${h.fixer && h.fixer !== h.tester ? `, and ${nameOf(h.fixer)} fixes what it finds` : ''}.`}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       <PanelChecks node={node} phase={phase} onOpen={onOpen} renderCheckActions={renderCheckActions} />
