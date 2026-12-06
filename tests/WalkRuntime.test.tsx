@@ -78,7 +78,8 @@ describe('WalkRuntime', () => {
       render(<WalkRuntime adapter={adapter} pollMs={50} />);
     });
 
-    await waitFor(() => expect(screen.getByText(/Passed\. It now counts as the developer pass/)).toBeTruthy());
+    // Each action settles the page before the next step (plan walk-sync-journal 04a): a quiet beat each.
+    await waitFor(() => expect(screen.getByText(/Passed\. It now counts as the developer pass/)).toBeTruthy(), { timeout: 5000 });
     expect(records.map(([i, o]) => [i, o.status])).toEqual([[1, 'passed'], [2, 'passed'], [3, 'passed']]);
     expect((document.getElementById('reason') as HTMLInputElement).value).toBe('Two payments help');
     expect(adapter.actAs).not.toHaveBeenCalled();

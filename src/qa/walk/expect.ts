@@ -1,15 +1,20 @@
 /**
  * What the tab checks with its own eyes: words on the page, a field's value, something visible, a toast, a request the
- * page sent, no console errors. Each waits a little (pages settle after their data arrives) and fails saying what it
- * looked for and what it found instead.
+ * page sent, no console errors. Each fails saying what it looked for and what it found instead.
+ *
+ * Two kinds (plan walk-sync-journal 04a, owner 2026-12-06: "are there no better synchronisation options instead of
+ * patching"):
+ *  - STATE checks (text, link_to, visible, disabled, enabled, field) ask what the page shows NOW. They never wait: the
+ *    runtime settles the page after every action and on every new page, so each is read ONCE, and `not` simply flips
+ *    the answer. A "wait up to 10 s" passed `expect text` the moment stale words were still there.
+ *  - EVENT checks (toast, request, console_errors) ask whether something HAPPENED since the last action.
  */
 import { missing, sleep } from './actions';
 import { MESSAGES, appearedAt, consoleErrors, messagesSince, requestsSince, stillSending } from './capture';
-import { find as findTarget, nearby, norm, waitFind } from './targets';
+import { find as findTarget, nearby, norm } from './targets';
 import type { WalkOutcome, WalkTarget } from './types';
 
 const WAIT = 10000;
-
 
 /** The page's words, never the walk's own overlay (it shows the step being checked, words and all). */
 function pageText(): string {
@@ -86,37 +91,26 @@ async function until(test: () => boolean, ms = WAIT): Promise<boolean> {
   }
 }
 
-
 export interface ExpectContext {
   walkId: string;
   /** When the step before this one started (requests after it count). */
   since: number;
 }
 
-/**
- * `expect not <check>` (qa-kit 0.39.0, owner 2026-12-06: "the negation should be standard regardless of what
- * follows"). A check with its own negative runs THAT, keeping its own wait and words: absent text waits a beat then
- * looks once, where inverting "text" would wait the whole 10 s for words that should never come. `not disabled` is a
- * control that is there and switched on, so it is `enabled`, and the other way round. Every negation is named
- * `not_<what>` (ai-ui 1.127.0: the old `no_*` names are gone with the walk forms that used them, qa-kit 0.41.0).
- */
-const OWN_NEGATIVE: Record<string, string> = {
-  text: 'not_text',
-  link_to: 'not_link_to',
-  visible: 'not_visible',
-  console_errors: 'not_console_errors',
-  disabled: 'enabled',
-  enabled: 'disabled',
-};
+/** Checks that read what the page shows now, once. */
+const STATE = ['text', 'link_to', 'visible', 'disabled', 'enabled', 'field'];
 
-/** The check a step really runs: its own negative when negated and it has one, `not_<what>` (inverted) otherwise. */
+/**
+ * The name of the check a step runs, for the lists that pick steps by kind (judged, momentary): `not_<what>` when
+ * negated. ONE negation (qa-kit 0.39.0, owner 2026-12-06: "why not have a general positive check then negate the
+ * boolean result?"): no check has its own negative any more, so `not disabled` is `not_disabled`.
+ */
 export function effectiveWhat(args: Record<string, unknown>): string {
   const what = String(args.what);
-  if (!args.negated) return what;
-  return OWN_NEGATIVE[what] ?? `not_${what}`;
+  return args.negated ? `not_${what}` : what;
 }
 
-/** The ONE place a tab check is inverted. A check that could not run (not checked, skipped) stays as it was. */
+/** The ONE place an event check is inverted. A check that could not run (not checked, skipped) stays as it was. */
 export function negate(outcome: WalkOutcome): WalkOutcome {
   if (outcome.status === 'passed') {
     return { status: 'failed', evidence: { ...outcome.evidence, negated: true }, error: 'This should NOT hold, and it does.' };
@@ -127,127 +121,161 @@ export function negate(outcome: WalkOutcome): WalkOutcome {
   return outcome;
 }
 
-export async function expectTab(args: Record<string, unknown>, ctx: ExpectContext): Promise<WalkOutcome> {
-  if (!args.negated) return checkTab(args, ctx);
-  const own = OWN_NEGATIVE[String(args.what)];
-  const positive = { ...args, negated: undefined };
-  return own ? checkTab({ ...positive, what: own }, ctx) : negate(await checkTab(positive, ctx));
+/**
+ * One reading of the page. `holds` null: the check cannot be read at all (the control it names is not there), which
+ * fails BOTH ways, so `not disabled` never passes on a button that is missing.
+ */
+interface Reading {
+  holds: boolean | null;
+  evidence: Record<string, unknown>;
+  /** Why the positive failed (holds false). */
+  error?: string;
+  /** Why the negated failed (holds true). */
+  notError?: string;
+  /** The outcome when it cannot be read. */
+  unreadable?: WalkOutcome;
 }
 
-async function checkTab(args: Record<string, unknown>, ctx: ExpectContext): Promise<WalkOutcome> {
+const named = (target: WalkTarget) => `${target[0]} "${target[1]}"`;
+
+function readText(args: Record<string, unknown>): Reading {
+  const words = String(args.words);
+  if (!args.within) {
+    const holds = pageText().includes(norm(words));
+    return holds
+      ? { holds, evidence: { found: words }, notError: `"${words}" is on the page, and it should not be.` }
+      : { holds, evidence: { looked_for: words, page: location.pathname, headings: nearby('heading') }, error: `"${words}" is not on ${location.pathname}.` };
+  }
+  const within = String(args.within);
+  const el = region(within);
+  // Gone from THAT banner: the banner itself may stay, listing other people, or be gone altogether.
+  if (el === null) {
+    return { holds: false, evidence: { looked_for: words, within, page: location.pathname, banner: 'not shown at all' },
+      error: `There is no banner, card or section with "${within}" on ${location.pathname}.` };
+  }
+  const shows = regionText(el);
+  if (shows.includes(norm(words))) {
+    return { holds: true, evidence: { found: words, within, it_shows: shows.slice(0, 400) },
+      notError: `"${words}" is still in the "${within}" banner, card or section, and it should not be.` };
+  }
+  const elsewhere = namedSectionOf(words);
+  return { holds: false, evidence: { looked_for: words, within, it_shows: shows.slice(0, 400), ...(elsewhere ? { found_in: elsewhere } : {}) },
+    error: `"${words}" is not in the "${within}" banner, card or section.` + (elsewhere ? ` It is in "${elsewhere}".` : '') };
+}
+
+function readLink(args: Record<string, unknown>): Reading {
+  // One entry of a list, by the address its own button goes to (2026-12-01: "checking against the specific URL of
+  // the CTA ... if the client has more than 1 requests"). The address names THIS case, so nobody else's entry,
+  // and none of the same client's other cases, can stand in for it.
+  const href = String(args.href);
+  const within = args.within ? String(args.within) : null;
+  const scope: ParentNode | null = within ? region(within) : document;
+  const links = scope
+    ? Array.from(scope.querySelectorAll('a[href]'))
+        .filter((a) => !a.closest('[data-walk-overlay]'))
+        .map((a) => {
+          const url = new URL((a as HTMLAnchorElement).href, location.href);
+          return url.pathname + url.search;
+        })
+    : [];
+  const where = within ? ` in the "${within}" banner, card or section` : ` on ${location.pathname}`;
+  const inside = within ? { within, banner: scope ? 'shown' : 'not shown at all' } : {};
+  if (links.some((h) => h.includes(href))) {
+    return { holds: true, evidence: { links_to: href, ...inside }, notError: `Something${where} still links to ${href}, and it should not.` };
+  }
+  return { holds: false, evidence: { looked_for: href, ...inside, links_there: links.slice(0, 12) },
+    error: within && !scope ? `There is no banner, card or section with "${within}" on ${location.pathname}.` : `Nothing${where} links to ${href}.` };
+}
+
+function readVisible(target: WalkTarget): Reading {
+  if (findTarget(target[0], target[1])) {
+    return { holds: true, evidence: { visible: named(target) }, notError: `The ${named(target)} is on ${location.pathname}, and it should not be.` };
+  }
+  // Gone, or never there (2026-12-02: a walk could say "the button is shown" but not "it is not").
+  const miss = missing(target);
+  return { holds: false, evidence: { ...miss.evidence, absent: named(target) }, error: miss.error };
+}
+
+function readSwitch(what: string, target: WalkTarget): Reading {
+  // Owner 2026-12-04: "Decline for good" stays off until the reason is long enough.
+  const el = findTarget(target[0], target[1]);
+  if (!el) return { holds: null, evidence: {}, unreadable: missing(target) };
+  const off = (el as HTMLButtonElement).disabled === true || el.getAttribute('aria-disabled') === 'true';
+  const wantOff = what === 'disabled';
+  const is = off ? 'off' : 'on';
+  return {
+    holds: off === wantOff,
+    evidence: { target: named(target), is: `switched ${is}` },
+    error: `The ${named(target)} is switched ${is}, and it should be switched ${wantOff ? 'off' : 'on'}.`,
+    notError: `The ${named(target)} is switched ${is}, and it should be switched ${wantOff ? 'on' : 'off'}.`,
+  };
+}
+
+function readField(target: WalkTarget, want: string): Reading {
+  const el = findTarget(target[0], target[1]);
+  if (!el) return { holds: null, evidence: {}, unreadable: missing(target) };
+  const field = el instanceof HTMLLabelElement ? (el.control ?? el) : el;
+  const value =
+    field instanceof HTMLSelectElement
+      ? field.selectedOptions[0]?.text ?? ''
+      : field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement
+        ? field.value
+        : (field as HTMLElement).innerText ?? '';
+  return {
+    holds: norm(value) === norm(want),
+    evidence: { expected: want, found: value },
+    error: `"${target[1]}" holds "${value}", not "${want}".`,
+    notError: `"${target[1]}" holds "${value}", and it should not.`,
+  };
+}
+
+function readState(what: string, args: Record<string, unknown>): Reading {
+  switch (what) {
+    case 'text':
+      return readText(args);
+    case 'link_to':
+      return readLink(args);
+    case 'visible':
+      return readVisible(args.target as WalkTarget);
+    case 'disabled':
+    case 'enabled':
+      return readSwitch(what, args.target as WalkTarget);
+    default:
+      return readField(args.target as WalkTarget, String(args.value));
+  }
+}
+
+/** Why a negated event check failed, in the words of what happened. */
+function happened(what: string, out: WalkOutcome): string | null {
+  if (what === 'console_errors') {
+    const errors = (out.evidence?.console_errors as string[] | undefined) ?? [];
+    return `The console has ${errors.length} error(s): ${errors[0] ?? ''}`;
+  }
+  if (what === 'toast') return `A message saying "${String(out.evidence?.toast ?? '')}" appeared, and it should not have.`;
+  if (what === 'request') return `The page sent ${String(out.evidence?.request ?? '')}, and it should not have.`;
+  return null;
+}
+
+export async function expectTab(args: Record<string, unknown>, ctx: ExpectContext): Promise<WalkOutcome> {
+  const what = String(args.what);
+  const negated = Boolean(args.negated);
+  if (STATE.includes(what)) {
+    const r = readState(what, args);
+    if (r.holds === null) return r.unreadable ?? { status: 'failed', evidence: r.evidence, error: 'This could not be read.' };
+    const evidence = negated ? { ...r.evidence, negated: true } : r.evidence;
+    return r.holds !== negated
+      ? { status: 'passed', evidence }
+      : { status: 'failed', evidence, error: (negated ? r.notError : r.error) ?? 'This check did not hold.' };
+  }
+  const out = await checkEvent({ ...args, negated: undefined }, ctx);
+  if (!negated) return out;
+  const flipped = negate(out);
+  return flipped.status === 'failed' ? { ...flipped, error: happened(what, out) ?? flipped.error } : flipped;
+}
+
+async function checkEvent(args: Record<string, unknown>, ctx: ExpectContext): Promise<WalkOutcome> {
   const what = String(args.what);
   switch (what) {
-    case 'text': {
-      const words = String(args.words);
-      if (args.within) {
-        const within = String(args.within);
-        const inside = () => {
-          const el = region(within);
-          return el !== null && regionText(el).includes(norm(words));
-        };
-        if (await until(inside)) return { status: 'passed', evidence: { found: words, within } };
-        const el = region(within);
-        return el === null
-          ? { status: 'failed', evidence: { looked_for: words, within, page: location.pathname }, error: `There is no banner, card or section with "${within}" on ${location.pathname}.` }
-          : { status: 'failed', evidence: { looked_for: words, within, it_shows: regionText(el).slice(0, 400), ...(namedSectionOf(words) ? { found_in: namedSectionOf(words) } : {}) },
-              error: `"${words}" is not in the "${within}" banner, card or section.` + (namedSectionOf(words) ? ` It is in "${namedSectionOf(words)}".` : '') };
-      }
-      return (await until(() => pageText().includes(norm(words))))
-        ? { status: 'passed', evidence: { found: words } }
-        : { status: 'failed', evidence: { looked_for: words, page: location.pathname, headings: nearby('heading') }, error: `"${words}" is not on ${location.pathname}.` };
-    }
-    case 'not_text': {
-      const words = String(args.words);
-      await sleep(1000);
-      if (args.within) {
-        // Gone from THAT banner: the banner itself may stay, listing other people, or be gone altogether.
-        const within = String(args.within);
-        const el = region(within);
-        if (el === null) return { status: 'passed', evidence: { absent: words, within, banner: 'not shown at all' } };
-        return regionText(el).includes(norm(words))
-          ? { status: 'failed', evidence: { found: words, within, it_shows: regionText(el).slice(0, 400) }, error: `"${words}" is still in the "${within}" banner, card or section, and it should not be.` }
-          : { status: 'passed', evidence: { absent: words, within } };
-      }
-      return pageText().includes(norm(words))
-        ? { status: 'failed', evidence: { found: words }, error: `"${words}" is on the page, and it should not be.` }
-        : { status: 'passed', evidence: { absent: words } };
-    }
-    case 'link_to':
-    case 'not_link_to': {
-      // One entry of a list, by the address its own button goes to (2026-12-01: "checking against the specific URL of
-      // the CTA ... if the client has more than 1 requests"). The address names THIS case, so nobody else's entry,
-      // and none of the same client's other cases, can stand in for it.
-      const href = String(args.href);
-      const within = args.within ? String(args.within) : null;
-      const links = () => {
-        const scope: ParentNode | null = within ? region(within) : document;
-        if (!scope) return [] as string[];
-        return Array.from(scope.querySelectorAll('a[href]'))
-          .filter((a) => !a.closest('[data-walk-overlay]'))
-          .map((a) => new URL((a as HTMLAnchorElement).href, location.href).pathname + new URL((a as HTMLAnchorElement).href, location.href).search);
-      };
-      const has = () => links().some((h) => h.includes(href));
-      const where = within ? ` in the "${within}" banner, card or section` : ` on ${location.pathname}`;
-      if (what === 'link_to') {
-        if (await until(has)) return { status: 'passed', evidence: { links_to: href, ...(within ? { within } : {}) } };
-        return { status: 'failed', evidence: { looked_for: href, ...(within ? { within } : {}), links_there: links().slice(0, 12) },
-          error: within && !region(within) ? `There is no banner, card or section with "${within}" on ${location.pathname}.` : `Nothing${where} links to ${href}.` };
-      }
-      await sleep(1000);
-      return has()
-        ? { status: 'failed', evidence: { found: href, ...(within ? { within } : {}) }, error: `Something${where} still links to ${href}, and it should not.` }
-        : { status: 'passed', evidence: { absent: href, ...(within ? { within, banner: region(within) ? 'shown' : 'not shown at all' } : {}) } };
-    }
-    case 'visible': {
-      const target = args.target as WalkTarget;
-      return (await waitFind(target[0], target[1], WAIT)) ? { status: 'passed', evidence: { visible: `${target[0]} "${target[1]}"` } } : missing(target);
-    }
-    case 'disabled':
-    case 'enabled': {
-      // Owner 2026-12-04: "Decline for good" stays off until the reason is long enough. Waits for the state, not only
-      // the control, because a button usually turns on a beat after the field that enables it changes.
-      const target = args.target as WalkTarget;
-      const want = what === 'disabled';
-      const isOff = (el: Element) => (el as HTMLButtonElement).disabled === true || el.getAttribute('aria-disabled') === 'true';
-      const el = await waitFind(target[0], target[1], WAIT);
-      if (!el) return missing(target);
-      if (await until(() => {
-        const now = findTarget(target[0], target[1]);
-        return now !== null && isOff(now) === want;
-      })) {
-        return { status: 'passed', evidence: { [want ? 'switched_off' : 'switched_on']: `${target[0]} "${target[1]}"` } };
-      }
-      return {
-        status: 'failed',
-        evidence: { target: `${target[0]} "${target[1]}"`, is: want ? 'switched on' : 'switched off' },
-        error: `The ${target[0]} "${target[1]}" is switched ${want ? 'on' : 'off'}, and it should be switched ${want ? 'off' : 'on'}.`,
-      };
-    }
-    case 'not_visible': {
-      // Gone, or never there (2026-12-02: a walk could say "the button is shown" but not "it is not"). A beat first, so a
-      // page still settling cannot pass by not having drawn it yet.
-      const target = args.target as WalkTarget;
-      await sleep(1000);
-      return findTarget(target[0], target[1])
-        ? { status: 'failed', evidence: { found: `${target[0]} "${target[1]}"` }, error: `The ${target[0]} "${target[1]}" is on ${location.pathname}, and it should not be.` }
-        : { status: 'passed', evidence: { absent: `${target[0]} "${target[1]}"` } };
-    }
-    case 'field': {
-      const target = args.target as WalkTarget;
-      const want = String(args.value);
-      const el = await waitFind(target[0], target[1], WAIT);
-      if (!el) return missing(target);
-      const field = el instanceof HTMLLabelElement ? (el.control ?? el) : el;
-      const value =
-        field instanceof HTMLSelectElement
-          ? field.selectedOptions[0]?.text ?? ''
-          : field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement
-            ? field.value
-            : (field as HTMLElement).innerText ?? '';
-      return norm(value) === norm(want)
-        ? { status: 'passed', evidence: { value } }
-        : { status: 'failed', evidence: { expected: want, found: value }, error: `"${target[1]}" holds "${value}", not "${want}".` };
-    }
     case 'toast': {
       const words = String(args.words);
       const hit = () => toasts(ctx.since).some((t) => norm(t.textContent).includes(norm(words)));
@@ -285,13 +313,6 @@ async function checkTab(args: Record<string, unknown>, ctx: ExpectContext): Prom
         ? { status: 'passed', evidence: { request: `${last.method} ${last.path} -> ${last.status}` } }
         : { status: 'failed', evidence: { request: `${last.method} ${last.path} -> ${last.status}` }, error: `${last.method} ${last.path} answered ${last.status}, not ${status}.` };
     }
-    case 'not_console_errors': {
-      const errors = consoleErrors(ctx.walkId);
-      return errors.length === 0
-        ? { status: 'passed', evidence: {} }
-        : { status: 'failed', evidence: { console_errors: errors.slice(0, 10) }, error: `The console has ${errors.length} error(s): ${errors[0]}` };
-    }
-    // The positive of not_console_errors (qa-kit 0.39.0), so `not console_errors` reads like every other negation.
     case 'console_errors': {
       const errors = consoleErrors(ctx.walkId);
       return errors.length > 0
@@ -302,4 +323,3 @@ async function checkTab(args: Record<string, unknown>, ctx: ExpectContext): Prom
       return { status: 'not_checked', evidence: { why: `The server checks "${what}".` } };
   }
 }
-

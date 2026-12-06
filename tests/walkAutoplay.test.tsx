@@ -119,7 +119,7 @@ describe('WalkRuntime autoplay', () => {
 
     // Autoplay back on: it carries on by itself and remembers the choice.
     fireEvent.click(screen.getByRole('switch', { name: 'Autoplay' }));
-    await waitFor(() => expect(screen.getByText(/Passed\. It now counts as the developer pass/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Passed\. It now counts as the developer pass/)).toBeTruthy(), { timeout: 5000 });
     expect(records).toEqual([0, 1, 2, 3]);
     expect(window.localStorage.getItem('qa-walk:autoplay')).toBe('on');
   });
@@ -129,7 +129,8 @@ describe('WalkRuntime autoplay', () => {
     await act(async () => {
       render(<WalkRuntime adapter={adapter} pollMs={30} />);
     });
-    await waitFor(() => expect(screen.getByText(/Passed\. It now counts as the developer pass/)).toBeTruthy());
+    // Every action settles the page before the next step (plan walk-sync-journal 04a): a quiet beat each.
+    await waitFor(() => expect(screen.getByText(/Passed\. It now counts as the developer pass/)).toBeTruthy(), { timeout: 5000 });
     expect(records).toEqual([0, 1, 2, 3]);
     expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
   });

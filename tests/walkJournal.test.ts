@@ -60,7 +60,8 @@ describe('the walk journal', () => {
 
   it('attributes each entry to the step that was running when it began', async () => {
     const j = await fresh();
-    j.openJournal('w-1');
+    // Its own walk id: another test's pending save under a shared id can land in this journal.
+    j.openJournal('w-attribute');
     j.begin('load');
     j.setJournalStep(0);
     j.begin('request');

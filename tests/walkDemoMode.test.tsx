@@ -62,14 +62,16 @@ describe('WalkRuntime in demo mode', () => {
       render(<WalkRuntime adapter={adapter} pollMs={30} />);
     });
 
-    await waitFor(() => expect(screen.getByText('The client pays by card')).toBeTruthy());
+    // The goto settles the page first (plan walk-sync-journal 04a), so the caption comes a quiet beat later.
+    await waitFor(() => expect(screen.getByText('The client pays by card')).toBeTruthy(), { timeout: 3000 });
     expect(screen.getByText('Payment runs on a hosted page.')).toBeTruthy();
     expect(screen.getByText(/step 1 of 2/)).toBeTruthy();
-    expect(document.querySelector('[data-demo-highlight]')).not.toBeNull();
+    await waitFor(() => expect(document.querySelector('[data-demo-highlight]')).not.toBeNull());
     expect(records).toEqual([[0, 'passed']]);
 
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
-    await waitFor(() => expect(screen.getByText('The payment is in')).toBeTruthy());
+    // The click settles before its check reads the page.
+    await waitFor(() => expect(screen.getByText('The payment is in')).toBeTruthy(), { timeout: 5000 });
     expect(records.map((r) => r[0])).toEqual([0, 1, 2, 3]);
     expect(document.getElementById('msg')!.textContent).toBe('Payment received');
 

@@ -63,6 +63,18 @@ describe('settle', () => {
     expect(done.waited_ms).toBeGreaterThanOrEqual(530);
   });
 
+  it('on a page that just loaded, waits on every open request, and remembers the page has settled', async () => {
+    const { journal, settle } = await fresh('w-fresh');
+    expect(settle.pageSettled()).toBe(false);
+    journal.setJournalStep(2);
+    const load = journal.begin('request', { data: { method: 'GET', path: '/api/cases' } }); // the page's own data
+    setTimeout(() => journal.end(load, Date.now(), { data: { status: 200 } }), 300);
+    const done = await settle.settle(null, { quietMs: 50 });
+    expect(done.settled).toBe(true);
+    expect(done.waited_ms).toBeGreaterThanOrEqual(280);
+    expect(settle.pageSettled()).toBe(true);
+  });
+
   it('fails naming what it still waits on, never as a pass', async () => {
     const { journal, settle } = await fresh('w-stuck');
     journal.begin('request', { data: { method: 'POST', path: '/api/slow' } });

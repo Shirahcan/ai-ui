@@ -172,9 +172,10 @@ describe('a control that is switched off, then on (2026-12-04)', () => {
     expect(String(wrong.error)).toContain('is switched off, and it should be switched on');
   }, 30_000);
 
-  it('waits for a control that turns on a beat later', async () => {
+  it('reads the control once (the runtime settles first), and says what not disabled wanted', async () => {
     document.body.innerHTML = `<button disabled>Confirm: Decline for good</button>`;
-    setTimeout(() => document.querySelector('button')?.removeAttribute('disabled'), 300);
-    expect((await expectTab({ what: 'enabled', target: ['button', 'Confirm: Decline for good'] }, { walkId: 'w-e', since: Date.now() })).status).toBe('passed');
-  }, 10000);
+    const out = await expectTab({ what: 'disabled', negated: true, target: ['button', 'Confirm: Decline for good'] }, { walkId: 'w-e', since: Date.now() });
+    expect(out.status).toBe('failed');
+    expect(String(out.error)).toContain('is switched off, and it should be switched on');
+  });
 });

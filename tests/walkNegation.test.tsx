@@ -4,13 +4,38 @@ import { installCapture } from '../src/qa/walk/capture';
 
 /** qa-kit 0.39.0 (owner 2026-12-06): one negation for every tab check, `expect not <check>`. */
 describe('expect not <check>', () => {
-  it('runs a check with its own negative as that negative, and inverts the rest', () => {
+  it('names every negated check not_<what>: no check has its own negative any more (plan walk-sync-journal 04a)', () => {
     expect(effectiveWhat({ what: 'text', negated: true })).toBe('not_text');
     expect(effectiveWhat({ what: 'console_errors', negated: true })).toBe('not_console_errors');
-    expect(effectiveWhat({ what: 'disabled', negated: true })).toBe('enabled');
-    expect(effectiveWhat({ what: 'enabled', negated: true })).toBe('disabled');
+    expect(effectiveWhat({ what: 'disabled', negated: true })).toBe('not_disabled');
+    expect(effectiveWhat({ what: 'enabled', negated: true })).toBe('not_enabled');
     expect(effectiveWhat({ what: 'toast', negated: true })).toBe('not_toast');
     expect(effectiveWhat({ what: 'text' })).toBe('text');
+  });
+
+  it('reads a state check once and flips it: words still there fail at once, never after a wait', async () => {
+    document.body.innerHTML = '<main><p>Saving</p></main>';
+    setTimeout(() => (document.body.innerHTML = '<main><p>Saved</p></main>'), 300);
+    const started = Date.now();
+    const out = await expectTab({ what: 'text', words: 'Saving', negated: true }, { walkId: 'w-once', since: Date.now() });
+    expect(out.status).toBe('failed');
+    expect(out.error).toBe('"Saving" is on the page, and it should not be.');
+    expect(out.evidence).toMatchObject({ negated: true });
+    expect(Date.now() - started).toBeLessThan(200);
+  });
+
+  it('never passes not disabled on a control that is not there', async () => {
+    document.body.innerHTML = '<main><button>Save</button></main>';
+    const out = await expectTab({ what: 'disabled', target: ['button', 'Send'], negated: true }, { walkId: 'w-gone', since: Date.now() });
+    expect(out.status).toBe('failed');
+  });
+
+  it('says what happened when a negated event check fails', async () => {
+    installCapture('w-dirty');
+    console.error('Boom');
+    const out = await expectTab({ what: 'console_errors', negated: true }, { walkId: 'w-dirty', since: Date.now() });
+    expect(out.status).toBe('failed');
+    expect(out.error).toContain('The console has 1 error(s): Boom');
   });
 
   it('passes not text when the words are absent and fails when they are there', async () => {

@@ -57,8 +57,22 @@ function appIdle(): boolean {
 
 const describe = (r: JournalEntry) => `${String(r.data?.method ?? '')} ${String(r.data?.path ?? '')}`.trim();
 
-/** Waits until the page has taken in what step `step` did, or the bound passes. */
-export function settle(step: number, options: SettleOptions = {}): Promise<Settled> {
+/**
+ * Whether this page has settled at least once since it loaded. A full load (a reload, a switch of person, a click that
+ * left the app) starts this module again, so the flag is false exactly while the page is new and nothing has waited
+ * for it: the runtime then settles before the first step reads or acts on it.
+ */
+let settledHere = false;
+
+export function pageSettled(): boolean {
+  return settledHere;
+}
+
+/**
+ * Waits until the page has taken in what step `step` did, or the bound passes. `step` null waits on EVERY request
+ * still open (a page that has just loaded: its own data requests belong to no step).
+ */
+export function settle(step: number | null, options: SettleOptions = {}): Promise<Settled> {
   const quietMs = options.quietMs ?? QUIET_MS;
   const bound = options.bound ?? SETTLE_BOUND_MS;
   const boundSending = options.boundWhileSending ?? SETTLE_BOUND_SENDING_MS;
@@ -76,11 +90,12 @@ export function settle(step: number, options: SettleOptions = {}): Promise<Settl
     const finish = (result: Settled) => {
       observer?.disconnect();
       clearInterval(timer);
+      if (result.settled) settledHere = true;
       resolve(result);
     };
     const check = () => {
       const now = Date.now();
-      const sending = open('request').filter((r) => r.step === step);
+      const sending = open('request').filter((r) => step === null || r.step === step);
       const idle = appIdle();
       const quiet = now - lastChange >= quietMs;
       if (sending.length === 0 && idle && quiet) {

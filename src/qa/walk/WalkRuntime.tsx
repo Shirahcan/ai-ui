@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { installCapture, forgetWalk } from './capture';
 import { setJournalStep } from './journal';
 import { pageReady } from './pageLoad';
-import { notSettled, settle } from './settle';
+import { notSettled, pageSettled, settle } from './settle';
 import { runTabStep } from './runner';
 import { effectiveWhat } from './expect';
 import { pageControls, pageForJudge, screenWords, type ScreenWords } from './screen';
@@ -230,6 +230,9 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
           // No step reads or acts on a page that is still starting up (plan walk-sync-journal 02): after a goto, a
           // reload, a switch of person or a click that navigated, the app says when this address is ready.
           const ready = await pageReady();
+          // A page that has just loaded has settled for nobody yet: its own data requests belong to no step, so the
+          // first step on it waits for every one of them (plan walk-sync-journal 04a: checks read the page ONCE).
+          const fresh = ready.how !== 'timeout' && !pageSettled() ? await settle(null) : null;
           // A demo shows what it is about to act on: the ring moves there, a moment, then the click or the typing.
           const aimed = step.args.target;
           if (demo && ACTIONS.includes(step.verb) && Array.isArray(aimed) && aimed.length === 2) {
@@ -240,11 +243,14 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
           let ran: WalkOutcome = ready.how === 'timeout'
             ? { status: 'failed', evidence: { page: ready.path, waited_ms: ready.waited_ms },
                 error: `The page ${ready.path} never finished loading (waited ${Math.round(ready.waited_ms / 1000)} s), so this step was not taken.` }
-            : await runTabStep(step, { adapter, walk: current, since: lastAction.current });
+            : fresh && !fresh.settled
+              ? { status: 'failed', evidence: { page: location.pathname, waiting_on: fresh.waiting_on ?? [] }, error: notSettled(fresh) }
+              : await runTabStep(step, { adapter, walk: current, since: lastAction.current });
           if (ready.how === 'app' && ran.status !== 'failed') ran = { ...ran, evidence: { ...ran.evidence, page_ready_ms: ready.waited_ms } };
           // An action is done when the page has TAKEN it (plan walk-sync-journal 03): its requests answered, the app
-          // idle, the page still. The next check then reads the page once, never racing the click's effect.
-          if (ACTIONS.includes(step.verb) && ran.status === 'passed') {
+          // idle, the page still. The next check then reads the page once, never racing the click's effect. Opening a
+          // page in the app is an action too: its data arrives after the address changes.
+          if ((ACTIONS.includes(step.verb) || step.verb === 'goto') && ran.status === 'passed') {
             const settled = await settle(idx);
             ran = settled.settled
               ? { ...ran, evidence: { ...ran.evidence, settled_ms: settled.waited_ms } }
