@@ -116,7 +116,7 @@ export interface WalkAdapter {
    * offers (owner 2026-12-01). Resolves true when the walk's steps were repaired (the runtime reads the walk again and
    * takes the new step at the same place), false when it could not be (the miss is then recorded as before).
    *
-   * A missed `expect text|no_text|toast|no_console_errors` goes here too, to be JUDGED (owner 2026-12-02): the page may say the same in
+   * A missed `expect text|not text|toast|not console_errors` goes here too, to be JUDGED (owner 2026-12-02): the page may say the same in
    * other words or another section (the step comes back rewritten: true), or the words found belong to something else
    * (`{ pass }`: the step passes with that evidence, marked as judged by Porter).
    */

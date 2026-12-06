@@ -35,7 +35,7 @@ type Phase = 'idle' | 'writing' | 'stepping' | 'repairing' | 'server' | 'switchi
 const ACTIONS = ['click', 'type', 'choose', 'check', 'uncheck', 'upload', 'sign', 'drag', 'press'];
 
 /** Expectations Porter may judge when their exact words miss (owner 2026-12-02). */
-const JUDGED = ['text', 'no_text', 'toast', 'no_console_errors'];
+const JUDGED = ['text', 'not_text', 'toast', 'not_console_errors'];
 
 const LIVE = ['queued', 'running', 'paused', 'guided'];
 
@@ -235,7 +235,7 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
           // and the walk carries on from here (owner 2026-12-01), instead of the whole walk starting again.
           // A missed text check is JUDGED the same way (owner 2026-12-02): Porter reads the page and the check, and the
           // step comes back in the page's own words, or passes as "a different thing", or the miss stands.
-          // By the check it really ran: `not text` is judged as no_text; an inverted check (`not toast`) is never judged.
+          // By the check it really ran: `not text` is judged by its own absence check; an inverted check (`not toast`) is never judged.
           const judged = step.verb === 'expect' && JUDGED.includes(effectiveWhat(step.args as Record<string, unknown>));
           // A demo is never repaired or judged while someone watches: it pauses, says what it could not find, and the
           // product marks the demo to refresh.

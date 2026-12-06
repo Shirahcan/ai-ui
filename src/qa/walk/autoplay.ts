@@ -5,12 +5,13 @@
  *
  * - the server's own steps (making test data, paying, checking an email), and the walk's leading setup;
  * - `save` lines (bookkeeping);
- * - time-sensitive checks: `wait_for`, `expect toast|request|no_console_errors`, and any `expect` that follows an
+ * - time-sensitive checks: `wait_for`, `expect toast|request|not console_errors`, and any `expect` that follows an
  *   action straight away (or follows another such check). A flash after a click is gone by the time a person reads
  *   the card and presses Next.
  *
  * Clean-up happens on the server after the walk ends, so it never waits either.
  */
+import { effectiveWhat } from './expect';
 import { onServer } from './types';
 import type { WalkStep } from './types';
 
@@ -21,7 +22,7 @@ const SETUP = ['server', 'save', 'as', 'goto'];
 const ACTIONS = ['click', 'type', 'choose', 'check', 'uncheck', 'upload', 'sign', 'drag', 'press'];
 
 /** Checks that are about a moment, not a state: always taken at once. */
-const MOMENTARY = ['toast', 'request', 'no_console_errors'];
+const MOMENTARY = ['toast', 'request', 'not_console_errors'];
 
 const KEY = 'qa-walk:autoplay';
 
@@ -48,7 +49,9 @@ export function flows(steps: WalkStep[], idx: number): boolean {
   if (steps.slice(0, idx + 1).every((s) => SETUP.includes(s.verb) || onServer(s))) return true;
   if (step.verb === 'wait_for') return true;
   if (step.verb !== 'expect') return false;
-  if (MOMENTARY.includes(String((step.args as { what?: unknown }).what))) return true;
+  // By the check it really runs: `expect not console_errors` is `not_console_errors` (a bare `what` missed it once
+  // walks moved to the one negation, so with autoplay off the console check waited for Next).
+  if (MOMENTARY.includes(effectiveWhat(step.args as Record<string, unknown>))) return true;
   // Straight after an action, or after a check that itself followed one: the action's immediate result.
   for (let i = idx - 1; i >= 0; i--) {
     const before = steps[i];

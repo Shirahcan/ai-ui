@@ -52,6 +52,18 @@ describe('flows (which steps never wait for Next)', () => {
     expect([0, 1, 2, 3].map((i) => flows(opening, i))).toEqual([true, true, true, true]);
     expect(flows(opening, 4)).toBe(false);
   });
+
+  it('takes `expect not console_errors` at once, as the moment it is (it parses as console_errors, negated)', () => {
+    const settled = [
+      step(1, 'goto', { path: '/a' }),
+      step(2, 'click', { target: ['button', 'Save'] }),
+      step(3, 'goto', { path: '/b' }),
+      step(4, 'expect', { what: 'console_errors', negated: true }),
+      step(5, 'expect', { what: 'text', words: 'Settled' }),
+    ];
+    expect(flows(settled, 3)).toBe(true);
+    expect(flows(settled, 4)).toBe(false); // a state check after a goto still waits
+  });
 });
 
 describe('WalkRuntime autoplay', () => {

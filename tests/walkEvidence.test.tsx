@@ -89,13 +89,13 @@ describe('words inside one banner (2026-12-01)', () => {
 
   it('passes "no longer listed" while other clients keep the banner, even when the name is elsewhere on the page', async () => {
     document.body.innerHTML = banner(['Maria Garcia']);
-    const out = await expectTab({ what: 'no_text', words: 'Ana Marketplace', within: 'waiting on a payment-plan decision' }, { walkId: 'w-in', since: Date.now() });
+    const out = await expectTab({ what: 'text', negated: true, words: 'Ana Marketplace', within: 'waiting on a payment-plan decision' }, { walkId: 'w-in', since: Date.now() });
     expect(out.status).toBe('passed');
   });
 
   it('fails when the client is still listed, saying what the banner shows', async () => {
     document.body.innerHTML = banner(['Maria Garcia', 'Ana Marketplace']);
-    const out = await expectTab({ what: 'no_text', words: 'Ana Marketplace', within: 'waiting on a payment-plan decision' }, { walkId: 'w-in', since: Date.now() });
+    const out = await expectTab({ what: 'text', negated: true, words: 'Ana Marketplace', within: 'waiting on a payment-plan decision' }, { walkId: 'w-in', since: Date.now() });
     expect(out.status).toBe('failed');
     expect(out.error).toContain('still in the "waiting on a payment-plan decision" banner');
   });
@@ -110,7 +110,7 @@ describe('one entry by its own address (2026-12-01)', () => {
   it('tells this case from the same client\'s other case', async () => {
     document.body.innerHTML = banner(['c-2']);
     installCapture('w-link');
-    const gone = await expectTab({ what: 'no_link_to', href: '/admin/cases/c-1/instalment-request', within: 'waiting on a payment-plan decision' }, { walkId: 'w-link', since: Date.now() });
+    const gone = await expectTab({ what: 'link_to', negated: true, href: '/admin/cases/c-1/instalment-request', within: 'waiting on a payment-plan decision' }, { walkId: 'w-link', since: Date.now() });
     expect(gone.status).toBe('passed');
     const other = await expectTab({ what: 'link_to', href: '/admin/cases/c-2/instalment-request', within: 'waiting on a payment-plan decision' }, { walkId: 'w-link', since: Date.now() });
     expect(other.status).toBe('passed');
@@ -118,7 +118,7 @@ describe('one entry by its own address (2026-12-01)', () => {
 
   it('fails while this case is still listed', async () => {
     document.body.innerHTML = banner(['c-1', 'c-2']);
-    const out = await expectTab({ what: 'no_link_to', href: '/admin/cases/c-1/instalment-request', within: 'waiting on a payment-plan decision' }, { walkId: 'w-link', since: Date.now() });
+    const out = await expectTab({ what: 'link_to', negated: true, href: '/admin/cases/c-1/instalment-request', within: 'waiting on a payment-plan decision' }, { walkId: 'w-link', since: Date.now() });
     expect(out.status).toBe('failed');
     expect(out.error).toContain('still links to /admin/cases/c-1/instalment-request');
   });
@@ -151,11 +151,11 @@ describe('the section the words are really in (2026-12-01)', () => {
 describe('a control that must not be shown (2026-12-02)', () => {
   it('passes when the control is absent and fails, naming it, when it is there', async () => {
     document.body.innerHTML = `<div role="menu"><div role="menuitem">View</div></div>`;
-    const gone = await expectTab({ what: 'no_visible', target: ['menuitem', 'Charge now'] }, { walkId: 'w-nv', since: Date.now() });
+    const gone = await expectTab({ what: 'visible', negated: true, target: ['menuitem', 'Charge now'] }, { walkId: 'w-nv', since: Date.now() });
     expect(gone.status).toBe('passed');
 
     document.body.innerHTML = `<div role="menu"><div role="menuitem">View</div><div role="menuitem">Charge now</div></div>`;
-    const there = await expectTab({ what: 'no_visible', target: ['menuitem', 'Charge now'] }, { walkId: 'w-nv', since: Date.now() });
+    const there = await expectTab({ what: 'visible', negated: true, target: ['menuitem', 'Charge now'] }, { walkId: 'w-nv', since: Date.now() });
     expect(there.status).toBe('failed');
     expect(String(there.error)).toContain('menuitem "Charge now"');
   }, 10000);

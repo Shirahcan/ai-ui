@@ -5,7 +5,8 @@ import { installCapture } from '../src/qa/walk/capture';
 /** qa-kit 0.39.0 (owner 2026-12-06): one negation for every tab check, `expect not <check>`. */
 describe('expect not <check>', () => {
   it('runs a check with its own negative as that negative, and inverts the rest', () => {
-    expect(effectiveWhat({ what: 'text', negated: true })).toBe('no_text');
+    expect(effectiveWhat({ what: 'text', negated: true })).toBe('not_text');
+    expect(effectiveWhat({ what: 'console_errors', negated: true })).toBe('not_console_errors');
     expect(effectiveWhat({ what: 'disabled', negated: true })).toBe('enabled');
     expect(effectiveWhat({ what: 'enabled', negated: true })).toBe('disabled');
     expect(effectiveWhat({ what: 'toast', negated: true })).toBe('not_toast');

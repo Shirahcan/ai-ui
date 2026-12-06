@@ -406,7 +406,7 @@ describe('a missed text check is judged by Porter (owner 2026-12-02)', () => {
 
   it('passes a must-be-absent line Porter judged to be a different thing, with that evidence', async () => {
     document.body.innerHTML = '<main><p>Maria Garcia is waiting on a payment-plan decision</p></main>';
-    let walk = base([step(1, 'expect', { what: 'no_text', words: 'waiting on a payment-plan decision' }, 'tab', 'expect no_text "waiting on a payment-plan decision"')]);
+    let walk = base([step(1, 'expect', { what: 'text', negated: true, words: 'waiting on a payment-plan decision' }, 'tab', 'expect not text "waiting on a payment-plan decision"')]);
     const records: [number, WalkOutcome][] = [];
     const adapter = adapterFor(() => walk, (w) => (walk = w), vi.fn(async () => ({ pass: { judged_by_porter: 'Another client is waiting.', cue: 'Maria Garcia' } })), records);
 

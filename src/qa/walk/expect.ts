@@ -97,18 +97,19 @@ export interface ExpectContext {
  * `expect not <check>` (qa-kit 0.39.0, owner 2026-12-06: "the negation should be standard regardless of what
  * follows"). A check with its own negative runs THAT, keeping its own wait and words: absent text waits a beat then
  * looks once, where inverting "text" would wait the whole 10 s for words that should never come. `not disabled` is a
- * control that is there and switched on, so it is `enabled`, and the other way round.
+ * control that is there and switched on, so it is `enabled`, and the other way round. Every negation is named
+ * `not_<what>` (ai-ui 1.127.0: the old `no_*` names are gone with the walk forms that used them, qa-kit 0.41.0).
  */
 const OWN_NEGATIVE: Record<string, string> = {
-  text: 'no_text',
-  link_to: 'no_link_to',
-  visible: 'no_visible',
-  console_errors: 'no_console_errors',
+  text: 'not_text',
+  link_to: 'not_link_to',
+  visible: 'not_visible',
+  console_errors: 'not_console_errors',
   disabled: 'enabled',
   enabled: 'disabled',
 };
 
-/** The check a step really runs: its own negative when negated and it has one, `not_<what>` when it is inverted. */
+/** The check a step really runs: its own negative when negated and it has one, `not_<what>` (inverted) otherwise. */
 export function effectiveWhat(args: Record<string, unknown>): string {
   const what = String(args.what);
   if (!args.negated) return what;
@@ -155,7 +156,7 @@ async function checkTab(args: Record<string, unknown>, ctx: ExpectContext): Prom
         ? { status: 'passed', evidence: { found: words } }
         : { status: 'failed', evidence: { looked_for: words, page: location.pathname, headings: nearby('heading') }, error: `"${words}" is not on ${location.pathname}.` };
     }
-    case 'no_text': {
+    case 'not_text': {
       const words = String(args.words);
       await sleep(1000);
       if (args.within) {
@@ -172,7 +173,7 @@ async function checkTab(args: Record<string, unknown>, ctx: ExpectContext): Prom
         : { status: 'passed', evidence: { absent: words } };
     }
     case 'link_to':
-    case 'no_link_to': {
+    case 'not_link_to': {
       // One entry of a list, by the address its own button goes to (2026-12-01: "checking against the specific URL of
       // the CTA ... if the client has more than 1 requests"). The address names THIS case, so nobody else's entry,
       // and none of the same client's other cases, can stand in for it.
@@ -222,7 +223,7 @@ async function checkTab(args: Record<string, unknown>, ctx: ExpectContext): Prom
         error: `The ${target[0]} "${target[1]}" is switched ${want ? 'on' : 'off'}, and it should be switched ${want ? 'off' : 'on'}.`,
       };
     }
-    case 'no_visible': {
+    case 'not_visible': {
       // Gone, or never there (2026-12-02: a walk could say "the button is shown" but not "it is not"). A beat first, so a
       // page still settling cannot pass by not having drawn it yet.
       const target = args.target as WalkTarget;
@@ -284,13 +285,13 @@ async function checkTab(args: Record<string, unknown>, ctx: ExpectContext): Prom
         ? { status: 'passed', evidence: { request: `${last.method} ${last.path} -> ${last.status}` } }
         : { status: 'failed', evidence: { request: `${last.method} ${last.path} -> ${last.status}` }, error: `${last.method} ${last.path} answered ${last.status}, not ${status}.` };
     }
-    case 'no_console_errors': {
+    case 'not_console_errors': {
       const errors = consoleErrors(ctx.walkId);
       return errors.length === 0
         ? { status: 'passed', evidence: {} }
         : { status: 'failed', evidence: { console_errors: errors.slice(0, 10) }, error: `The console has ${errors.length} error(s): ${errors[0]}` };
     }
-    // The positive of no_console_errors (qa-kit 0.39.0), so `not console_errors` reads like every other negation.
+    // The positive of not_console_errors (qa-kit 0.39.0), so `not console_errors` reads like every other negation.
     case 'console_errors': {
       const errors = consoleErrors(ctx.walkId);
       return errors.length > 0
