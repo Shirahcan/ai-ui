@@ -33,6 +33,7 @@ export interface WorkSession {
 export const KIND_LABEL: Record<string, string> = {
   generate_tests: 'Generating tests',
   walkthrough: 'Making a demo',
+  helper: 'Making a helper',
 };
 
 export const STATUS_LABEL: Record<WorkStatus, string> = {
