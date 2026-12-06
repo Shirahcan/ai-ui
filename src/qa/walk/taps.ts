@@ -1,0 +1,160 @@
+/**
+ * App taps (plan walk-sync-journal 05a, owner 2026-12-06: "are there no better synchronisation options instead of
+ * patching"): what only the APP knows, told to the walk. The walk can see requests and the page; it cannot see that a
+ * data library is still fetching, or that a page has finished starting up. An app hands those over here, and the
+ * walk's settle and page-ready read them.
+ *
+ * Structural, so any product's React Query client fits without this package depending on it. Every tap records only
+ * while a walk's journal is open in the tab (the journal's own rule); outside a walk it is a few closures and nothing
+ * more.
+ */
+import { begin, end } from './journal';
+import { READY_EVENT } from './pageLoad';
+
+/** The parts of a React Query (TanStack) client a tap reads. */
+export interface QueryClientLike {
+  isFetching(): number;
+  isMutating(): number;
+  getQueryCache(): { subscribe(listener: (event: QueryEventLike) => void): () => void };
+  getMutationCache(): { subscribe(listener: (event: MutationEventLike) => void): () => void };
+}
+
+export interface QueryEventLike {
+  type: string;
+  action?: { type?: string };
+  query?: { queryHash?: string };
+}
+
+export interface MutationEventLike {
+  type: string;
+  action?: { type?: string };
+  mutation?: { mutationId?: number; options?: { mutationKey?: unknown } };
+}
+
+export interface AppTapOptions {
+  queryClient: QueryClientLike;
+  /** Whether the signed-in session (or the guest state) has resolved: a page is never ready before it. */
+  sessionReady: () => boolean;
+}
+
+let client: QueryClientLike | null = null;
+let sessionReady: () => boolean = () => true;
+let readyFor: string | null = null;
+let checkQueued = false;
+
+const fetching = new Map<string, string>();
+const mutating = new Map<number, string>();
+
+const busy = () => client !== null && (client.isFetching() > 0 || client.isMutating() > 0);
+
+function announce(path: string): void {
+  window.__qaPageReady = path;
+  window.dispatchEvent(new Event(READY_EVENT));
+}
+
+/** The page is ready once the session is known and the data library has gone quiet for the first time on this path. */
+function checkReady(): void {
+  checkQueued = false;
+  // Uninstalled while a check was queued: nobody is reporting any more, so nothing is announced.
+  if (client === null) return;
+  const path = window.location.pathname;
+  if (readyFor === path) return;
+  if (!sessionReady() || busy()) return;
+  readyFor = path;
+  announce(path);
+}
+
+/**
+ * Looks again after the page has drawn: a path's first queries start in its components' effects, and the tap may hear
+ * of the path before they have. A frame and a task later they have begun, so "quiet" is not read too early.
+ */
+function queueCheck(): void {
+  if (checkQueued || typeof window === 'undefined') return;
+  checkQueued = true;
+  const later = () => setTimeout(checkReady, 0);
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(later);
+  else later();
+}
+
+function onQuery(event: QueryEventLike): void {
+  const hash = event.query?.queryHash;
+  const action = event.action?.type;
+  if (event.type === 'updated' && hash) {
+    if (action === 'fetch' && !fetching.has(hash)) {
+      const id = begin('query', { data: { key: hash.slice(0, 200), kind: 'fetch' } });
+      if (id) fetching.set(hash, id);
+    } else if ((action === 'success' || action === 'error') && fetching.has(hash)) {
+      end(fetching.get(hash) ?? '', Date.now(), { data: { outcome: action } });
+      fetching.delete(hash);
+    }
+  }
+  if (event.type === 'removed' && hash && fetching.has(hash)) {
+    end(fetching.get(hash) ?? '', Date.now(), { data: { outcome: 'removed' } });
+    fetching.delete(hash);
+  }
+  queueCheck();
+}
+
+function onMutation(event: MutationEventLike): void {
+  const id = event.mutation?.mutationId;
+  const action = event.action?.type;
+  if (event.type === 'updated' && typeof id === 'number') {
+    if (action === 'pending' && !mutating.has(id)) {
+      const key = event.mutation?.options?.mutationKey;
+      const entry = begin('query', { data: { kind: 'mutation', key: key === undefined ? null : JSON.stringify(key).slice(0, 200) } });
+      if (entry) mutating.set(id, entry);
+    } else if ((action === 'success' || action === 'error') && mutating.has(id)) {
+      end(mutating.get(id) ?? '', Date.now(), { data: { outcome: action } });
+      mutating.delete(id);
+    }
+  }
+  queueCheck();
+}
+
+/**
+ * Installs the app's taps: settle asks `window.__qaAppIdle()` (nothing fetching or saving), and page-ready is
+ * announced by this tap from now on. Returns the uninstall.
+ */
+export function tapApp(options: AppTapOptions): () => void {
+  client = options.queryClient;
+  sessionReady = options.sessionReady;
+  window.__qaAppIdle = () => !busy();
+  window.__qaPageReadySupported = true;
+  const offQueries = client.getQueryCache().subscribe(onQuery);
+  const offMutations = client.getMutationCache().subscribe(onMutation);
+  queueCheck();
+  return () => {
+    offQueries();
+    offMutations();
+    client = null;
+    delete window.__qaAppIdle;
+    window.__qaPageReadySupported = false;
+  };
+}
+
+let lastRoute: string | null = null;
+
+/**
+ * The app committed a new address (an in-app navigation: pathname or search changed). Journalled as a navigation, and
+ * the new path is not ready until its own data has loaded.
+ */
+export function tapRoute(route: string): void {
+  if (route === lastRoute) return;
+  const from = lastRoute;
+  lastRoute = route;
+  if (from !== null) {
+    const now = Date.now();
+    begin('navigation', { data: { from, to: route }, at: now, ended: now });
+  }
+  const path = route.split('?')[0] ?? route;
+  if (readyFor !== path) {
+    readyFor = null;
+    window.__qaPageReady = null;
+  }
+  queueCheck();
+}
+
+/** The session resolved (or changed): the page may now be ready. */
+export function tapSession(): void {
+  queueCheck();
+}
