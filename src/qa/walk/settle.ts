@@ -3,11 +3,13 @@
  * synchronisation options instead of patching"). A check never waits "up to N seconds" for its own answer; the step
  * before it waits until the page has TAKEN EFFECT, and then every check reads the page once.
  *
- * Settled means all three, at the same moment:
+ * Settled means all of these, at the same moment:
  *  1. no request the step sent is still in flight (the journal's `request` entries for this step);
  *  2. the app says it is idle (`window.__qaAppIdle()`: nothing fetching or saving, no navigation pending), when the
  *     app offers it;
- *  3. the page has stopped changing for a short beat (the walk's own card is never counted).
+ *  3. the page has stopped changing, and the app has begun no new work, for a short beat (the walk's own card is
+ *     never counted);
+ *  4. no lazily loaded code is still arriving, and the page shows nothing loading (below).
  *
  * The bound is a FAILURE bound, never a verdict: a page that never settles fails naming what it is still waiting on.
  */
@@ -58,6 +60,76 @@ function appIdle(): boolean {
 const describe = (r: JournalEntry) => `${String(r.data?.method ?? '')} ${String(r.data?.path ?? '')}`.trim();
 
 /**
+ * Lazily mounted work (owner 2026-12-06: "the lazily mounted queries"), three signals the page gives off while it is
+ * still arriving, each a cause rather than a guess at how long it takes:
+ *  - CODE: a lazily imported component arrives as a `<script>` (or a stylesheet) the request journal never sees; the
+ *    page can sit still while it downloads, then start its queries after settle has said "done".
+ *  - ACTIVITY: the app reports that work began (a query added or started, a save begun); the quiet beat restarts, so a
+ *    dependent query that starts a moment after the first one answers is waited for.
+ *  - LOADING: what the page SHOWS while it loads (a skeleton, a busy region, the app's loading bar), visible.
+ */
+let lastActivity = 0;
+
+/** The app began some work (a query, a save): the page is not quiet yet. */
+export function noteActivity(): void {
+  lastActivity = Date.now();
+}
+
+const BUSY_DEFAULT = '[aria-busy="true"]';
+let loadingSelector = BUSY_DEFAULT;
+
+/** What the app shows while something loads, as a selector (Portify: its skeletons and its page loading bar). */
+export function setLoadingSelector(selector: string | null): void {
+  loadingSelector = selector ? `${BUSY_DEFAULT}, ${selector}` : BUSY_DEFAULT;
+}
+
+function loadingShown(): string | null {
+  if (typeof document === 'undefined') return null;
+  try {
+    for (const el of Array.from(document.querySelectorAll(loadingSelector))) {
+      if (el.closest(OVERLAY) || el.getClientRects().length === 0) continue;
+      return el.getAttribute('aria-label') || el.getAttribute('data-slot') || el.tagName.toLowerCase();
+    }
+  } catch {
+    // A selector the browser refuses reads as nothing loading, never as a page that never settles.
+  }
+  return null;
+}
+
+/** Code the page asked for and has not got yet (script or stylesheet element, by its address). */
+const codeArriving = new Map<Element, string>();
+let codeWatched = false;
+
+function noteCode(node: Node): void {
+  const el = node as Element;
+  const src = el instanceof HTMLScriptElement ? el.src
+    : el instanceof HTMLLinkElement && /^(stylesheet|modulepreload)$/.test(el.rel) ? el.href
+      : '';
+  if (!src) return;
+  codeArriving.set(el, src);
+  const done = () => codeArriving.delete(el);
+  el.addEventListener('load', done, { once: true });
+  el.addEventListener('error', done, { once: true });
+}
+
+/** Watches for code added to the page from now on (installed with the walk's capture, once per load). */
+export function watchCode(): void {
+  if (codeWatched || typeof MutationObserver === 'undefined' || typeof document === 'undefined') return;
+  codeWatched = true;
+  new MutationObserver((changes) => {
+    for (const c of changes) c.addedNodes.forEach(noteCode);
+  }).observe(document.documentElement, { childList: true, subtree: true });
+}
+
+function pathOfCode(src: string): string {
+  try {
+    return new URL(src, window.location.href).pathname;
+  } catch {
+    return src;
+  }
+}
+
+/**
  * Whether this page has settled at least once since it loaded. A full load (a reload, a switch of person, a click that
  * left the app) starts this module again, so the flag is false exactly while the page is new and nothing has waited
  * for it: the runtime then settles before the first step reads or acts on it.
@@ -97,15 +169,19 @@ export function settle(step: number | null, options: SettleOptions = {}): Promis
       const now = Date.now();
       const sending = open('request').filter((r) => step === null || r.step === step);
       const idle = appIdle();
-      const quiet = now - lastChange >= quietMs;
-      if (sending.length === 0 && idle && quiet) {
+      const quiet = now - Math.max(lastChange, lastActivity) >= quietMs;
+      const code = [...codeArriving.values()];
+      const loading = loadingShown();
+      if (sending.length === 0 && idle && quiet && code.length === 0 && loading === null) {
         finish({ settled: true, waited_ms: now - started });
         return;
       }
-      if (now - started >= (sending.length > 0 ? boundSending : bound)) {
+      if (now - started >= (sending.length > 0 || code.length > 0 ? boundSending : bound)) {
         const waiting: string[] = sending.map(describe);
         if (!idle) waiting.push('the app is still loading or saving');
         if (!quiet) waiting.push('the page keeps changing');
+        for (const src of code) waiting.push(`code still arriving: ${pathOfCode(src)}`);
+        if (loading !== null) waiting.push(`the page still shows it is loading (${loading})`);
         finish({ settled: false, waited_ms: now - started, waiting_on: waiting });
       }
     };

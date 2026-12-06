@@ -19,6 +19,7 @@ export { NoteComposer } from './walk/NoteComposer';
 export type { WalkRuntimeProps } from './walk/WalkRuntime';
 export { onServer as walkStepOnServer } from './walk/types';
 export { readPage, settle } from './walk/read';
+export { WALK_OWN_HEADER } from './walk/capture';
 export { tapApp, tapDialog, tapFlash, tapFlashGone, tapFlashSource, tapPush, tapRoute, tapSession, tapValidation } from './walk/taps';
 export type { AppTapOptions, FlashFields, QueryClientLike } from './walk/taps';
 export type { ReadStep } from './walk/read';

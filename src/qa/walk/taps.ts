@@ -10,6 +10,7 @@
  */
 import { begin, end, update, type JournalTone } from './journal';
 import { READY_EVENT } from './pageLoad';
+import { noteActivity, setLoadingSelector } from './settle';
 
 /** The parts of a React Query (TanStack) client a tap reads. */
 export interface QueryClientLike {
@@ -35,6 +36,11 @@ export interface AppTapOptions {
   queryClient: QueryClientLike;
   /** Whether the signed-in session (or the guest state) has resolved: a page is never ready before it. */
   sessionReady: () => boolean;
+  /**
+   * What the app shows while something loads (its skeletons, its page loading bar), as a selector: settle waits while
+   * one is visible. `[aria-busy="true"]` always counts.
+   */
+  loading?: string;
 }
 
 let client: QueryClientLike | null = null;
@@ -79,6 +85,9 @@ function queueCheck(): void {
 function onQuery(event: QueryEventLike): void {
   const hash = event.query?.queryHash;
   const action = event.action?.type;
+  // A query that mounted, or began fetching, is new work: the page is not quiet yet (a dependent query starts a moment
+  // after the one it waits on answers).
+  if (event.type === 'added' || (event.type === 'updated' && action === 'fetch')) noteActivity();
   if (event.type === 'updated' && hash) {
     if (action === 'fetch' && !fetching.has(hash)) {
       const id = begin('query', { data: { key: hash.slice(0, 200), kind: 'fetch' } });
@@ -98,6 +107,7 @@ function onQuery(event: QueryEventLike): void {
 function onMutation(event: MutationEventLike): void {
   const id = event.mutation?.mutationId;
   const action = event.action?.type;
+  if (event.type === 'updated' && action === 'pending') noteActivity();
   if (event.type === 'updated' && typeof id === 'number') {
     if (action === 'pending' && !mutating.has(id)) {
       const key = event.mutation?.options?.mutationKey;
@@ -120,12 +130,14 @@ export function tapApp(options: AppTapOptions): () => void {
   sessionReady = options.sessionReady;
   window.__qaAppIdle = () => !busy();
   window.__qaPageReadySupported = true;
+  setLoadingSelector(options.loading ?? null);
   const offQueries = client.getQueryCache().subscribe(onQuery);
   const offMutations = client.getMutationCache().subscribe(onMutation);
   queueCheck();
   return () => {
     offQueries();
     offMutations();
+    setLoadingSelector(null);
     client = null;
     delete window.__qaAppIdle;
     window.__qaPageReadySupported = false;

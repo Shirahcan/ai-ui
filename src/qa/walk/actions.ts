@@ -285,6 +285,19 @@ export async function press(key: string): Promise<WalkOutcome> {
 /** How long `wait_for event` waits for a push before it fails (a bound, never a verdict). */
 export const EVENT_WAIT_MS = 60_000;
 
+/** The longest `wait_for delay` (qa-kit 0.44.0 refuses longer). */
+export const DELAY_MAX_MS = 600_000;
+
+/**
+ * `wait_for delay <N>s because "<why>"` (qa-kit 0.44.0, owner 2026-12-06): time passing AS PART OF WHAT IS TESTED (a
+ * code that expires, a lockout window), never to let a page load. The step records how long it let pass and why.
+ */
+export async function waitDelay(ms: number, because: string): Promise<WalkOutcome> {
+  const wait = Math.min(Math.max(0, Math.round(ms)), DELAY_MAX_MS);
+  await new Promise((r) => setTimeout(r, wait));
+  return passed({ waited_ms: wait, because });
+}
+
 /**
  * `wait_for event "<name>" [on "<channel>"]` (qa-kit 0.43.0, plan walk-sync-journal 06): a live push the tab RECEIVED
  * after `since` (the last action), read from the journal, so a push that arrived before this step began still counts.

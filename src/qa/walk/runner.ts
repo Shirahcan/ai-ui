@@ -3,7 +3,7 @@
  * server's steps never come here ({@link onServer}); `goto` and `as` lead to a page change, after which the runtime
  * reloads the walk and carries on.
  */
-import { choose, click, drag, press, setChecked, sign, type, upload, waitFor, waitForEvent } from './actions';
+import { choose, click, drag, press, setChecked, sign, type, upload, waitDelay, waitFor, waitForEvent } from './actions';
 import { expectTab } from './expect';
 import { pageReady } from './pageLoad';
 import { consoleNow, look, watchClick } from './read';
@@ -84,7 +84,9 @@ export async function runTabStep(step: WalkStep, ctx: StepContext): Promise<Walk
       case 'press':
         return await press(String(args.key));
       case 'wait_for':
-        // A live push by name (qa-kit 0.43.0), received since the last action; otherwise something appearing.
+        // Time passing as part of what is tested (qa-kit 0.44.0); a live push by name (0.43.0), received since the last
+        // action; otherwise something appearing.
+        if (typeof args.delay_ms === 'number') return await waitDelay(args.delay_ms, String(args.because ?? ''));
         return typeof args.event === 'string'
           ? await waitForEvent(args.event, typeof args.channel === 'string' ? args.channel : null, ctx.since)
           : await waitFor(target);

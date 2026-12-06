@@ -6,12 +6,35 @@
  */
 import { begin, closeJournal, end, openJournal, update } from './journal';
 import { recordLoad } from './pageLoad';
+import { watchCode } from './settle';
 import { reportedByApp } from './taps';
 
 let installed = false;
 let walkId: string | null = null;
 
 const KEY = (id: string) => `walk-console-errors:${id}`;
+
+/**
+ * The mark a product puts on the walk's OWN calls (the live poll, results, repairs, a demo's voices and clips): they
+ * are the player's bookkeeping, not the page under test, so they are never journaled and never waited on by settle.
+ * A demo stopped at its first caption on 2026-12-06: "never settled, still waiting on GET .../demos/{id}/voices", a
+ * request the demo player itself sent. Mark only the player's calls: a page the walk drives (the Test inbox) is the
+ * page under test even when its requests carry the tester mark.
+ */
+export const WALK_OWN_HEADER = 'x-qa-walk-own';
+
+/** Whether a fetch carries {@link WALK_OWN_HEADER}, in its init headers or on its Request. */
+function ownFetch(input: RequestInfo | URL, init?: RequestInit): boolean {
+  try {
+    if (init?.headers && new Headers(init.headers).has(WALK_OWN_HEADER)) return true;
+    return input instanceof Request && input.headers.has(WALK_OWN_HEADER);
+  } catch {
+    return false;
+  }
+}
+
+/** XHRs that set {@link WALK_OWN_HEADER} before sending. */
+const ownXhr = new WeakSet<XMLHttpRequest>();
 
 function pathOf(url: string): string {
   try {
@@ -165,6 +188,8 @@ export function installCapture(forWalk: string): void {
   recordLoad();
   if (installed || typeof window === 'undefined') return;
   installed = true;
+  // Lazily imported code arrives as script elements the request journal never sees: settle waits for them too.
+  watchCode();
 
   // Plan walk-reliability 03: a missed toast once listed the standing "You're impersonating" banner as what the page
   // "said". Messages present now are standing; one that appears later is a reply to something the walk did.
@@ -180,6 +205,7 @@ export function installCapture(forWalk: string): void {
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
     const url = input instanceof Request ? input.url : String(input);
+    if (ownFetch(input, init)) return realFetch(input, init);
     const flight = started(method, url);
     let status = 0;
     try {
@@ -194,13 +220,20 @@ export function installCapture(forWalk: string): void {
   const open = XMLHttpRequest.prototype.open;
   XMLHttpRequest.prototype.open = function (this: XMLHttpRequest, method: string, url: string | URL, ...rest: unknown[]) {
     let flight: number | null = null;
-    this.addEventListener('loadstart', () => { flight = started(method, String(url)); });
+    this.addEventListener('loadstart', () => {
+      if (!ownXhr.has(this)) flight = started(method, String(url));
+    });
     this.addEventListener('loadend', () => {
       answered(flight, this.status);
       flight = null;
     });
     return (open as (...a: unknown[]) => void).call(this, method, url, ...rest);
   } as typeof XMLHttpRequest.prototype.open;
+  const setHeader = XMLHttpRequest.prototype.setRequestHeader;
+  XMLHttpRequest.prototype.setRequestHeader = function (this: XMLHttpRequest, name: string, value: string) {
+    if (name.toLowerCase() === WALK_OWN_HEADER) ownXhr.add(this);
+    return setHeader.call(this, name, value);
+  };
 
   const error = console.error;
   console.error = (...args: unknown[]) => {

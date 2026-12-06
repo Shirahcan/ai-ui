@@ -85,3 +85,78 @@ describe('settle', () => {
     expect(settle.notSettled(done)).toContain('still waiting on POST /api/slow');
   });
 });
+
+/** Lazily mounted work (owner 2026-12-06): code arriving, new app work, and what the page shows while it loads. */
+describe('settle and lazily mounted work', () => {
+  const shown = (el: Element) => {
+    (el as HTMLElement).getClientRects = () => [{ width: 10, height: 10 }] as unknown as DOMRectList; // jsdom draws nothing
+    return el;
+  };
+
+  it('waits for a lazily imported script to arrive', async () => {
+    const { settle } = await fresh('w-code');
+    settle.watchCode();
+    const script = document.createElement('script');
+    script.src = '/_next/static/chunks/panel.js';
+    document.head.appendChild(script);
+    await Promise.resolve(); // the observer hears of it
+    setTimeout(() => script.dispatchEvent(new Event('load')), 300);
+    const done = await settle.settle(4, { quietMs: 50 });
+    expect(done.settled).toBe(true);
+    expect(done.waited_ms).toBeGreaterThanOrEqual(280);
+  });
+
+  it('names code that never arrives', async () => {
+    const { settle } = await fresh('w-code-stuck');
+    settle.watchCode();
+    const script = document.createElement('script');
+    script.src = '/_next/static/chunks/never.js';
+    document.head.appendChild(script);
+    await Promise.resolve();
+    const done = await settle.settle(4, { quietMs: 50, bound: 150, boundWhileSending: 200 });
+    expect(done.settled).toBe(false);
+    expect(done.waiting_on).toContain('code still arriving: /_next/static/chunks/never.js');
+    script.remove();
+  });
+
+  it('waits while the page shows a skeleton or a busy region, and not for a hidden one', async () => {
+    const { settle } = await fresh('w-loading');
+    settle.setLoadingSelector('[data-slot="skeleton"]');
+    const skel = shown(document.createElement('div'));
+    skel.setAttribute('data-slot', 'skeleton');
+    document.querySelector('main')!.appendChild(skel);
+    const hidden = document.createElement('div');
+    hidden.setAttribute('aria-busy', 'true'); // no box: not shown
+    document.querySelector('main')!.appendChild(hidden);
+    setTimeout(() => skel.remove(), 300);
+    const done = await settle.settle(4, { quietMs: 50 });
+    expect(done.settled).toBe(true);
+    expect(done.waited_ms).toBeGreaterThanOrEqual(280);
+
+    const busy = shown(document.createElement('section'));
+    busy.setAttribute('aria-busy', 'true');
+    busy.setAttribute('aria-label', 'Case documents');
+    document.querySelector('main')!.appendChild(busy);
+    const stuck = await settle.settle(4, { quietMs: 50, bound: 150 });
+    expect(stuck.waiting_on).toContain('the page still shows it is loading (Case documents)');
+  });
+
+  it('restarts the quiet beat when the app begins new work', async () => {
+    const { settle } = await fresh('w-activity');
+    setTimeout(() => settle.noteActivity(), 150); // a dependent query starting after the first one answered
+    const done = await settle.settle(4, { quietMs: 200 });
+    expect(done.settled).toBe(true);
+    expect(done.waited_ms).toBeGreaterThanOrEqual(340);
+  });
+});
+
+describe('wait_for delay (qa-kit 0.44.0)', () => {
+  it('lets the time pass and says why', async () => {
+    vi.useFakeTimers();
+    const { waitDelay } = await import('../src/qa/walk/actions');
+    const out = waitDelay(90_000, 'the code expires after 60 seconds');
+    await vi.advanceTimersByTimeAsync(90_000);
+    expect(await out).toMatchObject({ status: 'passed', evidence: { waited_ms: 90_000, because: 'the code expires after 60 seconds' } });
+    vi.useRealTimers();
+  });
+});

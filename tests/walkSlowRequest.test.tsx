@@ -40,6 +40,34 @@ describe('a slow request is never called missing (2026-12-01; plan walk-sync-jou
   });
 });
 
+describe("the walk player's own calls are not the page's (2026-12-06)", () => {
+  it('never journals or waits on a request marked x-qa-walk-own, fetch or XHR', async () => {
+    const { settle } = await import('../src/qa/walk/settle');
+    const { open } = await import('../src/qa/walk/journal');
+    // A demo's voice list that never answers: before the mark, the first caption failed "never settled".
+    respond = () => new Promise<Response>(() => undefined);
+    installCapture('w-own');
+    void window.fetch('/api/proxy/v1/admin/qa/demos/d1/voices', { headers: { 'X-Qa-Walk-Own': '1' } });
+    const xhr = new XMLHttpRequest();
+    xhr.open('GET', '/api/proxy/v1/admin/qa/register/walks/live');
+    xhr.setRequestHeader('X-Qa-Walk-Own', '1');
+    xhr.send();
+    expect(open('request').map((r) => (r.data as { path?: string } | undefined)?.path)).not.toContain('/api/proxy/v1/admin/qa/demos/d1/voices');
+    expect(open('request').map((r) => (r.data as { path?: string } | undefined)?.path)).not.toContain('/api/proxy/v1/admin/qa/register/walks/live');
+    xhr.abort(); // jsdom would really dial out; the mark was read at send
+    const out = await settle(null, { quietMs: 20, bound: 500, boundWhileSending: 500 });
+    expect(out.settled).toBe(true);
+  });
+
+  it('still waits on the page request beside it', async () => {
+    const { open } = await import('../src/qa/walk/journal');
+    respond = () => new Promise<Response>(() => undefined);
+    installCapture('w-own2');
+    void window.fetch('/api/proxy/v1/admin/qa/inbox', { headers: { 'X-Qa-Tester': '1' } });
+    expect(open('request').map((r) => (r.data as { path?: string } | undefined)?.path)).toContain('/api/proxy/v1/admin/qa/inbox');
+  });
+});
+
 describe('browser notices are not page errors (2026-12-01)', () => {
   it('ignores the ResizeObserver loop notice and keeps a real error', async () => {
     const { consoleErrors, installCapture: install } = await import('../src/qa/walk/capture');
