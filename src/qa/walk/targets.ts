@@ -7,7 +7,7 @@ const IMPLICIT: Record<string, string> = {
   button: 'button, input[type=button], input[type=submit], input[type=reset], [role=button]',
   link: 'a[href], [role=link]',
   textbox:
-    'input:not([type]), input[type=text], input[type=email], input[type=search], input[type=tel], input[type=url], input[type=number], input[type=password], input[type=date], textarea, [contenteditable=true], [role=textbox]',
+    'input:not([type]), input[type=text], input[type=email], input[type=search], input[type=tel], input[type=url], input[type=number], input[type=password], input[type=date], input[type=month], input[type=week], input[type=time], input[type=datetime-local], textarea, [contenteditable=true], [role=textbox]',
   combobox: 'select, [role=combobox], [role=listbox]',
   checkbox: 'input[type=checkbox], [role=checkbox]',
   radio: 'input[type=radio], [role=radio]',

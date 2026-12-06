@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { choose, click, missing } from '../src/qa/walk/actions';
+import { choose, click, missing, type } from '../src/qa/walk/actions';
 import { nearby } from '../src/qa/walk/targets';
 
 // 2026-12-01, "admin approves an instalment plan": the walk asked for link "Receivables" (a tab), radio
@@ -28,6 +28,18 @@ describe('a walk that names the wrong kind', () => {
     expect(out.evidence).not.toHaveProperty('a11y');
     expect(out.error).toContain('choose it from that dropdown');
   });
+
+  it('types into a month, week, time or date-and-time field as a textbox (2026-12-06: a biometrics "Month and year")', async () => {
+    document.body.innerHTML = '<main><label for="m">Month and year</label><input id="m" type="month" />'
+      + '<label for="t">Time</label><input id="t" type="time" /><label for="d">When</label><input id="d" type="datetime-local" />'
+      + '<label for="w">Week</label><input id="w" type="week" /></main>';
+
+    for (const [name, value] of [['Month and year', '2023-05'], ['Time', '09:30'], ['When', '2026-12-06T09:30'], ['Week', '2026-W49']] as const) {
+      const out = await type(['textbox', name], value);
+      expect(out.status, name).toBe('passed');
+    }
+    expect((document.getElementById('m') as HTMLInputElement).value).toBe('2023-05');
+  }, 30000);
 
   it('lists what an open dialog offers, not the sidebar', () => {
     document.body.innerHTML =

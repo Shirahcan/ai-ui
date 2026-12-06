@@ -14,7 +14,7 @@ const ROLES: Array<[string, string]> = [
   ['link', 'a[href], [role=link]'],
   [
     'textbox',
-    'input:not([type]), input[type=text], input[type=email], input[type=search], input[type=tel], input[type=url], input[type=number], input[type=date], textarea',
+    'input:not([type]), input[type=text], input[type=email], input[type=search], input[type=tel], input[type=url], input[type=number], input[type=date], input[type=month], input[type=week], input[type=time], input[type=datetime-local], textarea',
   ],
   ['combobox', 'select, [role=combobox]'],
   ['checkbox', 'input[type=checkbox], [role=checkbox]'],
