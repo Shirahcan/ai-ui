@@ -5,12 +5,14 @@ import { copyText, labelOf, nextItem, onPage, samePerson } from './guided';
 import type { GuideItem, GuideLine, GuidePerson } from './types';
 
 /**
- * The guided run's checklist (owner 2026-12-07): one item per person and page, from the walk's own steps. The item
- * right after the last completed one offers "Jump to" (it switches person first when the tab is someone else), and
- * says whether the tab is on its page. A value to enter has Copy and Use (Use fills it into its field on the page,
- * the same way a walk does); an upload has Use with the run's test file.
+ * The guided run's checklist (owner 2026-12-07): one part per person and page, from the walk's own steps. Each part
+ * folds (closed at first) and holds what to DO and what to EXPECT once it is done; the check's own "What you should
+ * see" list is the last part's expectation, ticked as the tester sees each one. The part right after the last completed
+ * one offers "Jump to" (it switches person first when the tab is someone else) and says whether the tab is on its page.
+ * A value to enter has Copy and Use on a row of their own (Use fills it into its field on the page, as a walk does); an
+ * upload has Use with the run's test file.
  */
-export function GuidedSteps({ items, people, me, done, files, canJump, onToggle, onJump, onNote }: {
+export function GuidedSteps({ items, people, me, done, files, canJump, outcome, seen, onToggle, onSeen, onJump, onNote }: {
   items: GuideItem[];
   people: GuidePerson[];
   me: string | null;
@@ -18,12 +20,18 @@ export function GuidedSteps({ items, people, me, done, files, canJump, onToggle,
   /** The run's test files, fetched once, by document. */
   files: Record<string, { file: File }>;
   canJump: boolean;
+  /** The check's own expectations: what the last part should end in. */
+  outcome: string[];
+  /** Which of `outcome` the tester saw. */
+  seen: number[];
   onToggle(index: number, isDone: boolean): void;
+  onSeen(index: number, isSeen: boolean): void;
   onJump(index: number): void;
   onNote(text: string | null): void;
 }) {
   // The address changes without a React render here (the product's router), so look at it every second.
   const [path, setPath] = useState(() => (typeof window === 'undefined' ? '' : window.location.pathname));
+  const [open, setOpen] = useState<number[]>([]);
   useEffect(() => {
     const t = window.setInterval(() => setPath(window.location.pathname), 1000);
     return () => window.clearInterval(t);
@@ -31,6 +39,7 @@ export function GuidedSteps({ items, people, me, done, files, canJump, onToggle,
 
   if (items.length === 0) return null;
   const next = nextItem(items, done);
+  const last = items.length - 1;
   const nameOf = (email: string | null) => {
     const p = people.find((x) => samePerson(x.email, email));
     return p ? labelOf(p) : email;
@@ -41,22 +50,22 @@ export function GuidedSteps({ items, people, me, done, files, canJump, onToggle,
     if (!line.target) return;
     // Not on this page: say so at once rather than wait for the field the way a walk step does.
     if (!find(line.target[0], line.target[1])) {
-      onNote(`“${line.target[1]}” is not on this page yet. Jump to this item's page first, or copy the value.`);
+      onNote(`“${line.target[1]}” is not on this page yet. Jump to this part's page first, or copy the value.`);
       return;
     }
     try {
-      let outcome;
+      let result;
       if (line.document) {
         const held = files[line.document];
         if (!held) throw new Error('The test file is still loading. Try again in a moment.');
-        outcome = await act.upload(line.target, held.file);
+        result = await act.upload(line.target, held.file);
       } else if (line.target[0] === 'combobox' || line.target[0] === 'listbox') {
-        outcome = await act.choose(line.target, line.value ?? '');
+        result = await act.choose(line.target, line.value ?? '');
       } else {
-        outcome = await act.type(line.target, line.value ?? '');
+        result = await act.type(line.target, line.value ?? '');
       }
-      if (outcome.status !== 'passed') {
-        throw new Error(outcome.error ?? `“${line.target[1]}” could not be filled. Copy the value and enter it yourself.`);
+      if (result.status !== 'passed') {
+        throw new Error(result.error ?? `“${line.target[1]}” could not be filled. Copy the value and enter it yourself.`);
       }
     } catch (e) {
       onNote(e instanceof Error ? e.message : String(e));
@@ -72,7 +81,10 @@ export function GuidedSteps({ items, people, me, done, files, canJump, onToggle,
     }
   };
 
+  const toggleOpen = (i: number) => setOpen((o) => (o.includes(i) ? o.filter((x) => x !== i) : [...o, i]));
   const small = 'whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-[#4361EE]';
+  // A page shown without its query string: the ids in it mean nothing to a tester.
+  const shown = (p: string) => p.split('?')[0];
 
   return (
     <section aria-label="Your checklist">
@@ -81,8 +93,13 @@ export function GuidedSteps({ items, people, me, done, files, canJump, onToggle,
         {items.map((item, i) => {
           const isDone = done.includes(i);
           const isNext = i === next;
+          const isOpen = open.includes(i);
           const switchFirst = item.person !== null && !samePerson(item.person, me);
           const here = item.path !== null && onPage(item.path) && path !== '';
+          const doLines = item.lines.filter((l) => l.kind !== 'see');
+          const seeLines = item.lines.filter((l) => l.kind === 'see');
+          const ends = i === last ? outcome : [];
+          const bodyId = `guided-part-${i}`;
           return (
             <li key={i} className={`rounded-xl border px-3 py-2 ${isNext ? 'border-[#4361EE]/40 bg-[#4361EE]/5' : 'border-slate-200 bg-white/70'} ${isDone ? 'opacity-70' : ''}`}>
               <div className="flex items-start gap-2">
@@ -94,10 +111,19 @@ export function GuidedSteps({ items, people, me, done, files, canJump, onToggle,
                   className="mt-0.5 outline-none focus-visible:ring-2 focus-visible:ring-[#4361EE]"
                 />
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-medium text-slate-900">
-                    {i + 1}. {item.person ? `As ${nameOf(item.person)}` : 'As the same person'}
-                    {item.path ? <span className="font-normal text-slate-500">, on {item.path}</span> : null}
-                  </p>
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    aria-controls={bodyId}
+                    onClick={() => toggleOpen(i)}
+                    className="flex w-full items-start gap-1 text-left text-xs font-medium text-slate-900 outline-none focus-visible:ring-2 focus-visible:ring-[#4361EE]"
+                  >
+                    <span aria-hidden="true" className={`mt-px inline-block text-slate-400 transition-transform ${isOpen ? 'rotate-90' : ''}`}>›</span>
+                    <span className="min-w-0 flex-1">
+                      {i + 1}. {item.person ? `As ${nameOf(item.person)}` : 'As the same person'}
+                      {item.path ? <span className="font-normal text-slate-500">, on {shown(item.path)}</span> : null}
+                    </span>
+                  </button>
                   {isNext && !isDone ? (
                     <div className="mt-1 flex flex-wrap items-center gap-2">
                       {item.person || item.path ? (
@@ -117,29 +143,61 @@ export function GuidedSteps({ items, people, me, done, files, canJump, onToggle,
                       ) : null}
                     </div>
                   ) : null}
-                  <ul className="mt-1 space-y-1">
-                    {item.lines.map((line, j) => (
-                      <li key={j} className={`flex flex-wrap items-start gap-x-2 gap-y-1 text-xs ${line.kind === 'note' ? 'italic text-slate-500' : 'text-slate-700'}`}>
-                        <span className="shrink-0 text-slate-400">{line.kind === 'see' ? 'See' : line.kind === 'do' ? 'Do' : 'Note'}</span>
-                        <span className="min-w-0 flex-1">{line.text}</span>
-                        {line.value !== undefined ? (
-                          <button type="button" onClick={() => void copy(line.value ?? '')} className={`${small} bg-slate-900/5 text-slate-700 hover:bg-slate-900/10`}>
-                            Copy
-                          </button>
-                        ) : null}
-                        {line.target && (line.value !== undefined || line.document) ? (
-                          <button
-                            type="button"
-                            onClick={() => void use(line)}
-                            title="Fill it into its field on this page"
-                            className={`${small} bg-[#4361EE]/10 text-[#4361EE] hover:bg-[#4361EE]/20`}
-                          >
-                            Use
-                          </button>
-                        ) : null}
-                      </li>
-                    ))}
-                  </ul>
+                  {isOpen ? (
+                    <div id={bodyId} className="mt-2 space-y-2">
+                      {doLines.length > 0 ? (
+                        <ul className="space-y-1.5">
+                          {doLines.map((line, j) => (
+                            <li key={j} className={`text-xs ${line.kind === 'note' ? 'italic text-slate-500' : 'text-slate-700'}`}>
+                              <p>{line.text}</p>
+                              {line.value !== undefined || (line.target && line.document) ? (
+                                <div className="mt-1 flex justify-end gap-1.5">
+                                  {line.value !== undefined ? (
+                                    <button type="button" onClick={() => void copy(line.value ?? '')} className={`${small} bg-slate-900/5 text-slate-700 hover:bg-slate-900/10`}>
+                                      Copy
+                                    </button>
+                                  ) : null}
+                                  {line.target ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => void use(line)}
+                                      title="Fill it into its field on this page"
+                                      className={`${small} bg-[#4361EE]/10 text-[#4361EE] hover:bg-[#4361EE]/20`}
+                                    >
+                                      Use
+                                    </button>
+                                  ) : null}
+                                </div>
+                              ) : null}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+                      {seeLines.length > 0 || ends.length > 0 ? (
+                        <div>
+                          <p className="text-[11px] font-semibold text-slate-600">{ends.length > 0 ? 'Then you should see (tick what you saw)' : 'Then you should see'}</p>
+                          <ul className="mt-1 space-y-1">
+                            {seeLines.map((line, j) => (
+                              <li key={`s${j}`} className="text-xs text-slate-700">{line.text}</li>
+                            ))}
+                            {ends.map((e, k) => (
+                              <li key={`e${k}`}>
+                                <label className="flex cursor-pointer items-start gap-2 text-xs text-slate-700">
+                                  <input
+                                    type="checkbox"
+                                    className="mt-0.5 outline-none focus-visible:ring-2 focus-visible:ring-[#4361EE]"
+                                    checked={seen.includes(k)}
+                                    onChange={(ev) => onSeen(k, ev.target.checked)}
+                                  />
+                                  <span>{e}</span>
+                                </label>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </div>
               </div>
             </li>

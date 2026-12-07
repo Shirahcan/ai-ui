@@ -97,6 +97,7 @@ describe('guided run support', () => {
       await act(async () => {
         render(<GuidedCard walk={walkWith()} adapter={adapter('maria@example.com')} title="t" onEnded={vi.fn()} />);
       });
+      fireEvent.click(screen.getByRole('button', { name: /^1\. As Maria/ }));
       await act(async () => {
         fireEvent.click(screen.getByRole('button', { name: 'Use' }));
       });
@@ -110,10 +111,33 @@ describe('guided run support', () => {
     await act(async () => {
       render(<GuidedCard walk={walkWith()} adapter={adapter('maria@example.com')} title="t" onEnded={vi.fn()} />);
     });
+    fireEvent.click(screen.getByRole('button', { name: /^1\. As Maria/ }));
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Use' }));
     });
     expect(screen.getByText(/“Reason” is not on this page yet/)).toBeTruthy();
+  });
+
+  it('parts start folded; opening one shows what to do, and the last part carries the check’s expectations to tick', async () => {
+    const w = walkWith();
+    w.guided!.expect = ['The request is under review'];
+    const a = adapter('maria@example.com');
+    await act(async () => {
+      render(<GuidedCard walk={w} adapter={a} title="t" onEnded={vi.fn()} />);
+    });
+    expect(screen.queryByText('Type “Two payments” in “Reason”')).toBeNull();
+    expect(screen.queryByText('The request is under review')).toBeNull();
+    expect(screen.queryByText(/^What you should see/)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /^1\. As Maria/ }));
+    expect(screen.getByText('Type “Two payments” in “Reason”')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /^2\. As Ada/ }));
+    expect(screen.getByText('“Approve” is shown')).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText('The request is under review'));
+    });
+    expect(a.guidedProgress).toHaveBeenCalledWith('w-g', { done: [], seen: [0], jump: null });
   });
 
   it('lists the records the setup made, by title and reference', async () => {

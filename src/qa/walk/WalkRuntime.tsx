@@ -637,7 +637,8 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
     <div
       data-walk-overlay=""
       data-porter-chrome=""
-      className="fixed bottom-4 left-4 z-[2147483000] max-h-[calc(100vh-2rem)] w-[min(380px,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-white bg-white/85 p-4 text-sm text-slate-700 shadow-xl backdrop-blur-xl"
+      // A guided card scrolls its own body (2026-12-07: two scrollbars, one inside the other); every other state scrolls here.
+      className={`fixed bottom-4 left-4 z-[2147483000] max-h-[calc(100vh-2rem)] w-[min(380px,calc(100vw-2rem))] ${walk && walk.status === 'guided' && phase !== 'ended' ? 'flex flex-col overflow-hidden' : 'overflow-y-auto'} rounded-2xl border border-white bg-white/85 p-4 text-sm text-slate-700 shadow-xl backdrop-blur-xl`}
       aria-live="polite"
     >
       {walk && walk.status === 'guided' && phase !== 'ended' ? (

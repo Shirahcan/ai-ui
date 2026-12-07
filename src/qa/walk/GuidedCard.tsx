@@ -13,7 +13,8 @@ import type { GuidedVerdict, Walk, WalkAdapter } from './types';
  * page, as the right person. The card stays on every page until they give a verdict: what to do, what to look for (a
  * tick-list), the test documents the check uses, and Passed / Failed / Blocked with their own words, or Abandon.
  *
- * Bounded to the viewport with its own scroller, so Finish is reachable on a short screen.
+ * Bounded to the viewport with ONE scroller (its body; the overlay around it does not scroll), so Finish is reachable on
+ * a short screen.
  *
  * The test files are fetched once when the card opens, so each can be DRAGGED straight onto the page's upload area (or
  * the desktop) as well as downloaded. With Failed or Blocked, the tester can attach a picture of the page (the card left
@@ -218,7 +219,8 @@ export function GuidedCard({ walk, adapter, title, onEnded }: {
   );
 
   return (
-    <div className="flex max-h-[calc(100vh-4rem)] flex-col">
+    // Fills the overlay, which is bounded and does not scroll for this card: the body below is the ONE scroller.
+    <div className="flex min-h-0 flex-1 flex-col">
       <div className="shrink-0">
         <p className="font-semibold text-slate-900">Your test: {title}</p>
         <p className="mt-1 text-xs text-slate-500">
@@ -236,7 +238,10 @@ export function GuidedCard({ walk, adapter, title, onEnded }: {
           done={done}
           files={files}
           canJump={switching === null}
+          outcome={guide.expect}
+          seen={ticked}
           onToggle={toggleDone}
+          onSeen={toggleSeen}
           onJump={jumpTo}
           onNote={setNote}
         />
@@ -277,7 +282,8 @@ export function GuidedCard({ walk, adapter, title, onEnded }: {
           </section>
         ) : null}
 
-        {guide.expect.length > 0 ? (
+        {/* With parts, these are the last part's expectations; on their own only for a run without a checklist. */}
+        {items.length === 0 && guide.expect.length > 0 ? (
           <section aria-label="What you should see">
             <p className="text-xs font-semibold text-slate-800">What you should see (tick what you saw)</p>
             <ul className="mt-1 space-y-1.5">
