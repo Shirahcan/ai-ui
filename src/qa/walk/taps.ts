@@ -151,9 +151,34 @@ function checkReady(): void {
 function queueCheck(): void {
   if (checkQueued || typeof window === 'undefined') return;
   checkQueued = true;
-  const later = () => setTimeout(checkReady, 0);
-  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(later);
-  else later();
+  // ⚠ Never on a frame alone: a browser pauses frames in a tab that is not in front, so a walk running while its
+  // tester looked at another tab never had its check run, and `checkQueued` then refused every later one (2026-12-07:
+  // ~20 walks failed "never finished loading" on dashboards that had drawn in full). Whichever comes first runs it once.
+  let ran = false;
+  const once = () => {
+    if (ran) return;
+    ran = true;
+    setTimeout(checkReady, 0);
+  };
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(once);
+  setTimeout(once, 100);
+}
+
+/**
+ * Why this page has not said it is ready, for a step that waited for it in vain: the session not yet known, requests
+ * still running, a router move not landed, the tab not in front. Read by the walk when its wait runs out.
+ */
+export function notReadyBecause(): string[] {
+  const why: string[] = [];
+  if (client === null) return ['the app has not started its walk taps'];
+  if (!sessionReady()) why.push('the signed-in session is still being checked');
+  const fetching = client.isFetching();
+  if (fetching > 0) why.push(`${fetching} data request${fetching === 1 ? ' is' : 's are'} still running`);
+  const saving = client.isMutating();
+  if (saving > 0) why.push(`${saving} save${saving === 1 ? ' is' : 's are'} still running`);
+  if (moving) why.push(`a move to ${moving.to} has not landed`);
+  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') why.push('the tab was not in front');
+  return why;
 }
 
 function onQuery(event: QueryEventLike): void {
@@ -203,6 +228,7 @@ export function tapApp(options: AppTapOptions): () => void {
   client = options.queryClient;
   sessionReady = options.sessionReady;
   window.__qaAppIdle = () => !busy();
+  window.__qaNotReadyBecause = notReadyBecause;
   window.__qaPageReadySupported = true;
   setLoadingSelector(options.loading ?? null);
   const offQueries = client.getQueryCache().subscribe(onQuery);
@@ -214,6 +240,7 @@ export function tapApp(options: AppTapOptions): () => void {
     setLoadingSelector(null);
     client = null;
     delete window.__qaAppIdle;
+    delete window.__qaNotReadyBecause;
     window.__qaPageReadySupported = false;
   };
 }

@@ -28,6 +28,13 @@ export interface PageReady {
   how: 'app' | 'none' | 'timeout';
   waited_ms: number;
   path: string;
+  /** On a timeout: what the app said was still holding the page (empty when it could not say). */
+  because?: string[];
+}
+
+/** " (still: a, b)" for an error line, or nothing when the reason is unknown. */
+export function becauseText(ready: PageReady): string {
+  return ready.because && ready.because.length > 0 ? ` (still: ${ready.because.join('; ')})` : '';
 }
 
 /** How long a page may take to finish starting up before the step fails saying so. */
@@ -97,7 +104,17 @@ export function pageReady(bound: number = READY_BOUND_MS): Promise<PageReady> {
     // The event says "something is ready"; the flag says for which address (a redirect may have moved us on).
     function check() {
       if (readyFor(path())) finish('app');
-      else if (Date.now() - started >= bound) finish('timeout');
+      else if (Date.now() - started >= bound) {
+        let because: string[] = [];
+        try {
+          because = window.__qaNotReadyBecause?.() ?? [];
+        } catch {
+          // the reason is evidence only; a fault reading it never changes the outcome
+        }
+        window.removeEventListener(READY_EVENT, check);
+        if (timer) clearInterval(timer);
+        resolve({ ...done('timeout'), because });
+      }
     }
     window.addEventListener(READY_EVENT, check);
     timer = setInterval(check, 100);

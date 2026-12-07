@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { installCapture, forgetWalk } from './capture';
 import { setJournalStep } from './journal';
-import { pageReady } from './pageLoad';
+import { becauseText, pageReady } from './pageLoad';
 import { notSettled, pageSettled, settle } from './settle';
 import { runTabStep } from './runner';
 import { effectiveWhat } from './expect';
@@ -241,8 +241,8 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
           }
           if (startsWindow(step)) lastAction.current = Date.now();
           let ran: WalkOutcome = ready.how === 'timeout'
-            ? { status: 'failed', evidence: { page: ready.path, waited_ms: ready.waited_ms },
-                error: `The page ${ready.path} never finished loading (waited ${Math.round(ready.waited_ms / 1000)} s), so this step was not taken.` }
+            ? { status: 'failed', evidence: { page: ready.path, waited_ms: ready.waited_ms, because: ready.because ?? [] },
+                error: `The page ${ready.path} never finished loading (waited ${Math.round(ready.waited_ms / 1000)} s${becauseText(ready)}), so this step was not taken.` }
             : fresh && !fresh.settled
               ? { status: 'failed', evidence: { page: location.pathname, waiting_on: fresh.waiting_on ?? [] }, error: notSettled(fresh) }
               : await runTabStep(step, { adapter, walk: current, since: lastAction.current });

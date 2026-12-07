@@ -110,6 +110,29 @@ describe('app taps', () => {
     expect(window.__qaPageReady).toBe(location.pathname);
   });
 
+  it('says the page is ready in a tab that is not in front (no frames), and says why when it is not', async () => {
+    // 2026-12-07: ~20 walks failed "never finished loading" on dashboards that had drawn in full: the ready check
+    // waited on a frame, and a browser draws no frames in a tab that is not in front.
+    const { taps, page } = await fresh('w-hidden');
+    const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 0); // frames never come
+    const fake = fakeClient();
+    taps.tapApp({ queryClient: fake.client, sessionReady: () => true });
+    taps.tapRoute('/hidden-tab');
+    window.history.pushState({}, '', '/hidden-tab');
+    taps.tapRoute('/hidden-tab');
+    expect((await page.pageReady(2000)).how).toBe('app');
+
+    window.history.pushState({}, '', '/still-loading');
+    fake.state.fetching = 2;
+    taps.tapRoute('/still-loading');
+    const late = await page.pageReady(300);
+    expect(late.how).toBe('timeout');
+    expect(late.because).toEqual(['2 data requests are still running']);
+    expect(page.becauseText(late)).toBe(' (still: 2 data requests are still running)');
+    raf.mockRestore();
+    window.history.pushState({}, '', '/');
+  });
+
   it('journals each fetch and save from start to end, and each in-app navigation', async () => {
     const { taps, journal } = await fresh('w-journal');
     const fake = fakeClient();

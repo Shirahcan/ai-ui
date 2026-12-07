@@ -19,6 +19,8 @@ declare global {
   interface Window {
     /** The app's own word that it has nothing in flight (Portify: React Query and the router). */
     __qaAppIdle?: () => boolean;
+    /** Why the page has not said it is ready (the app's walk taps), for a wait that ran out. */
+    __qaNotReadyBecause?: () => string[];
   }
 }
 

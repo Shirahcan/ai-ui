@@ -5,7 +5,7 @@
  */
 import { choose, click, drag, press, setChecked, sign, type, upload, waitDelay, waitFor, waitForEvent } from './actions';
 import { expectTab } from './expect';
-import { pageReady } from './pageLoad';
+import { becauseText, pageReady } from './pageLoad';
 import { consoleNow, look, watchClick } from './read';
 import { fill } from './types';
 import type { Walk, WalkAdapter, WalkOutcome, WalkStep, WalkTarget } from './types';
@@ -83,7 +83,7 @@ export async function runTabStep(step: WalkStep, ctx: StepContext): Promise<Walk
         // ready. A full load ends this page first; the next step then waits for ready on the new one.
         const ready = await pageReady();
         return ready.how === 'timeout'
-          ? { status: 'failed', evidence: { opened: path, waited_ms: ready.waited_ms }, error: `${path} opened but never finished loading (waited ${Math.round(ready.waited_ms / 1000)} s).` }
+          ? { status: 'failed', evidence: { opened: path, waited_ms: ready.waited_ms, because: ready.because ?? [] }, error: `${path} opened but never finished loading (waited ${Math.round(ready.waited_ms / 1000)} s${becauseText(ready)}).` }
           : { status: 'passed', evidence: { opened: path, ...(ready.how === 'app' ? { page_ready_ms: ready.waited_ms } : {}) } };
       }
       case 'click':
