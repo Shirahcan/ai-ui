@@ -16,4 +16,11 @@ export type { GeneratedState } from './GeneratedBadge';
 export { WorkModal } from './WorkModal';
 export type { WorkReview, WorkTab } from './WorkCard';
 export { WorkMemoryPanel } from './WorkMemoryPanel';
+// Disposable helpers (Portify 05c/06a/06c, shared 2026-12-07): the review panel, the craft dialog, the person's card.
+export { WorkHelperReview } from './WorkHelperReview';
+export type { WorkHelperDecision, WorkHelperProposal, WorkHelperReviewProps } from './WorkHelperReview';
+export { CraftHelperDialog } from './CraftHelperDialog';
+export type { CraftHelperDialogProps } from './CraftHelperDialog';
+export { MyHelpersCard } from './MyHelpersCard';
+export type { MyHelpersCardProps } from './MyHelpersCard';
 export type { WorkCite, WorkFact, WorkMemoryPanelProps, WorkMemoryView, WorkResourceView } from './WorkMemoryPanel';
