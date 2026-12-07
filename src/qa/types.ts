@@ -114,6 +114,8 @@ export interface RegisterHolder {
   expires_at: string;
   /** Developer claims: who fixes what it finds (qa-kit 0.14; the claimer when none was named). Absent from an older API. */
   fixer?: string;
+  /** 1.130.1: what the claim holds, by its title; the panel shows it instead of the key. Absent from an older API. */
+  unit_title?: string | null;
 }
 
 export interface RegisterScenarioRow {

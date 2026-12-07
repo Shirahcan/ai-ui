@@ -142,7 +142,8 @@ export function RegisterNodePanel({ node, renderActions, nameOf = (id) => id, on
           <ul className="mt-1 list-disc space-y-1 pl-5">
             {node.holders.map((h, i) => (
               <li key={`${h.tester}-${h.unit_key}-${h.phase ?? ''}-${i}`} className="break-words">
-                {`${nameOf(h.tester)} is testing ${h.unit_key === unit.key ? 'this' : showKeys ? h.unit_key : 'part of this'}${holderPhase(h.phase)} until ${when(h.expires_at)}${h.fixer && h.fixer !== h.tester ? `, and ${nameOf(h.fixer)} fixes what it finds` : ''}.`}
+                {/* Named by its title (1.130.1): a raw key read as noise; the key stays only when no title came. */}
+                {`${nameOf(h.tester)} is testing ${h.unit_key === unit.key ? 'this' : h.unit_title ? `"${h.unit_title}"` : showKeys ? h.unit_key : 'part of this'}${holderPhase(h.phase)} until ${when(h.expires_at)}${h.fixer && h.fixer !== h.tester ? `, and ${nameOf(h.fixer)} fixes what it finds` : ''}.`}
               </li>
             ))}
           </ul>
