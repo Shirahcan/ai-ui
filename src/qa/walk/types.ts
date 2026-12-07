@@ -186,9 +186,9 @@ export interface WalkAdapter {
    */
   finishGuided?(walkId: string, verdict: GuidedVerdict, comment: string, ticked: number[], screenshot?: string | null): Promise<{ walk: Walk; finding_id: string | null }>;
   /**
-   * A guided run: the run now acts as this one of the walk's people, and the tab becomes them (2026-12-07). The product
-   * tells its server first (the runtime puts the tab back to the run's person on every load), then switches, which
-   * reloads the page. Without it the card shows the people but cannot switch.
+   * A guided run: the run now acts as this one of the walk's people (2026-12-07). The product ONLY tells its server: the
+   * runtime's next look sees the new person and switches the tab itself (a reload). Switching here too runs two switches
+   * at once. Without it the card shows the people but cannot switch.
    */
   guidedAs?(walkId: string, email: string): Promise<void>;
   /** A guided run: keep the tester's place on the card (items done, ticks, a pending jump). */

@@ -108,11 +108,11 @@ export function GuidedCard({ walk, adapter, title, onEnded }: {
     setNote(null);
     try {
       await persist(done, ticked, jump);
-      // The product tells the run first, then switches the tab (a reload): the card opens again as them.
+      // The run now acts as them; the runtime's next look switches the tab (a reload) and the card opens again as
+      // them. "Switching…" stays until then.
       await adapter.guidedAs(walk.id, email);
     } catch (e) {
       setNote(e instanceof Error ? e.message : String(e));
-    } finally {
       setSwitching(null);
     }
   };
