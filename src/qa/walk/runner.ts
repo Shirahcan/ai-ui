@@ -7,7 +7,7 @@ import { choose, click, drag, press, setChecked, sign, type, upload, waitDelay, 
 import { expectTab } from './expect';
 import { becauseText, pageReady } from './pageLoad';
 import { consoleNow, look, watchClick } from './read';
-import { fill } from './types';
+import { fill, WalkExpressionError } from './types';
 import type { Walk, WalkAdapter, WalkOutcome, WalkStep, WalkTarget } from './types';
 
 export interface StepContext {
@@ -55,7 +55,14 @@ export function changedBehindThePage(walk: Walk): boolean {
 }
 
 export async function runTabStep(step: WalkStep, ctx: StepContext): Promise<WalkOutcome> {
-  const args = fill(step.args, ctx.walk.saved);
+  let args: Record<string, unknown>;
+  try {
+    args = fill(step.args, ctx.walk.saved);
+  } catch (e) {
+    // A `{= expr }` that could not be worked out (qa-kit 0.47.0) fails the step in words, never types the raw text.
+    if (e instanceof WalkExpressionError) return { status: 'failed', evidence: { step: step.raw }, error: e.message };
+    throw e;
+  }
   const target = args.target as WalkTarget;
   try {
     switch (step.verb) {
@@ -120,7 +127,7 @@ export async function runTabStep(step: WalkStep, ctx: StepContext): Promise<Walk
           : { status: 'failed', evidence: { path: window.location.pathname }, error: `${String(args.value)} is not part of ${window.location.pathname}.` };
       }
       case 'expect':
-        return await expectTab(args, { walkId: ctx.walk.id, since: ctx.since });
+        return await expectTab(args, { walkId: ctx.walk.id, since: ctx.since, saved: ctx.walk.saved });
       // Read verbs (v1.86.0, Porter work sessions): they change nothing.
       case 'look':
         return look(args);

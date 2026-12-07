@@ -8,6 +8,15 @@ import { samePerson } from './guided';
 import { fill } from './types';
 import type { GuidedVerdict, Walk, WalkAdapter } from './types';
 
+/** The guide with this run's values; a `{= expr }` it cannot work out here is shown as written, never a crash. */
+function fillOrAsWritten<T>(guide: T, saved: Record<string, string>): T {
+  try {
+    return fill(guide, saved);
+  } catch {
+    return guide;
+  }
+}
+
 /**
  * The tester's card for a guided run ("Run it myself", owner 2026-12-02): the setup is done and they are on the start
  * page, as the right person. The card stays on every page until they give a verdict: what to do, what to look for (a
@@ -37,7 +46,7 @@ export function GuidedCard({ walk, adapter, title, onEnded }: {
   onEnded: (walk: Walk, findingId: string | null) => void;
 }) {
   // The check's words name what the setup made ({case}, {client}): show this run's own values.
-  const guide = walk.guided ? fill(walk.guided, walk.saved ?? {}) : null;
+  const guide = walk.guided ? fillOrAsWritten(walk.guided, walk.saved ?? {}) : null;
   // The tester's place, from the server (owner 2026-12-07): a person switch reloads the page, and the card picks up here.
   const [ticked, setTicked] = useState<number[]>(() => walk.guided?.progress?.seen ?? []);
   const [done, setDone] = useState<number[]>(() => walk.guided?.progress?.done ?? []);

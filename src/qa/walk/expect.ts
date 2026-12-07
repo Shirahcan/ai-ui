@@ -15,6 +15,7 @@ import { missing } from './actions';
 import { consoleErrors } from './capture';
 import { duration, since as journalSince, type JournalEntry } from './journal';
 import { find as findTarget, nearby, norm } from './targets';
+import { walkExpressions, WalkExpressionError, workOut } from './types';
 import type { WalkOutcome, WalkTarget } from './types';
 
 /** The page's words, never the walk's own overlay (it shows the step being checked, words and all). */
@@ -79,6 +80,28 @@ export interface ExpectContext {
   walkId: string;
   /** When the step before this one started (requests after it count). */
   since: number;
+  /** What the walk saved, for `expect value {= expr }` (qa-kit 0.47.0). */
+  saved?: Record<string, string>;
+}
+
+/**
+ * `expect [not] value {= expr }`: the expression, over what the walk saved, is true. The evidence names the expression
+ * and what it came to, so a failure reads as arithmetic, not as a missing element.
+ */
+function checkValue(args: Record<string, unknown>, ctx: ExpectContext): WalkOutcome {
+  const expression = String(args.expression ?? '');
+  const negated = Boolean(args.negated);
+  try {
+    const [whole, inner] = walkExpressions(expression)[0] ?? [expression, expression];
+    const r = workOut(whole, inner, ctx.saved ?? {}, (args.exprs as Record<string, unknown> | undefined) ?? {});
+    const evidence = { expression: whole, came_to: r.text, ...(negated ? { negated: true } : {}) };
+    return r.truthy !== negated
+      ? { status: 'passed', evidence }
+      : { status: 'failed', evidence, error: negated ? `${whole} is true, and it should not be.` : `${whole} is not true: it came to ${r.text}.` };
+  } catch (e) {
+    if (e instanceof WalkExpressionError) return { status: 'failed', evidence: { expression }, error: e.message };
+    throw e;
+  }
 }
 
 /** Checks that read what the page shows now, once. */
@@ -243,6 +266,7 @@ function happened(what: string, out: WalkOutcome): string | null {
 export async function expectTab(args: Record<string, unknown>, ctx: ExpectContext): Promise<WalkOutcome> {
   const what = String(args.what);
   const negated = Boolean(args.negated);
+  if (what === 'value') return checkValue(args, ctx);
   if (STATE.includes(what)) {
     const r = readState(what, args);
     if (r.holds === null) return r.unreadable ?? { status: 'failed', evidence: r.evidence, error: 'This could not be read.' };

@@ -21,6 +21,9 @@ export { onServer as walkStepOnServer } from './walk/types';
 // How the tab fills a walk's {name}: exported so Portify runs it over qa-kit's resources/bwl/fill-cases.json (the
 // server's Bwl::fill runs the same file), so the two engines never fill differently (audit 2026-12-06, finding 7).
 export { fill as walkFill } from './walk/types';
+// BWL arithmetic (qa-kit 0.47.0): the host hands the runtime its expression evaluator (Portify: @shirahcan/pml's
+// evaluateExpression) before any walk runs; without one a walk's {= expr } fails its step in words.
+export { setWalkEvaluator, walkExpressions, WalkExpressionError, type WalkEvaluator } from './walk/types';
 export { readPage, settle } from './walk/read';
 export { WALK_OWN_HEADER } from './walk/capture';
 export { tapApp, tapDialog, tapFlash, tapFlashGone, tapFlashSource, tapPush, tapRoute, tapRouter, tapSession, tapValidation } from './walk/taps';

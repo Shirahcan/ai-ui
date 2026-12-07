@@ -251,17 +251,89 @@ export function onServer(step: WalkStep): boolean {
  * `{name.path}` (qa-kit 0.35.0) is one field of a fetched record or list, saved flat under its whole key
  * (`applicants.0.id`), so it is filled by key like any other name.
  */
-export function fill<T>(value: T, saved: Record<string, string>): T {
+export function fill<T>(value: T, saved: Record<string, string>, exprs?: Record<string, unknown>): T {
   if (typeof value === 'string') {
-    return value
+    // Expressions first (qa-kit 0.47.0): a template inside one (`${name}`) must not be read as a plain {name} first.
+    return compute(value, saved, exprs ?? {})
       .replace(/(?<!\\)\{([a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*)\}/g, (m, n: string) => saved[n] ?? m)
       .replace(/\\([{}])/g, '$1') as T;
   }
   if (Array.isArray(value)) {
-    return value.map((v) => fill(v, saved)) as T;
+    return value.map((v) => fill(v, saved, exprs)) as T;
   }
   if (value && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fill(v, saved)])) as T;
+    const own = (value as Record<string, unknown>).exprs;
+    const programs = own && typeof own === 'object' ? (own as Record<string, unknown>) : exprs;
+    // `exprs` (the compiled programs) and `expression` (what `expect value` works out itself) are never filled.
+    return Object.fromEntries(
+      Object.entries(value).map(([k, v]) => [k, k === 'exprs' || k === 'expression' ? v : fill(v, saved, programs)]),
+    ) as T;
   }
   return value;
+}
+
+/**
+ * Works a walk's `{= expr }` out in the tab (qa-kit 0.47.0, BWL arithmetic). The server compiled each expression
+ * (`args.exprs`, inner text => program); the HOST supplies the evaluator, because ai-ui carries no page language of its
+ * own: Portify hands it `@shirahcan/pml`'s `evaluateExpression`, the same rules the server's pml-kit uses.
+ */
+export type WalkEvaluator = (
+  program: unknown,
+  saved: Record<string, string>,
+) => { ok: true; text: string; truthy: boolean } | { ok: false; message: string };
+
+let evaluator: WalkEvaluator | null = null;
+
+/** The host registers its evaluator once, before any walk runs; `null` removes it. */
+export function setWalkEvaluator(next: WalkEvaluator | null): void {
+  evaluator = next;
+}
+
+/** A walk's expression could not be worked out here; the message is a plain sentence naming it. */
+export class WalkExpressionError extends Error {}
+
+/**
+ * Every `{= expr }` in a value: `[whole, inner]`, braces balanced and quoted or backticked text skipped, an escaped
+ * `\{=` left as text. The same scan as qa-kit's Bwl::expressions.
+ */
+export function walkExpressions(value: string): [string, string][] {
+  const out: [string, string][] = [];
+  for (let i = 0; i < value.length - 1; i++) {
+    if (value[i] !== '{' || value[i + 1] !== '=' || (i > 0 && value[i - 1] === '\\')) continue;
+    let depth = 1;
+    let quote: string | null = null;
+    let j = i + 2;
+    for (; j < value.length; j++) {
+      const c = value[j];
+      if (quote !== null) {
+        if (c === '\\') j++;
+        else if (c === quote) quote = null;
+      } else if (c === '"' || c === '`') quote = c;
+      else if (c === '{') depth++;
+      else if (c === '}' && --depth === 0) break;
+    }
+    if (depth !== 0) throw new WalkExpressionError('An expression "{=" is not closed with "}".');
+    out.push([value.slice(i, j + 1), value.slice(i + 2, j).trim()]);
+    i = j;
+  }
+  return out;
+}
+
+/** Work one expression out, or throw the plain sentence a step fails with. */
+export function workOut(whole: string, inner: string, saved: Record<string, string>, exprs: Record<string, unknown>) {
+  if (!evaluator) throw new WalkExpressionError(`This walk works ${whole} out, and this page has no way to do that.`);
+  const program = exprs[inner];
+  if (program === undefined) throw new WalkExpressionError(`${whole} reached the page without its worked-out form: reload the walk.`);
+  const r = evaluator(program, saved);
+  if (!r.ok) throw new WalkExpressionError(`${whole} could not be worked out: ${r.message}`);
+  return r;
+}
+
+function compute(value: string, saved: Record<string, string>, exprs: Record<string, unknown>): string {
+  if (!value.includes('{=')) return value;
+  let out = value;
+  for (const [whole, inner] of walkExpressions(value)) {
+    out = out.split(whole).join(workOut(whole, inner, saved, exprs).text);
+  }
+  return out;
 }
