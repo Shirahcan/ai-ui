@@ -1,6 +1,32 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { CraftHelperDialog, MyHelpersCard, WorkHelperReview } from '../src/work';
+import { CraftHelperDialog, HelperReceiptsList, MyHelpersCard, WorkHelperReview } from '../src/work';
+
+describe('HelperReceiptsList', () => {
+  it('lists each helper with who made it, its report and each live run\'s steps, and nothing when there are none', () => {
+    const { container, rerender } = render(<HelperReceiptsList helpers={[{
+      id: 'h1', title: 'Update your name', purpose: 'Her name would not save', state: 'used', sent_by: 'Sam Support',
+      created_at: '2026-12-07T10:00:00Z', expires_at: null, retired_reason: null, platform_report: 'RPT-7',
+      runs: [{ ran_at: '2026-12-07T11:00:00Z', ok: true, steps: ['Saved your name as Ada New.'], stranded: true, resolved: false, resolution_note: null }],
+    }]} />);
+
+    expect(screen.getByText('Used')).toBeTruthy();
+    expect(screen.getByText(/Made by Sam Support/).textContent).toContain('platform report RPT-7');
+    expect(screen.getByText('Saved your name as Ada New.')).toBeTruthy();
+    expect(screen.getByText(/went part of the way: needs an admin/)).toBeTruthy();
+
+    rerender(<HelperReceiptsList helpers={[]} />);
+    expect(container.innerHTML).toBe('');
+  });
+});
+
+describe('WorkHelperReview platform issue', () => {
+  it('says the platform is at fault and that sending files a report', () => {
+    render(<WorkHelperReview proposal={{ title: 'Fix', purpose: 'Stuck', platform_issue: 'The profile save drops the city.' }} onDecide={vi.fn()} renderPage={() => null} />);
+    expect(screen.getByText('The profile save drops the city.')).toBeTruthy();
+    expect(screen.getByText(/files a platform report/)).toBeTruthy();
+  });
+});
 
 /** Disposable helpers, shared 2026-12-07: the admin's review and craft dialog, and the person's dashboard card. */
 describe('WorkHelperReview', () => {

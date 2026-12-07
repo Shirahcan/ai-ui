@@ -23,4 +23,6 @@ export { CraftHelperDialog } from './CraftHelperDialog';
 export type { CraftHelperDialogProps } from './CraftHelperDialog';
 export { MyHelpersCard } from './MyHelpersCard';
 export type { MyHelpersCardProps } from './MyHelpersCard';
+export { HelperReceiptsList } from './HelperReceiptsList';
+export type { HelperReceipt, HelperReceiptRun, HelperReceiptState, HelperReceiptsListProps } from './HelperReceiptsList';
 export type { WorkCite, WorkFact, WorkMemoryPanelProps, WorkMemoryView, WorkResourceView } from './WorkMemoryPanel';

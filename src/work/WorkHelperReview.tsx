@@ -15,6 +15,8 @@ export interface WorkHelperProposal {
   page_nodes?: unknown[];
   dry_run?: Record<string, { steps: string[] }>;
   flags?: string[];
+  /** What is broken on the platform itself, when that is why the person was stuck; sending files a platform report. */
+  platform_issue?: string | null;
 }
 
 export interface WorkHelperDecision {
@@ -86,6 +88,13 @@ export function WorkHelperReview({ proposal, onDecide, renderPage, dayChoices = 
           <ul className="list-disc space-y-1 rounded-2xl bg-amber-50 py-2 pl-8 pr-3 text-amber-900">
             {flags.map((f, i) => <li key={i}>{f}</li>)}
           </ul>
+        </section>
+      )}
+
+      {proposal.platform_issue && (
+        <section className="space-y-1 rounded-2xl bg-slate-50 p-3">
+          <h3 className="text-xs font-semibold text-slate-700">The platform is at fault, so sending this also files a platform report</h3>
+          <p className="text-sm text-slate-700">{proposal.platform_issue}</p>
         </section>
       )}
 
