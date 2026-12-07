@@ -32,8 +32,20 @@ export interface MutationEventLike {
   mutation?: { mutationId?: number; options?: { mutationKey?: unknown } };
 }
 
+/** The parts of a client router a tap watches (Next's app router fits): the moves that change the address. */
+export interface RouterLike {
+  push(href: string, ...rest: unknown[]): unknown;
+  replace(href: string, ...rest: unknown[]): unknown;
+}
+
 export interface AppTapOptions {
   queryClient: QueryClientLike;
+  /**
+   * The app's router. A move it starts is in progress until the app commits the new address (tapRoute): the old page
+   * stays on screen meanwhile, idle by every other measure (2026-12-07: a walk read "Sending..." on the old page and
+   * failed "Payment request sent is not on the page" while the router was still fetching the next one).
+   */
+  router?: RouterLike;
   /** Whether the signed-in session (or the guest state) has resolved: a page is never ready before it. */
   sessionReady: () => boolean;
   /**
@@ -51,7 +63,57 @@ let checkQueued = false;
 const fetching = new Map<string, string>();
 const mutating = new Map<number, string>();
 
-const busy = () => client !== null && (client.isFetching() > 0 || client.isMutating() > 0);
+/** A router move started and not committed yet: where it is going and since when. */
+let moving: { to: string; since: number } | null = null;
+/** A move that never commits (refused, or the same address) stops counting after this, so a walk is never held forever. */
+export const MOVE_BOUND_MS = 15_000;
+
+function moveInProgress(): boolean {
+  if (moving === null) return false;
+  // Committed: the address bar holds where it was going (a search-only move never changes the pathname tapRoute sees).
+  if (window.location.pathname + window.location.search === moving.to) moving = null;
+  else if (Date.now() - moving.since > MOVE_BOUND_MS) moving = null;
+  return moving !== null;
+}
+
+/** The address a router move is going to, as tapRoute will report it (pathname plus search). */
+function routeOf(href: string): string | null {
+  try {
+    const url = new URL(href, window.location.href);
+    if (url.origin !== window.location.origin) return null;
+    return url.pathname + url.search;
+  } catch {
+    return null;
+  }
+}
+
+/** Wraps the router's push and replace once; returns the unwrap. */
+function watchRouter(router: RouterLike): () => void {
+  const push = router.push;
+  const replace = router.replace;
+  const started = (href: unknown) => {
+    const to = typeof href === 'string' ? routeOf(href) : null;
+    // Already there: the router commits nothing, so nothing is waited for.
+    if (to === null || to === window.location.pathname + window.location.search) return;
+    moving = { to, since: Date.now() };
+    noteActivity();
+  };
+  router.push = function (this: unknown, href: string, ...rest: unknown[]) {
+    started(href);
+    return push.call(this ?? router, href, ...rest);
+  };
+  router.replace = function (this: unknown, href: string, ...rest: unknown[]) {
+    started(href);
+    return replace.call(this ?? router, href, ...rest);
+  };
+  return () => {
+    router.push = push;
+    router.replace = replace;
+    moving = null;
+  };
+}
+
+const busy = () => (client !== null && (client.isFetching() > 0 || client.isMutating() > 0)) || moveInProgress();
 
 function announce(path: string): void {
   window.__qaPageReady = path;
@@ -133,8 +195,10 @@ export function tapApp(options: AppTapOptions): () => void {
   setLoadingSelector(options.loading ?? null);
   const offQueries = client.getQueryCache().subscribe(onQuery);
   const offMutations = client.getMutationCache().subscribe(onMutation);
+  const offRouter = options.router ? watchRouter(options.router) : () => {};
   queueCheck();
   return () => {
+    offRouter();
     offQueries();
     offMutations();
     setLoadingSelector(null);
@@ -154,6 +218,8 @@ export function tapRoute(route: string): void {
   if (route === lastRoute) return;
   const from = lastRoute;
   lastRoute = route;
+  // The app committed an address: whatever move was in progress has landed (a redirect may land somewhere else).
+  moving = null;
   if (from !== null) {
     const now = Date.now();
     begin('navigation', { data: { from, to: route }, at: now, ended: now });

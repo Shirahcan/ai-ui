@@ -24,7 +24,7 @@ export { fill as walkFill } from './walk/types';
 export { readPage, settle } from './walk/read';
 export { WALK_OWN_HEADER } from './walk/capture';
 export { tapApp, tapDialog, tapFlash, tapFlashGone, tapFlashSource, tapPush, tapRoute, tapSession, tapValidation } from './walk/taps';
-export type { AppTapOptions, FlashFields, QueryClientLike } from './walk/taps';
+export type { AppTapOptions, FlashFields, QueryClientLike, RouterLike } from './walk/taps';
 export type { ReadStep } from './walk/read';
 export type { GuideItem, GuideLine, GuidePerson, GuideProgress, GuideRecord, GuidedVerdict, Walk, WalkAdapter, WalkNote, WalkNoteKind, WalkGuide, WalkOutcome, WalkStatus, WalkStep, WalkStepResult, WalkStepStatus, WalkTarget, WalkWriting } from './walk/types';
 // Walkthrough demos (Portify plan porter-walkthrough-demos 06): narration, the recorder window, and the demo-tab side of it.

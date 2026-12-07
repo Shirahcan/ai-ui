@@ -54,6 +54,35 @@ describe('app taps', () => {
     expect(window.__qaAppIdle).toBeUndefined();
   });
 
+  it('is busy while a router move is in progress, until the new address commits', async () => {
+    // 2026-12-07: a walk read "Sending..." on the old page while router.push was still fetching the next one.
+    const { taps } = await fresh('w-move');
+    const fake = fakeClient();
+    const pushed: string[] = [];
+    const router = { push: (href: string) => void pushed.push(href), replace: (href: string) => void pushed.push(href) };
+    const off = taps.tapApp({ queryClient: fake.client, sessionReady: () => true, router });
+    const start = location.pathname + location.search;
+
+    router.push(start); // already there: nothing to wait for
+    expect(window.__qaAppIdle?.()).toBe(true);
+
+    router.push('/cases/1/sent');
+    expect(pushed).toEqual([start, '/cases/1/sent']); // the app's own push still runs
+    expect(window.__qaAppIdle?.()).toBe(false);
+    window.history.pushState({}, '', '/cases/1/sent');
+    expect(window.__qaAppIdle?.()).toBe(true); // committed
+
+    router.replace('/cases/1/sent?tab=2');
+    expect(window.__qaAppIdle?.()).toBe(false);
+    taps.tapRoute('/elsewhere'); // the app committed somewhere else (a redirect)
+    expect(window.__qaAppIdle?.()).toBe(true);
+
+    off();
+    router.push('/after');
+    expect(pushed.at(-1)).toBe('/after');
+    window.history.pushState({}, '', start);
+  });
+
   it('says the page is ready once the session is known and its first data has loaded', async () => {
     const { taps, page } = await fresh('w-ready');
     const fake = fakeClient();
