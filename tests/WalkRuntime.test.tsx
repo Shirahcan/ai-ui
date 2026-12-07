@@ -225,6 +225,67 @@ describe('WalkRuntime never acts out a step twice (owner 2026-12-01: "Send reque
     expect(clicks).toBe(1);
     expect(adapter.record).toHaveBeenCalledTimes(2);
   });
+
+  it('a click that leaves the page is re-sent on the next page, never clicked again (2026-12-07: Pay Now -> checkout)', async () => {
+    sessionStorage.clear();
+    document.body.innerHTML = `<main><button id="pay">Pay Now</button><p id="t"></p></main>`;
+    let clicks = 0;
+    let churn: ReturnType<typeof setInterval> | null = null;
+    document.getElementById('pay')!.addEventListener('click', () => {
+      clicks += 1;
+      // The page is on its way out: it never goes quiet before it unloads, so the step never settles here.
+      churn = setInterval(() => {
+        const t = document.getElementById('t');
+        if (t) t.textContent = String(Date.now());
+      }, 10);
+    });
+    let walk: Walk = {
+      id: 'w-leaves', unit_key: 'behaviour:x', engine: 'tab', status: 'running', cursor: 0,
+      steps: [step(1, 'click', { target: ['button', 'Pay Now'] })],
+      acting_as: null, error: null, saved: {}, finding_id: null, results: [], started_at: null, ended_at: null,
+    };
+    const recorded: WalkOutcome[] = [];
+    const adapter: WalkAdapter = {
+      live: vi.fn(async () => ({ walk: walk.status === 'running' ? walk : null, writing: null })),
+      record: vi.fn(async (_id, idx, outcome: WalkOutcome) => {
+        recorded.push(outcome);
+        walk = { ...walk, cursor: idx + 1, status: 'passed' };
+        return walk;
+      }),
+      stop: vi.fn(),
+      specimen: vi.fn(),
+      navigate: vi.fn(),
+      whoAmI: () => null,
+      actAs: vi.fn(),
+      titleOf: () => 'Pay',
+    };
+
+    let first: ReturnType<typeof render> | null = null;
+    await act(async () => {
+      first = render(<WalkRuntime adapter={adapter} pollMs={30} />);
+    });
+    await waitFor(() => expect(clicks).toBe(1), { timeout: 3000 });
+    // The browser left for the next page before the step settled. The old page goes still and its runtime, taken down,
+    // finishes its wait without recording anything.
+    first!.unmount();
+    if (churn) clearInterval(churn);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 900));
+    });
+    expect(adapter.record).not.toHaveBeenCalled();
+
+    // The next page carries a button of the same name (the checkout's own "Pay now").
+    document.body.innerHTML = `<main><button id="pay2">Pay now</button></main>`;
+    document.getElementById('pay2')!.addEventListener('click', () => {
+      clicks += 1;
+    });
+    await act(async () => {
+      render(<WalkRuntime adapter={adapter} pollMs={30} />);
+    });
+    await waitFor(() => expect(walk.status).toBe('passed'), { timeout: 3000 });
+    expect(clicks).toBe(1);
+    expect(recorded[0]?.evidence?.page_left).toBe(true);
+  });
 });
 
 describe('WalkRuntime leaves the test person when a walk is over (owner 2026-12-01: clean up when done or failed)', () => {

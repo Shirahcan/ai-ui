@@ -40,8 +40,13 @@ function acceptedTypes(): string[] | null {
   return types.length ? Array.from(new Set(types)) : null;
 }
 
-/** Steps after which the tab shows a freshly loaded page. */
-const LOADS = ['goto', 'reload', 'as'];
+/**
+ * Steps after which the tab shows a freshly loaded page. Not `as`: it runs on the server, and the tab only switches if
+ * it looks while the walk is someone else, so `as admin` ... `as client` taken in one go leaves the client's page as
+ * it was (2026-12-07: the journey still showed the payment the admin had just recorded). A server step behind an `as`
+ * therefore still makes the next goto open the page afresh.
+ */
+const LOADS = ['goto', 'reload'];
 
 /** A server step ran since the tab last opened a page: what the page shows may be out of date. */
 export function changedBehindThePage(walk: Walk): boolean {

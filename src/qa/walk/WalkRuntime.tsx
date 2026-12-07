@@ -247,6 +247,15 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
               ? { status: 'failed', evidence: { page: location.pathname, waiting_on: fresh.waiting_on ?? [] }, error: notSettled(fresh) }
               : await runTabStep(step, { adapter, walk: current, since: lastAction.current });
           if (ready.how === 'app' && ran.status !== 'failed') ran = { ...ran, evidence: { ...ran.evidence, page_ready_ms: ready.waited_ms } };
+          // ⚠ Taken the moment it is done, before the page settles: a click can carry the browser to another page (Pay
+          // Now -> the checkout), and this page may unload before the record below is written. The next page then
+          // resumes at this same step and must re-send it, never act it out again (2026-12-07: the walk clicked the
+          // journey's "Pay Now", the checkout loaded, and the step ran again there, pressing the CHECKOUT's "Pay now"
+          // with its default outcome; the journey came back "Confirming your payment" and the next check failed).
+          // Overwritten by the full outcome below whenever the page stays.
+          if (ACTIONS.includes(step.verb) && ran.status === 'passed') {
+            remember(walkId, idx, { ...ran, evidence: { ...ran.evidence, page_left: true } });
+          }
           // An action is done when the page has TAKEN it (plan walk-sync-journal 03): its requests answered, the app
           // idle, the page still. The next check then reads the page once, never racing the click's effect. Opening a
           // page in the app is an action too: its data arrives after the address changes. So is a wait that ended on a
@@ -257,6 +266,9 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
               ? { ...ran, evidence: { ...ran.evidence, settled_ms: settled.waited_ms } }
               : { status: 'failed', evidence: { ...ran.evidence, waiting_on: settled.waiting_on ?? [] }, error: notSettled(settled) };
           }
+          // This runtime was taken down while the page took the step (the page moved on, or the shell swapped): the
+          // runtime on the next page re-sends what was remembered above. Recording from here too would race it.
+          if (!alive.current) return;
           // The step named something the page does not have: Porter repairs it in place from what the page offers,
           // and the walk carries on from here (owner 2026-12-01), instead of the whole walk starting again.
           // A missed text check is JUDGED the same way (owner 2026-12-02): Porter reads the page and the check, and the
