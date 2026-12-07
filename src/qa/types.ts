@@ -159,6 +159,15 @@ export interface RegisterNode {
   /** Checks under this whose kind Porter cannot run yet (named, never counted silently as work nobody can do). */
   cannot_run?: number;
   children_shown: string;
+  /**
+   * 1.133.0 paging (owner 2026-12-07: a group read "40 of 45" with no way to see the rest). `children` is one page from
+   * `children_offset`; `children_more` says another follows at `children_offset + children_page`. Optional: an older
+   * product serves none of them, and then the list is as before.
+   */
+  children_offset?: number;
+  children_total?: number;
+  children_page?: number;
+  children_more?: boolean;
   holders: RegisterHolder[];
   /** Legacy (owner 2026-12-01: no longer shown); still served for older readers. */
   scenarios?: RegisterScenarioRow[];

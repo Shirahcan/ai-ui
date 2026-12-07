@@ -7,8 +7,8 @@ import { isAtomicChild, opensFurther, shareFor, type Curation, type RegisterLeve
 
 export interface RegisterTreeProps {
   suites: RegisterSuite[];
-  /** Loads an area's features or a feature's parts (the product's register API). */
-  fetchNode: (key: string) => Promise<RegisterNode>;
+  /** Loads an area's features or a feature's parts (the product's register API); `offset` reads the next page (1.133.0). */
+  fetchNode: (key: string, offset?: number) => Promise<RegisterNode>;
   /** A part (or any row) was chosen: the product shows its panel. */
   onOpen: (key: string) => void;
   selectedKey?: string | null;
@@ -51,8 +51,22 @@ function Branch({ row, depth, fetchNode, onOpen, selectedKey, phase = 'dev', cur
   const [open, setOpen] = useState(false);
   const [children, setChildren] = useState<Row[] | null>(null);
   const [shown, setShown] = useState('');
+  // The next page's offset and how many are left, when the product pages (1.133.0); null: nothing more.
+  const [more, setMore] = useState<{ offset: number; left: number; page: number } | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const leaf = !opensFurther(row.level, depth);
+
+  const toRows = useCallback(
+    (node: RegisterNode): Row[] => node.children.filter((c) => !isAtomicChild(c)).map((c) => ({ key: c.key, title: c.title, ...shareFor(c, phase), excluded: c.excluded, description: c.description, level: c.level, source: c.source, review_state: c.review_state, curation: c.curation, curation_note: c.curation_note, curated_below: c.curated_below })),
+    [phase],
+  );
+  const pageOf = useCallback((node: RegisterNode) => {
+    setShown(node.children_shown);
+    const page = node.children_page ?? node.children.length;
+    const next = (node.children_offset ?? 0) + page;
+    setMore(node.children_more === true ? { offset: next, left: Math.max(1, (node.children_total ?? next) - next), page } : null);
+  }, []);
 
   const toggle = useCallback(() => {
     if (leaf) {
@@ -65,12 +79,25 @@ function Branch({ row, depth, fetchNode, onOpen, selectedKey, phase = 'dev', cur
       setError(null);
       fetchNode(row.key)
         .then((node) => {
-          setChildren(node.children.filter((c) => !isAtomicChild(c)).map((c) => ({ key: c.key, title: c.title, ...shareFor(c, phase), excluded: c.excluded, description: c.description, level: c.level, source: c.source, review_state: c.review_state, curation: c.curation, curation_note: c.curation_note, curated_below: c.curated_below })));
-          setShown(node.children_shown);
+          setChildren(toRows(node));
+          pageOf(node);
         })
         .catch((e: unknown) => setError(e instanceof Error ? e.message : 'This part of the register could not be read.'));
     }
-  }, [leaf, open, children, fetchNode, onOpen, row.key, phase]);
+  }, [leaf, open, children, fetchNode, onOpen, row.key, toRows, pageOf]);
+
+  const showMore = () => {
+    if (more === null || loadingMore) return;
+    setLoadingMore(true);
+    setError(null);
+    fetchNode(row.key, more.offset)
+      .then((node) => {
+        setChildren((prev) => [...(prev ?? []), ...toRows(node).filter((r) => !(prev ?? []).some((p) => p.key === r.key))]);
+        pageOf(node);
+      })
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'The rest of this part of the register could not be read.'))
+      .finally(() => setLoadingMore(false));
+  };
 
   const selected = selectedKey === row.key;
 
@@ -118,9 +145,22 @@ function Branch({ row, depth, fetchNode, onOpen, selectedKey, phase = 'dev', cur
           {children
             ?.filter((c) => !curatedOnly || c.level !== 'feature' || c.curation === undefined || c.curation === 'curated' || c.curated_below === true)
             .map((c) => <Branch key={c.key} row={c} depth={depth + 1} fetchNode={fetchNode} onOpen={onOpen} selectedKey={selectedKey} phase={phase} curatedOnly={curatedOnly} />)}
-          {children && shown && !shown.startsWith(`${children.length} of ${children.length}`) && (
+          {children && more !== null ? (
+            <li className="flex items-center gap-2 px-3 py-1" style={{ paddingLeft: (depth + 1) * 16 + 12 }}>
+              <span className="text-xs text-slate-400">Showing {shown}.</span>
+              <button
+                type="button"
+                onClick={showMore}
+                disabled={loadingMore}
+                className="whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium text-[#4361EE] outline-none hover:bg-[#4361EE]/10 focus-visible:ring-2 focus-visible:ring-[#4361EE]/40 disabled:opacity-50"
+              >
+                {loadingMore ? 'Loading…' : more.left > more.page ? `Show ${more.page} more (${more.left} left)` : `Show the other ${more.left}`}
+              </button>
+            </li>
+          ) : children && shown && !/^(\d+) of \1$/.test(shown) ? (
+            // A product that does not page yet: say so, as before.
             <li className="px-3 py-1 text-xs text-slate-400" style={{ paddingLeft: (depth + 1) * 16 + 12 }}>Showing {shown}. Ask Porter for the rest by name.</li>
-          )}
+          ) : null}
         </ul>
       )}
     </li>

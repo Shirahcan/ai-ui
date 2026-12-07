@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 
 import { AtomicStrip } from './AtomicStrip';
 import { GeneratedBadge } from '../work/GeneratedBadge';
@@ -12,6 +12,8 @@ export interface PanelChecksProps {
   phase: RegisterPhase;
   onOpen?: (key: string) => void;
   renderCheckActions?: (check: Child, node: RegisterNode) => React.ReactNode;
+  /** 1.133.0: reads the next page of this node's children; without it the list stops at its first page, as before. */
+  fetchNode?: (key: string, offset?: number) => Promise<RegisterNode>;
 }
 
 /**
@@ -19,12 +21,33 @@ export interface PanelChecksProps {
  * then the other checks the code yields, then who may reach it (the generated access checks, folded away because
  * Porter runs them with no AI). For a code part, the behaviour checks elsewhere that exercise it come first.
  */
-export function PanelChecks({ node, phase, onOpen, renderCheckActions }: PanelChecksProps): React.JSX.Element {
+export function PanelChecks({ node, phase, onOpen, renderCheckActions, fetchNode }: PanelChecksProps): React.JSX.Element {
   const { unit } = node;
-  const parts = node.children.filter((c) => !isAtomicChild(c));
-  const behaviour = node.children.filter((c) => isAtomicChild(c) && c.group === 'behaviour' && c.spec);
-  const access = node.children.filter((c) => isAtomicChild(c) && c.group === 'access');
-  const other = node.children.filter((c) => isAtomicChild(c) && !behaviour.includes(c) && !access.includes(c));
+  // The pages read after the first (owner 2026-12-07: "X of Y" with no way to advance). The panel is keyed by its node,
+  // so another node starts from its first page again.
+  const [extra, setExtra] = useState<{ children: Child[]; last: RegisterNode } | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState<string | null>(null);
+  const seen = new Set(node.children.map((c) => c.key));
+  const children = extra ? [...node.children, ...extra.children.filter((c) => !seen.has(c.key))] : node.children;
+  const last = extra?.last ?? node;
+  const nextOffset = (last.children_offset ?? 0) + (last.children_page ?? last.children.length);
+  const canMore = fetchNode !== undefined && last.children_more === true;
+  const left = Math.max(1, (last.children_total ?? nextOffset) - nextOffset);
+  const showMore = () => {
+    if (!fetchNode || loadingMore) return;
+    setLoadingMore(true);
+    setMoreError(null);
+    fetchNode(unit.key, nextOffset)
+      .then((page) => setExtra((prev) => ({ children: [...(prev?.children ?? []), ...page.children], last: page })))
+      .catch((e: unknown) => setMoreError(e instanceof Error ? e.message : 'The rest of the list could not be read.'))
+      .finally(() => setLoadingMore(false));
+  };
+
+  const parts = children.filter((c) => !isAtomicChild(c));
+  const behaviour = children.filter((c) => isAtomicChild(c) && c.group === 'behaviour' && c.spec);
+  const access = children.filter((c) => isAtomicChild(c) && c.group === 'access');
+  const other = children.filter((c) => isAtomicChild(c) && !behaviour.includes(c) && !access.includes(c));
   const exercised = node.exercised_by ?? [];
 
   return (
@@ -82,7 +105,7 @@ export function PanelChecks({ node, phase, onOpen, renderCheckActions }: PanelCh
       {(parts.length > 0 || other.length > 0 || (behaviour.length === 0 && access.length === 0)) && (
         <div>
           <h4 className="text-sm font-semibold text-slate-700">{unit.level === 'unit' ? 'Checks' : 'Inside it'}</h4>
-          {node.children.length === 0 ? (
+          {children.length === 0 ? (
             <p className="mt-2 text-sm text-slate-500">Nothing inside this yet.</p>
           ) : (
             <ul className="mt-2 divide-y divide-slate-100">
@@ -132,7 +155,20 @@ export function PanelChecks({ node, phase, onOpen, renderCheckActions }: PanelCh
         </details>
       )}
 
-      <p className="text-xs text-slate-400">Showing {node.children_shown}.</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-xs text-slate-400">Showing {last.children_shown}.</p>
+        {canMore && (
+          <button
+            type="button"
+            onClick={showMore}
+            disabled={loadingMore}
+            className="whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium text-[#4361EE] outline-none hover:bg-[#4361EE]/10 focus-visible:ring-2 focus-visible:ring-[#4361EE]/40 disabled:opacity-50"
+          >
+            {loadingMore ? 'Loading…' : left > (last.children_page ?? left) ? `Show ${last.children_page} more (${left} left)` : `Show the other ${left}`}
+          </button>
+        )}
+        {moreError && <p role="alert" className="text-xs text-red-600">{moreError}</p>}
+      </div>
     </div>
   );
 }

@@ -36,6 +36,36 @@ describe('RegisterTree', () => {
     expect(onOpen).toHaveBeenCalledWith('suite:lmia');
   });
 
+  it('pages a long list: "Show the other N" reads the next page and appends it (owner 2026-12-07)', async () => {
+    const row = (i: number) => ({ key: `feature:f${i}`, title: `Feature ${i}`, excluded: null, atomics: 1, tested: 0, percent: 0, level: 'feature' as const });
+    const first: RegisterNode = { ...feature, children: [row(1), row(2)], children_shown: '2 of 3', children_offset: 0, children_total: 3, children_page: 2, children_more: true };
+    const second: RegisterNode = { ...feature, children: [row(3)], children_shown: '3 of 3', children_offset: 2, children_total: 3, children_page: 2, children_more: false };
+    const fetchNode = vi.fn(async (_key: string, offset?: number) => (offset ? second : first));
+    render(<RegisterTree suites={[{ key: 'suite:lmia', title: 'LMIA application', atomics: 3, tested: 0, percent: 0 }]} fetchNode={fetchNode} onOpen={vi.fn()} />);
+
+    fireEvent.click(screen.getByText('LMIA application'));
+    await waitFor(() => expect(screen.getByText('Feature 2')).toBeTruthy());
+    expect(screen.getByText('Showing 2 of 3.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Show the other 1' }));
+    await waitFor(() => expect(screen.getByText('Feature 3')).toBeTruthy());
+    expect(fetchNode).toHaveBeenLastCalledWith('suite:lmia', 2);
+    expect(screen.getByText('Feature 1')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Show/ })).toBeNull();
+  });
+
+  it('pages the panel\'s checks with the same loader', async () => {
+    const check = (i: number) => ({ key: `route:POST roles#c${i}`, title: `Check ${i}`, excluded: null, tested: false });
+    const page1: RegisterNode = { ...unit, children: [check(1)], children_shown: '1 of 2', children_offset: 0, children_total: 2, children_page: 1, children_more: true };
+    const page2: RegisterNode = { ...unit, children: [check(2)], children_shown: '2 of 2', children_offset: 1, children_total: 2, children_page: 1, children_more: false };
+    const fetchNode = vi.fn(async () => page2);
+    render(<RegisterNodePanel node={page1} nameOf={(id) => id} fetchNode={fetchNode} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show the other 1' }));
+    await waitFor(() => expect(screen.getByText('Check 2')).toBeTruthy());
+    expect(fetchNode).toHaveBeenCalledWith('route:POST roles', 1);
+    expect(screen.getByText('Showing 2 of 2.')).toBeTruthy();
+  });
+
   it('badges a row Porter generated, with its review state', async () => {
     const generated: RegisterNode = { ...feature, children: [{ key: 'feature:gen.overview-abc123', title: 'Client journey overview', excluded: null, atomics: 1, tested: 0, percent: 0, source: 'generated', review_state: 'draft' }] };
     render(<RegisterTree suites={[{ key: 'suite:lmia', title: 'LMIA application', atomics: 4, tested: 1, percent: 25 }]} fetchNode={vi.fn(async () => generated)} onOpen={vi.fn()} />);

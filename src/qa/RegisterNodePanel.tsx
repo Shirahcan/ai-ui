@@ -19,6 +19,8 @@ export interface RegisterNodePanelProps {
   showKeys?: boolean;
   /** The product's menu for ONE check (claim, run with Porter, walk it in my browser, ask, copy). */
   renderCheckActions?: (check: Child, node: RegisterNode) => React.ReactNode;
+  /** 1.133.0: reads the next page of this node's children (the same loader the tree takes). */
+  fetchNode?: (key: string, offset?: number) => Promise<RegisterNode>;
 }
 
 type Child = RegisterNode['children'][number];
@@ -43,7 +45,7 @@ function Progress({ label, atomics, tested, strong }: { label: string; atomics: 
  * part, each check with its state). The legacy scenarios and their runs are no longer shown (owner 2026-12-01). It never writes: actions come from
  * the product (`renderActions`), which hands them to Porter's confirm cards.
  */
-export function RegisterNodePanel({ node, renderActions, nameOf = (id) => id, onOpen, phase = 'dev', showKeys = true, renderCheckActions }: RegisterNodePanelProps): React.JSX.Element {
+export function RegisterNodePanel({ node, renderActions, nameOf = (id) => id, onOpen, phase = 'dev', showKeys = true, renderCheckActions, fetchNode }: RegisterNodePanelProps): React.JSX.Element {
   const { unit, coverage } = node;
   const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '');
   const dev = shareFor(coverage, 'dev');
@@ -150,7 +152,7 @@ export function RegisterNodePanel({ node, renderActions, nameOf = (id) => id, on
         </div>
       )}
 
-      <PanelChecks node={node} phase={phase} onOpen={onOpen} renderCheckActions={renderCheckActions} />
+      <PanelChecks key={node.unit.key} node={node} phase={phase} onOpen={onOpen} renderCheckActions={renderCheckActions} fetchNode={fetchNode} />
 
     </section>
   );
