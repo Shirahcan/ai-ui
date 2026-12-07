@@ -1,6 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { shoot } from './shot';
 import { NoteComposer } from './NoteComposer';
+import { GuidedPeople } from './GuidedPeople';
+import { GuidedSteps } from './GuidedSteps';
+import { GuidedExtras } from './GuidedExtras';
+import { samePerson } from './guided';
 import { fill } from './types';
 import type { GuidedVerdict, Walk, WalkAdapter } from './types';
 
@@ -33,7 +37,11 @@ export function GuidedCard({ walk, adapter, title, onEnded }: {
 }) {
   // The check's words name what the setup made ({case}, {client}): show this run's own values.
   const guide = walk.guided ? fill(walk.guided, walk.saved ?? {}) : null;
-  const [ticked, setTicked] = useState<number[]>([]);
+  // The tester's place, from the server (owner 2026-12-07): a person switch reloads the page, and the card picks up here.
+  const [ticked, setTicked] = useState<number[]>(() => walk.guided?.progress?.seen ?? []);
+  const [done, setDone] = useState<number[]>(() => walk.guided?.progress?.done ?? []);
+  const [switching, setSwitching] = useState<string | null>(null);
+  const resumed = useRef(false);
   const [verdict, setVerdict] = useState<GuidedVerdict | null>(null);
   const [comment, setComment] = useState('');
   const [busy, setBusy] = useState(false);
@@ -65,7 +73,71 @@ export function GuidedCard({ walk, adapter, title, onEnded }: {
     };
   }, [adapter, walk.id, fileKeys]);
 
+  // A "Jump to" that had to switch person first: the page reloaded as them, so open the item's page now (once).
+  useEffect(() => {
+    if (resumed.current) return;
+    resumed.current = true;
+    const jump = walk.guided?.progress?.jump;
+    if (!jump) return;
+    const item = (walk.guided?.items ?? []).find((it) => it.path === jump);
+    // Still not them: the runtime is switching the tab, and this card opens again after that reload.
+    if (item?.person && !samePerson(item.person, adapter.whoAmI())) return;
+    adapter.navigate(jump);
+    void adapter.guidedProgress?.(walk.id, { done, seen: ticked, jump: null }).catch(() => undefined);
+  }, [adapter, walk, done, ticked]);
+
   if (!guide) return null;
+
+  const people = guide.people ?? [];
+  const items = guide.items ?? [];
+  const me = adapter.whoAmI();
+
+  // Every change to the tester's place is kept on the run, so a reload (a person switch) does not lose it.
+  const persist = async (nextDone: number[], nextSeen: number[], jump: string | null) => {
+    if (!adapter.guidedProgress) return;
+    try {
+      await adapter.guidedProgress(walk.id, { done: nextDone, seen: nextSeen, jump });
+    } catch (e) {
+      setNote(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const become = async (email: string, jump: string | null) => {
+    if (!adapter.guidedAs) return;
+    setSwitching(email);
+    setNote(null);
+    try {
+      await persist(done, ticked, jump);
+      // The product tells the run first, then switches the tab (a reload): the card opens again as them.
+      await adapter.guidedAs(walk.id, email);
+    } catch (e) {
+      setNote(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSwitching(null);
+    }
+  };
+
+  const jumpTo = (i: number) => {
+    const item = items[i];
+    if (!item) return;
+    if (item.person && !samePerson(item.person, me)) {
+      void become(item.person, item.path);
+      return;
+    }
+    if (item.path) adapter.navigate(item.path);
+  };
+
+  const toggleDone = (i: number, isDone: boolean) => {
+    const next = isDone ? [...done.filter((x) => x !== i), i] : done.filter((x) => x !== i);
+    setDone(next);
+    void persist(next, ticked, null);
+  };
+
+  const toggleSeen = (i: number, isSeen: boolean) => {
+    const next = isSeen ? [...ticked.filter((x) => x !== i), i] : ticked.filter((x) => x !== i);
+    setTicked(next);
+    void persist(done, next, null);
+  };
 
   const needsWords = verdict === 'failed' || verdict === 'blocked';
   const canFinish = verdict !== null && (!needsWords || comment.trim().length > 0) && !busy;
@@ -155,7 +227,22 @@ export function GuidedCard({ walk, adapter, title, onEnded }: {
       </div>
 
       <div className="mt-3 min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
-        {guide.do.length > 0 ? (
+        <GuidedPeople people={people} me={me} busy={switching} canSwitch={!!adapter.guidedAs} onBecome={(email) => void become(email, null)} />
+
+        <GuidedSteps
+          items={items}
+          people={people}
+          me={me}
+          done={done}
+          files={files}
+          canJump={switching === null}
+          onToggle={toggleDone}
+          onJump={jumpTo}
+          onNote={setNote}
+        />
+
+        {/* The check's own words, for a run started before the card had a checklist. */}
+        {items.length === 0 && guide.do.length > 0 ? (
           <section aria-label="What to do">
             <p className="text-xs font-semibold text-slate-800">What to do</p>
             <ol className="mt-1 list-decimal space-y-1 pl-4 text-xs text-slate-700">
@@ -201,7 +288,7 @@ export function GuidedCard({ walk, adapter, title, onEnded }: {
                       type="checkbox"
                       className="mt-0.5 outline-none focus-visible:ring-2 focus-visible:ring-[#4361EE]"
                       checked={ticked.includes(i)}
-                      onChange={(ev) => setTicked((t) => (ev.target.checked ? [...t, i] : t.filter((x) => x !== i)))}
+                      onChange={(ev) => toggleSeen(i, ev.target.checked)}
                     />
                     <span>{e}</span>
                   </label>
@@ -210,6 +297,8 @@ export function GuidedCard({ walk, adapter, title, onEnded }: {
             </ul>
           </section>
         ) : null}
+
+        <GuidedExtras walkId={walk.id} adapter={adapter} records={guide.records ?? []} onNote={setNote} />
 
         <section aria-label="Your verdict">
           <p className="text-xs font-semibold text-slate-800">How did it go?</p>

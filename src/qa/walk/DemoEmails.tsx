@@ -8,6 +8,13 @@ export interface DemoEmailsProps {
   pollMs?: number;
   /** Open this email at once: the one a demo's `show email` step found (2026-12-04). */
   openId?: string | null;
+  /**
+   * Where the list comes from, when not the demo's (2026-12-07: a guided run's card shows its own run's mail with the
+   * same panel). Defaults to `adapter.demoEmails`.
+   */
+  source?: (walkId: string) => Promise<DemoEmail[]>;
+  /** The panel's name, e.g. "Emails in this test". Defaults to "Emails in this demo". */
+  label?: string;
   onClose(): void;
 }
 
@@ -15,20 +22,20 @@ export interface DemoEmailsProps {
  * The mail a demo run's people received (plan porter-walkthrough-demos 06b), newest first; one opens in a sandboxed
  * frame (no scripts). Walk chrome: left out of a recording. Bounded to the viewport, its list scrolls.
  */
-export function DemoEmails({ adapter, walkId, pollMs = 4000, openId = null, onClose }: DemoEmailsProps) {
+export function DemoEmails({ adapter, walkId, pollMs = 4000, openId = null, source, label = 'Emails in this demo', onClose }: DemoEmailsProps) {
   const [emails, setEmails] = useState<DemoEmail[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<{ subject: string; to: string; html: string | null; text: string | null } | null>(null);
-
   useEffect(() => {
-    if (!adapter.demoEmails) return undefined;
+    const list = source ?? (adapter.demoEmails ? adapter.demoEmails.bind(adapter) : null);
+    if (!list) return undefined;
     let alive = true;
     let timer: ReturnType<typeof setTimeout>;
     const load = async () => {
       try {
-        const list = await adapter.demoEmails!(walkId);
+        const got = await list(walkId);
         if (alive) {
-          setEmails(list);
+          setEmails(got);
           setError(null);
         }
       } catch (e) {
@@ -41,7 +48,7 @@ export function DemoEmails({ adapter, walkId, pollMs = 4000, openId = null, onCl
       alive = false;
       clearTimeout(timer);
     };
-  }, [adapter, walkId, pollMs]);
+  }, [adapter, walkId, pollMs, source]);
 
   const show = async (id: string) => {
     if (!adapter.demoEmail) return;
@@ -68,11 +75,11 @@ export function DemoEmails({ adapter, walkId, pollMs = 4000, openId = null, onCl
   return (
     <aside
       data-porter-chrome=""
-      aria-label="Emails in this demo"
+      aria-label={label}
       className="fixed right-4 top-4 z-[2147483000] flex max-h-[calc(100vh-2rem)] w-[min(462px,calc(100vw-2rem))] flex-col rounded-[1.5rem] border border-white bg-white/90 text-sm text-slate-700 shadow-2xl backdrop-blur-xl"
     >
       <div className="flex shrink-0 items-center justify-between gap-2 px-4 pb-2 pt-4">
-        <p className="font-semibold text-slate-900">{open ? open.subject : 'Emails in this demo'}</p>
+        <p className="font-semibold text-slate-900">{open ? open.subject : label}</p>
         <button type="button" onClick={open ? () => setOpen(null) : onClose} className="whitespace-nowrap rounded-full bg-slate-900/5 px-3 py-1 text-xs font-medium text-slate-700 outline-none hover:bg-slate-900/10 focus-visible:ring-2 focus-visible:ring-[#4361EE]">
           {open ? 'Back' : 'Close'}
         </button>
@@ -90,7 +97,7 @@ export function DemoEmails({ adapter, walkId, pollMs = 4000, openId = null, onCl
             )}
           </>
         ) : emails.length === 0 ? (
-          <p className="text-xs text-slate-500">{error ?? 'No email yet. Mail the demo causes shows here as it arrives.'}</p>
+          <p className="text-xs text-slate-500">{error ?? `No email yet. Mail the ${source ? 'test' : 'demo'} causes shows here as it arrives.`}</p>
         ) : (
           <ul className="space-y-1.5">
             {emails.map((e) => (

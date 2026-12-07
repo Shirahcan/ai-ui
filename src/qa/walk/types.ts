@@ -28,6 +28,59 @@ export interface WalkGuide {
   do: string[];
   expect: string[];
   files: { document: string; label: string }[];
+  /** Everyone the walk acts as, resolved (2026-12-07): the tester becomes any of them from the card. */
+  people?: GuidePerson[];
+  /** The checklist, from the walk's own steps: one item per person and page, in plain words. */
+  items?: GuideItem[];
+  /** The records the run's names point at (its test case), to find and quote. */
+  records?: GuideRecord[];
+  /** The tester's place on the card, kept on the server so a person switch (a reload) keeps it. */
+  progress?: GuideProgress;
+}
+
+export interface GuidePerson {
+  ref: string;
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  is_me: boolean;
+  is_guest: boolean;
+}
+
+/** One line of a checklist item: what to do (with the value and the field it goes in), what to see, or a note. */
+export interface GuideLine {
+  kind: 'do' | 'see' | 'note';
+  text: string;
+  target?: WalkTarget;
+  value?: string;
+  /** For an upload: the test document (one of the run's files). */
+  document?: string;
+}
+
+export interface GuideItem {
+  /** The email of the person who does this part, or null when the walk does not say. */
+  person: string | null;
+  /** The page it happens on, or null when it is wherever the previous part left off. */
+  path: string | null;
+  lines: GuideLine[];
+}
+
+export interface GuideRecord {
+  name: string;
+  kind: 'case';
+  title: string;
+  reference: string;
+  id: string;
+}
+
+export interface GuideProgress {
+  /** Checklist items done. */
+  done: number[];
+  /** Expectations ticked ("What you should see"). */
+  seen: number[];
+  /** A "Jump to" waiting for the reload after a person switch. */
+  jump: string | null;
 }
 
 export type GuidedVerdict = 'passed' | 'failed' | 'blocked' | 'abandon';
@@ -132,6 +185,16 @@ export interface WalkAdapter {
    * `screenshot` is the picture the tester attached (a JPEG data URL), kept with the finding as its own copy.
    */
   finishGuided?(walkId: string, verdict: GuidedVerdict, comment: string, ticked: number[], screenshot?: string | null): Promise<{ walk: Walk; finding_id: string | null }>;
+  /**
+   * A guided run: the run now acts as this one of the walk's people, and the tab becomes them (2026-12-07). The product
+   * tells its server first (the runtime puts the tab back to the run's person on every load), then switches, which
+   * reloads the page. Without it the card shows the people but cannot switch.
+   */
+  guidedAs?(walkId: string, email: string): Promise<void>;
+  /** A guided run: keep the tester's place on the card (items done, ticks, a pending jump). */
+  guidedProgress?(walkId: string, progress: GuideProgress): Promise<void>;
+  /** A guided run: the mail the run's people received, newest first. Opened with {@link demoEmail}. */
+  guidedEmails?(walkId: string): Promise<DemoEmail[]>;
   /**
    * A tester's note, added from the walk card at any moment, even mid-walk (testing meeting 2026-12-02). Not tied to a
    * check. Without it the card shows no "Add note".

@@ -70,11 +70,14 @@ function candidates(role: string, root: ParentNode): Element[] {
   if (role === 'text') {
     // The deepest visible elements whose own words carry the name.
     return Array.from(root.querySelectorAll('body *')).filter(
-      (el) => !['SCRIPT', 'STYLE', 'NOSCRIPT'].includes(el.tagName) && Array.from(el.children).every((c) => !norm(c.textContent)),
+      (el) => !['SCRIPT', 'STYLE', 'NOSCRIPT'].includes(el.tagName) && Array.from(el.children).every((c) => !norm(c.textContent))
+        && !el.closest('[data-walk-overlay]'),
     );
   }
   const selector = IMPLICIT[role] ?? `[role=${role}]`;
-  return Array.from(root.querySelectorAll(selector));
+  // Never the walk's own card or bar (2026-12-07: a guided run's card has a "Comments" box of its own, which a step
+  // naming the page's "Comments" field must not fill).
+  return Array.from(root.querySelectorAll(selector)).filter((el) => !el.closest('[data-walk-overlay]'));
 }
 
 /**
@@ -102,7 +105,7 @@ export function find(role: string, name: string, root: ParentNode = document): E
 /** Elements holding words of their own next to child elements, deepest first. */
 function mixedText(root: ParentNode): Element[] {
   return Array.from(root.querySelectorAll('body *'))
-    .filter((el) => !['SCRIPT', 'STYLE', 'NOSCRIPT'].includes(el.tagName) && el.children.length > 0
+    .filter((el) => !['SCRIPT', 'STYLE', 'NOSCRIPT'].includes(el.tagName) && el.children.length > 0 && !el.closest('[data-walk-overlay]')
       && Array.from(el.childNodes).some((c) => c.nodeType === Node.TEXT_NODE && norm(c.textContent) !== ''))
     .reverse();
 }
