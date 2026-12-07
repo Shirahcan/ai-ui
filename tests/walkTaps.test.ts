@@ -60,13 +60,17 @@ describe('app taps', () => {
     const fake = fakeClient();
     const pushed: string[] = [];
     const router = { push: (href: string) => void pushed.push(href), replace: (href: string) => void pushed.push(href) };
-    const off = taps.tapApp({ queryClient: fake.client, sessionReady: () => true, router });
+    // The shared router, wrapped once as the app starts; a component's copy taken AFTER that carries the wrap.
+    const unwrap = taps.tapRouter(router);
+    expect(taps.tapRouter(router)).toBe(unwrap); // once per router
+    const off = taps.tapApp({ queryClient: fake.client, sessionReady: () => true });
+    const copy = { push: router.push, replace: router.replace };
     const start = location.pathname + location.search;
 
     router.push(start); // already there: nothing to wait for
     expect(window.__qaAppIdle?.()).toBe(true);
 
-    router.push('/cases/1/sent');
+    copy.push('/cases/1/sent');
     expect(pushed).toEqual([start, '/cases/1/sent']); // the app's own push still runs
     expect(window.__qaAppIdle?.()).toBe(false);
     window.history.pushState({}, '', '/cases/1/sent');
@@ -78,8 +82,10 @@ describe('app taps', () => {
     expect(window.__qaAppIdle?.()).toBe(true);
 
     off();
+    unwrap();
     router.push('/after');
     expect(pushed.at(-1)).toBe('/after');
+    expect(window.__qaAppIdle).toBeUndefined();
     window.history.pushState({}, '', start);
   });
 

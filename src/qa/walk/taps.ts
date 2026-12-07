@@ -40,12 +40,6 @@ export interface RouterLike {
 
 export interface AppTapOptions {
   queryClient: QueryClientLike;
-  /**
-   * The app's router. A move it starts is in progress until the app commits the new address (tapRoute): the old page
-   * stays on screen meanwhile, idle by every other measure (2026-12-07: a walk read "Sending..." on the old page and
-   * failed "Payment request sent is not on the page" while the router was still fetching the next one).
-   */
-  router?: RouterLike;
   /** Whether the signed-in session (or the guest state) has resolved: a page is never ready before it. */
   sessionReady: () => boolean;
   /**
@@ -87,8 +81,23 @@ function routeOf(href: string): string | null {
   }
 }
 
-/** Wraps the router's push and replace once; returns the unwrap. */
-function watchRouter(router: RouterLike): () => void {
+const WATCHED = Symbol.for('ai-ui.qa.routerWatched');
+
+/**
+ * A router move is in progress until the app commits the new address (tapRoute, or the address bar reaching it): the
+ * old page stays on screen meanwhile, idle by every other measure (2026-12-07: a walk read "Sending..." on the old page
+ * and failed "Payment request sent is not on the page" while the router was still on its way; measured on a production
+ * build, the app read idle for the whole 0.7 s move).
+ *
+ * ⚠ Pass the app's SHARED router (Next's app router: `window.next.router`), and call this as the app STARTS, at module
+ * load, never in an effect: Next 16's `useRouter()` hands each component its own copy of push and replace, taken when
+ * that component first renders, so wrapping a copy, or wrapping the shared one after the page has rendered, never sees
+ * the button that navigates. Once per router; returns the unwrap.
+ */
+export function tapRouter(router: RouterLike | null | undefined): () => void {
+  if (!router) return () => {};
+  const marked = router as RouterLike & { [WATCHED]?: () => void };
+  if (marked[WATCHED]) return marked[WATCHED];
   const push = router.push;
   const replace = router.replace;
   const started = (href: unknown) => {
@@ -106,11 +115,14 @@ function watchRouter(router: RouterLike): () => void {
     started(href);
     return replace.call(this ?? router, href, ...rest);
   };
-  return () => {
+  const unwrap = () => {
     router.push = push;
     router.replace = replace;
+    delete marked[WATCHED];
     moving = null;
   };
+  marked[WATCHED] = unwrap;
+  return unwrap;
 }
 
 const busy = () => (client !== null && (client.isFetching() > 0 || client.isMutating() > 0)) || moveInProgress();
@@ -195,10 +207,8 @@ export function tapApp(options: AppTapOptions): () => void {
   setLoadingSelector(options.loading ?? null);
   const offQueries = client.getQueryCache().subscribe(onQuery);
   const offMutations = client.getMutationCache().subscribe(onMutation);
-  const offRouter = options.router ? watchRouter(options.router) : () => {};
   queueCheck();
   return () => {
-    offRouter();
     offQueries();
     offMutations();
     setLoadingSelector(null);
