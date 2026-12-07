@@ -322,7 +322,7 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
           if (!autoplayRef.current && next && LIVE.includes(current.status) && !flows(current.steps, current.cursor)) await shot;
         }
         setWalk(current);
-        if (step.verb === 'reload' && outcome.status === 'passed') {
+        if ((step.verb === 'reload' || (step.verb === 'goto' && outcome.evidence?.reloaded === true)) && outcome.status === 'passed') {
           // Recorded, so the walk resumes after the load on the next step.
           window.location.reload();
           return;

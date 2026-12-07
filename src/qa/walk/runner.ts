@@ -40,6 +40,20 @@ function acceptedTypes(): string[] | null {
   return types.length ? Array.from(new Set(types)) : null;
 }
 
+/** Steps after which the tab shows a freshly loaded page. */
+const LOADS = ['goto', 'reload', 'as'];
+
+/** A server step ran since the tab last opened a page: what the page shows may be out of date. */
+export function changedBehindThePage(walk: Walk): boolean {
+  for (let i = walk.cursor - 1; i >= 0; i--) {
+    const s = walk.steps[i];
+    if (!s) continue;
+    if (s.engine === 'server') return true;
+    if (LOADS.includes(s.verb)) return false;
+  }
+  return false;
+}
+
 export async function runTabStep(step: WalkStep, ctx: StepContext): Promise<WalkOutcome> {
   const args = fill(step.args, ctx.walk.saved);
   const target = args.target as WalkTarget;
@@ -47,7 +61,16 @@ export async function runTabStep(step: WalkStep, ctx: StepContext): Promise<Walk
     switch (step.verb) {
       case 'goto': {
         const path = String(args.path);
-        if (window.location.pathname !== path.split('?')[0]) ctx.adapter.navigate(path);
+        const [wantPath, wantQuery] = path.split('?');
+        // Opening the page the tab is already on, after the server changed something behind it, is opening it AGAIN, as
+        // a person would, so it shows what changed (2026-12-07: after `server pay`, `goto` the same journey read the
+        // stale page and still saw the pre-payment offer). The runtime loads it afresh once this is recorded, exactly
+        // like `reload`. With nothing changed behind it, the page stays as it is.
+        const here = window.location.pathname === wantPath && (wantQuery === undefined || window.location.search === `?${wantQuery}`);
+        if (here && changedBehindThePage(ctx.walk)) {
+          return { status: 'passed', evidence: { opened: path, reloaded: true } };
+        }
+        if (window.location.pathname !== wantPath) ctx.adapter.navigate(path);
         const arrived = await new Promise<boolean>((resolve) => {
           const end = Date.now() + 20000;
           const tick = () => (window.location.pathname === path.split('?')[0] ? resolve(true) : Date.now() > end ? resolve(false) : setTimeout(tick, 150));

@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'vitest';
+import { changedBehindThePage, runTabStep } from '../src/qa/walk/runner';
+import type { Walk, WalkAdapter, WalkStep } from '../src/qa/walk/types';
+
+const step = (line: number, verb: string, args: Record<string, unknown> = {}, engine: WalkStep['engine'] = 'tab'): WalkStep => ({ line, verb, args, engine, raw: `${verb} ${line}` });
+
+const walkAt = (steps: WalkStep[], cursor: number): Walk => ({ id: 'w', steps, cursor, saved: {} }) as unknown as Walk;
+
+describe('goto the page the tab is already on', () => {
+  const steps = [
+    step(1, 'goto', { path: '/' }),
+    step(2, 'expect', { what: 'text', words: 'Offer' }),
+    step(3, 'pay', {}, 'server'),
+    step(4, 'goto', { path: '/' }),
+    step(5, 'goto', { path: '/' }),
+  ];
+
+  it('knows a server step ran since the tab last opened a page', () => {
+    expect(changedBehindThePage(walkAt(steps, 1))).toBe(false);
+    expect(changedBehindThePage(walkAt(steps, 3))).toBe(true);
+    // The goto at line 4 opened the page afresh: nothing changed behind it since.
+    expect(changedBehindThePage(walkAt(steps, 4))).toBe(false);
+  });
+
+  it('opens it again after a server step, and leaves it alone otherwise', async () => {
+    const adapter = { navigate: () => undefined } as unknown as WalkAdapter;
+    const again = await runTabStep(steps[3]!, { adapter, walk: walkAt(steps, 3), since: 0 });
+    expect(again.status).toBe('passed');
+    expect(again.evidence).toMatchObject({ reloaded: true });
+
+    const stay = await runTabStep(steps[0]!, { adapter, walk: walkAt(steps, 0), since: 0 });
+    expect(stay.evidence?.reloaded).toBeUndefined();
+  });
+});
