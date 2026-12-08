@@ -43,4 +43,14 @@ describe('goto the page the tab is already on', () => {
     const stay = await runTabStep(steps[0]!, { adapter, walk: walkAt(steps, 0), since: 0 });
     expect(stay.evidence?.reloaded).toBeUndefined();
   });
+
+  it('loads the same page with another query at that address (Portify 2026-12-08: ?payment=success never applied)', async () => {
+    let navigated: string | null = null;
+    const adapter = { navigate: (p: string) => { navigated = p; } } as unknown as WalkAdapter;
+    const back = [step(1, 'goto', { path: '/' }), step(2, 'goto', { path: '/?payment=success' })];
+    const out = await runTabStep(back[1]!, { adapter, walk: walkAt(back, 1), since: 0 });
+    expect(out.status).toBe('passed');
+    expect(out.evidence).toMatchObject({ reloaded: true, load: '/?payment=success' });
+    expect(navigated).toBeNull();
+  });
 });

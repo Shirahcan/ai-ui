@@ -82,6 +82,14 @@ export async function runTabStep(step: WalkStep, ctx: StepContext): Promise<Walk
         if (here && changedBehindThePage(ctx.walk)) {
           return { status: 'passed', evidence: { opened: path, reloaded: true } };
         }
+        // ⚠ THE SAME PAGE WITH ANOTHER QUERY is a page a person ARRIVES at (the card checkout returns to
+        // `/client/cases/{id}?payment=success` with a full load). Only the path used to be compared, so the tab stayed on
+        // the old address, the query never applied and the page was read stale (Portify 2026-12-08,
+        // finance.checkout#pay-activation-by-card still saw "Complete your payment to get started"). It is loaded afresh
+        // at that address, once this is recorded.
+        if (window.location.pathname === wantPath && !here) {
+          return { status: 'passed', evidence: { opened: path, reloaded: true, load: path } };
+        }
         if (window.location.pathname !== wantPath) ctx.adapter.navigate(path);
         const arrived = await new Promise<boolean>((resolve) => {
           const end = Date.now() + 20000;

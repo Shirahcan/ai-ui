@@ -336,8 +336,11 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
         }
         setWalk(current);
         if ((step.verb === 'reload' || (step.verb === 'goto' && outcome.evidence?.reloaded === true)) && outcome.status === 'passed') {
-          // Recorded, so the walk resumes after the load on the next step.
-          window.location.reload();
+          // Recorded, so the walk resumes after the load on the next step. A `goto` to the same page with another query
+          // loads THAT address (runner.ts, 2026-12-08).
+          const load = step.verb === 'goto' ? outcome.evidence?.load : undefined;
+          if (typeof load === 'string') window.location.assign(load);
+          else window.location.reload();
           return;
         }
         if (step.verb === 'goto' && outcome.status === 'passed') {
