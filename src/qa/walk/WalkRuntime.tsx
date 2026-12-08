@@ -6,7 +6,7 @@ import { becauseText, pageReady } from './pageLoad';
 import { notSettled, pageSettled, settle } from './settle';
 import { runTabStep } from './runner';
 import { effectiveWhat } from './expect';
-import { pageControls, pageForJudge, screenWords, type ScreenWords } from './screen';
+import { invalidFields, pageControls, pageForJudge, screenWords, type ScreenWords } from './screen';
 import { shoot } from './shot';
 import { GuidedCard } from './GuidedCard';
 import { FloatingPanel } from '../../components/FloatingPanel';
@@ -37,6 +37,9 @@ type Phase = 'idle' | 'writing' | 'stepping' | 'repairing' | 'server' | 'switchi
 
 /** Steps that act on the page: a miss on one of them can be repaired in place. */
 const ACTIONS = ['click', 'type', 'choose', 'check', 'uncheck', 'upload', 'sign', 'drag', 'press'];
+
+/** A miss on these can be repaired: the actions, and a wait for something the page names differently (2026-12-08). */
+const REPAIRABLE = [...ACTIONS, 'wait_for'];
 
 /** Expectations Porter may judge when their exact words miss (owner 2026-12-02). */
 const JUDGED = ['text', 'not_text', 'toast', 'not_console_errors'];
@@ -290,11 +293,16 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
             void adapter.demoMissing?.(walkId, idx, lookedFor).catch(() => undefined);
             return;
           }
-          if (ran.status === 'failed' && adapter.repair && ((ACTIONS.includes(step.verb) && ran.evidence?.looked_for) || judged)) {
+          // A save the page REFUSED (owner 2026-12-08): the request check failed and the page marks fields as missing or
+          // wrong. Porter fills what is missing before the submit, and the walk goes back and submits again.
+          const args = step.args as Record<string, unknown>;
+          const invalid = ran.status === 'failed' && step.verb === 'expect' && args.what === 'request' && !args.negated ? invalidFields() : [];
+          if (ran.status === 'failed' && adapter.repair && ((REPAIRABLE.includes(step.verb) && ran.evidence?.looked_for) || judged || invalid.length > 0)) {
             setPhase('repairing');
             let repaired: boolean | { pass: Record<string, unknown> } = false;
             try {
-              repaired = await adapter.repair(walkId, idx, { error: ran.error, evidence: ran.evidence ?? {}, page: judged ? pageForJudge() : pageControls() });
+              const evidence = invalid.length > 0 ? { ...(ran.evidence ?? {}), invalid } : (ran.evidence ?? {});
+              repaired = await adapter.repair(walkId, idx, { error: ran.error, evidence, page: judged ? pageForJudge() : pageControls() });
             } catch {
               repaired = false;
             }
@@ -303,6 +311,9 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
             } else if (repaired) {
               const again = (await adapter.live()).walk;
               if (again && again.id === walkId) {
+                // A refused save's repair sends the walk BACK to fill and submit again: what this tab remembers taking at
+                // those steps is the old lines' outcomes, and would be re-sent instead of the new lines being taken.
+                for (let i = again.cursor; i <= idx; i++) forget(walkId, i);
                 current = again;
                 setWalk(again);
                 continue;

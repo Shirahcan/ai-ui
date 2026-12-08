@@ -35,6 +35,34 @@ export interface ScreenWords {
 }
 
 /**
+ * What the page marks as missing or wrong after a save it refused (owner 2026-12-08: "is Porter able to add a step when
+ * ... a validation error is encountered, either browser or server validation"): fields the page flags (`aria-invalid`),
+ * fields the browser itself refuses (a `required` box left empty), and the error lines a form or dialog shows. Names
+ * and messages only, never what was typed. Empty when nothing is marked, and then there is nothing to repair.
+ */
+export function invalidFields(limit = 10): string[] {
+  const out = new Set<string>();
+  const within = (el: Element) => !el.closest('[data-walk-overlay], [data-porter-chrome]') && visible(el);
+  for (const el of Array.from(document.querySelectorAll('input, textarea, select, [aria-invalid="true"]'))) {
+    if (!within(el)) continue;
+    const field = el as HTMLInputElement;
+    const flagged = el.getAttribute('aria-invalid') === 'true';
+    const refusedByBrowser = typeof field.checkValidity === 'function' && field.willValidate && !field.validity.valid;
+    if (!flagged && !refusedByBrowser) continue;
+    const name = nameOf(el).replace(/\s+/g, ' ').trim().slice(0, 80);
+    if (name) out.add(`field "${name}"${refusedByBrowser && field.validationMessage ? `: ${field.validationMessage}` : ''}`);
+  }
+  for (const el of Array.from(document.querySelectorAll('[role=alert]'))) {
+    // Only an error a FORM or DIALOG shows: the app's route announcer and toasts are alerts too.
+    if (!within(el) || !el.closest('form, [role=dialog], [role=alertdialog]')) continue;
+    const text = (el.textContent ?? '').replace(/\s+/g, ' ').trim();
+    if (text && text.length <= 200) out.add(`says "${text}"`);
+  }
+
+  return Array.from(out).slice(0, limit);
+}
+
+/**
  * What the page offers RIGHT NOW, for a repair (owner 2026-12-01): every named control by role, the open dialog first,
  * then the page's main content, then the rest (navigation). One `role "name"` per line under a heading.
  */
