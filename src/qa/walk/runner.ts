@@ -4,7 +4,11 @@
  * reloads the walk and carries on.
  */
 import { choose, click, drag, press, setChecked, sign, type, upload, waitDelay, waitFor, waitForEvent } from './actions';
-import { expectTab } from './expect';
+import { amountNear } from './checks';
+import { expectTab, region } from './expect';
+import { chaos, clickTwice, typeSlowly } from './fidget';
+import { setNetwork } from './network';
+import { find as findTarget } from './targets';
 import { becauseText, pageReady } from './pageLoad';
 import { consoleNow, look, watchClick } from './read';
 import { fill, WalkExpressionError } from './types';
@@ -107,9 +111,29 @@ export async function runTabStep(step: WalkStep, ctx: StepContext): Promise<Walk
           : { status: 'passed', evidence: { opened: path, ...(ready.how === 'app' ? { page_ready_ms: ready.waited_ms } : {}) } };
       }
       case 'click':
-        return await click(target);
+        return args.twice ? await clickTwice(target) : await click(target);
       case 'type':
-        return await type(target, String(args.value));
+        return args.slowly ? await typeSlowly(target, String(args.value)) : await type(target, String(args.value));
+      // qa-kit 0.51.0: Back, the fidgeter and the bad connection.
+      case 'back': {
+        const from = window.location.pathname + window.location.search;
+        window.history.back();
+        const moved = await new Promise<boolean>((resolve) => {
+          const end = Date.now() + 5000;
+          const tick = () => (window.location.pathname + window.location.search !== from ? resolve(true) : Date.now() > end ? resolve(false) : setTimeout(tick, 100));
+          tick();
+        });
+        if (!moved) return { status: 'failed', evidence: { at: from }, error: `Back did not leave ${from}: there was no page before it in this tab.` };
+        const ready = await pageReady();
+        return { status: 'passed', evidence: { from, to: window.location.pathname + window.location.search, ...(ready.how === 'app' ? { page_ready_ms: ready.waited_ms } : {}) } };
+      }
+      case 'chaos':
+        return await chaos(Number(args.n ?? 3));
+      case 'network': {
+        const mode = String(args.mode);
+        setNetwork(mode === 'slow' ? { mode: 'slow', ms: Number(args.ms) } : mode === 'offline' ? { mode: 'offline' } : { mode: 'normal' });
+        return { status: 'passed', evidence: { network: mode === 'slow' ? `slow, ${Number(args.ms) / 1000} s a request` : mode } };
+      }
       case 'choose':
         return await choose(target, String(args.value));
       case 'check':
@@ -134,6 +158,13 @@ export async function runTabStep(step: WalkStep, ctx: StepContext): Promise<Walk
           ? await waitForEvent(args.event, typeof args.channel === 'string' ? args.channel : null, ctx.since)
           : await waitFor(target);
       case 'save': {
+        // qa-kit 0.51.0: the money figure beside a label, saved as a plain decimal (625.00).
+        if (typeof args.amount === 'string') {
+          const scope = typeof args.within === 'string' ? region(args.within) : Array.isArray(args.within_target) ? findTarget(String(args.within_target[0]), String(args.within_target[1])) : document;
+          const found = scope ? amountNear(args.amount, scope) : { money: null, why: 'The section it is in is not on the page.' };
+          if (found.money === null) return { status: 'failed', evidence: { label: args.amount }, error: found.why };
+          return { status: 'passed', evidence: { value: found.money.value.toFixed(2), shows: found.money.text } };
+        }
         const value = fromPath(String(args.value), window.location.pathname);
         return value
           ? { status: 'passed', evidence: { value } }

@@ -12,6 +12,7 @@
  *    every text it showed and how long it showed.
  */
 import { missing } from './actions';
+import { pageHealthy, quick, readA11y, readCount, readFirstPerson, readFocus, readMoney, readOrder, readReachable, stable } from './checks';
 import { consoleErrors } from './capture';
 import { duration, since as journalSince, type JournalEntry } from './journal';
 import { find as findTarget, nearby, norm } from './targets';
@@ -105,7 +106,15 @@ function checkValue(args: Record<string, unknown>, ctx: ExpectContext): WalkOutc
 }
 
 /** Checks that read what the page shows now, once. */
-const STATE = ['text', 'link_to', 'visible', 'disabled', 'enabled', 'field'];
+const STATE = ['text', 'link_to', 'visible', 'disabled', 'enabled', 'field', 'money', 'reachable', 'focus', 'count', 'order', 'first_person', 'a11y'];
+
+/** Where a v0.51.0 check reads: `in "<words>"`, `in <role> "<name>"`, or the whole page. Null: that section is not there. */
+function scopeOf(args: Record<string, unknown>): ParentNode | null {
+  if (typeof args.within === 'string') return region(args.within);
+  const t = args.within_target as WalkTarget | undefined;
+  if (Array.isArray(t)) return findTarget(t[0], t[1]);
+  return document;
+}
 
 /**
  * The name of the check a step runs, for the lists that pick steps by kind (judged, momentary): `not_<what>` when
@@ -247,6 +256,28 @@ function readState(what: string, args: Record<string, unknown>): Reading {
     case 'disabled':
     case 'enabled':
       return readSwitch(what, args.target as WalkTarget);
+    case 'money':
+      return readMoney(String(args.label), String(args.value), scopeOf(args));
+    case 'reachable':
+      return readReachable(args.target as WalkTarget, scopeOf(args));
+    case 'focus':
+      return readFocus(args.target as WalkTarget);
+    case 'count': {
+      const want = Number(args.count);
+      if (!Number.isInteger(want)) {
+        return { holds: null, evidence: {}, unreadable: { status: 'failed', evidence: { count: String(args.count) }, error: `"${String(args.count)}" is not a number to count to.` } };
+      }
+      return readCount(String(args.role), typeof args.name === 'string' ? args.name : null, want, scopeOf(args));
+    }
+    case 'order':
+      return readOrder(String(args.first), String(args.second), scopeOf(args));
+    case 'first_person': {
+      if (!args.within && !args.within_target) return readFirstPerson(null);
+      const scope = scopeOf(args);
+      return scope ? readFirstPerson(scope) : { holds: null, evidence: {}, unreadable: { status: 'failed', evidence: {}, error: 'The section to read is not on the page.' } };
+    }
+    case 'a11y':
+      return readA11y(scopeOf(args));
     default:
       return readField(args.target as WalkTarget, String(args.value));
   }
@@ -260,6 +291,9 @@ function happened(what: string, out: WalkOutcome): string | null {
   }
   if (what === 'toast') return `A message saying "${String(out.evidence?.toast ?? '')}" appeared, and it should not have.`;
   if (what === 'request') return `The page sent ${String(out.evidence?.request ?? '')}, and it should not have.`;
+  if (what === 'page_healthy') return `The page is healthy (${location.pathname}), and it should not be.`;
+  if (what === 'quick') return `Every request answered in time (${String(out.evidence?.slowest ?? 'none sent')}), and it should not have.`;
+  if (what === 'stable') return `The page held steady (shift ${String(out.evidence?.layout_shift ?? 0)}), and it should not have.`;
   return null;
 }
 
@@ -318,6 +352,12 @@ function checkEvent(args: Record<string, unknown>, ctx: ExpectContext): WalkOutc
       // Sent since the last action began: the click's own request, never an earlier one with the same address.
       const sent = journalSince(ctx.since, 'request');
       const hits = sent.filter((r) => r.data?.method === method && String(r.data?.path ?? '').includes(path));
+      // times=N (qa-kit 0.51.0): exactly how many went, so a double press that sent two is caught.
+      if (typeof args.times === 'number' && hits.length !== args.times) {
+        return { status: 'failed', evidence: { looked_for: `${method} …${path}`, sent_times: hits.length, expected_times: args.times, sent: hits.map(sentAs) },
+          error: `The page sent ${method} …${path} ${hits.length} time(s), not ${args.times}.` };
+      }
+      if (args.times === 0) return { status: 'passed', evidence: { looked_for: `${method} …${path}`, sent_times: 0 } };
       const last = hits[hits.length - 1];
       if (!last) {
         return { status: 'failed', evidence: { looked_for: `${method} …${path}`, sent: sent.filter((r) => r.data?.method !== 'GET').map(sentAs) },
@@ -340,6 +380,13 @@ function checkEvent(args: Record<string, unknown>, ctx: ExpectContext): WalkOutc
         ? { status: 'passed', evidence: { console_errors: errors.slice(0, 10), ...(steps.length ? { in_steps: steps } : {}) } }
         : { status: 'failed', evidence: {}, error: 'The console has no errors.' };
     }
+    // qa-kit 0.51.0: the page's health, speed and steadiness, read from the journal.
+    case 'page_healthy':
+      return pageHealthy(ctx.walkId, ctx.since);
+    case 'quick':
+      return quick(Number(args.seconds), ctx.since);
+    case 'stable':
+      return stable(ctx.since);
     default:
       return { status: 'not_checked', evidence: { why: `The server checks "${what}".` } };
   }

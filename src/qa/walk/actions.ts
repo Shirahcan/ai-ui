@@ -75,13 +75,13 @@ export function missing([role, name]: WalkTarget): WalkOutcome {
 /** Real controls: words inside one belong to it. */
 const CONTROLS = 'button, a[href], select, [role=button], [role=link], [role=combobox], [role=tab], [role=option], [role=menuitem], [role=radio], [role=checkbox], [role=switch]';
 
-async function resolve(target: WalkTarget): Promise<HTMLElement | null> {
+export async function resolve(target: WalkTarget): Promise<HTMLElement | null> {
   const el = await waitFind(target[0], target[1]);
   if (el instanceof HTMLElement) el.scrollIntoView?.({ block: 'center', inline: 'nearest' });
   return el as HTMLElement | null;
 }
 
-function setNative(el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, value: string): void {
+export function setNative(el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, value: string): void {
   const proto = Object.getPrototypeOf(el) as object;
   const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
   setter ? setter.call(el, value) : (el.value = value);
@@ -121,7 +121,7 @@ export async function click(target: WalkTarget): Promise<WalkOutcome> {
  * button, no menu opened, and the next step's menu item was not there. Handlers that only listen for click still get
  * exactly one.
  */
-function pressLikeAPerson(el: HTMLElement): void {
+export function pressLikeAPerson(el: HTMLElement): void {
   const r = el.getBoundingClientRect();
   const at = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true, cancelable: true, button: 0 };
   // Where PointerEvent is missing (older engines, jsdom), a MouseEvent of the same type still reaches the listener.

@@ -66,7 +66,8 @@ export function nameOf(el: Element): string {
   return el.getAttribute('title') ?? '';
 }
 
-function candidates(role: string, root: ParentNode): Element[] {
+/** Every element announced as this role inside `root` (shown or not), never the walk's own chrome. */
+export function candidates(role: string, root: ParentNode): Element[] {
   if (role === 'text') {
     // The deepest visible elements whose own words carry the name.
     return Array.from(root.querySelectorAll('body *')).filter(

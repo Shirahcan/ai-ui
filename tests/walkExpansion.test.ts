@@ -1,0 +1,235 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { installCapture } from '../src/qa/walk/capture';
+import { amountNear, noteShift, parseMoney, readReachable } from '../src/qa/walk/checks';
+import { expectTab } from '../src/qa/walk/expect';
+import { chaos, clickTwice, typeSlowly } from '../src/qa/walk/fidget';
+import { network, setNetwork } from '../src/qa/walk/network';
+
+/** The page's fetch, faked ONCE (the capture wraps whatever fetch it finds the first time it installs). */
+let respond: () => Promise<Response> = () => Promise.resolve(new Response('{}', { status: 200 }));
+window.fetch = (() => respond()) as typeof fetch;
+
+const ctx = (walkId = 'w-x', since = Date.now()) => ({ walkId, since });
+
+afterEach(() => {
+  setNetwork({ mode: 'normal' });
+  document.body.innerHTML = '';
+});
+
+describe('money on the page (qa-kit 0.51.0)', () => {
+  it('reads amounts the way people write them', () => {
+    expect(parseMoney('CA$1,234.50')).toMatchObject({ value: 1234.5, currency: 'CAD' });
+    expect(parseMoney('$625')).toMatchObject({ value: 625, currency: null });
+    expect(parseMoney('625.00 CAD')).toMatchObject({ value: 625, currency: 'CAD' });
+    expect(parseMoney('-$25.00')).toMatchObject({ value: -25 });
+    expect(parseMoney('($25.00)')).toMatchObject({ value: -25 });
+    expect(parseMoney('625.00')).toMatchObject({ value: 625 });
+    expect(parseMoney('Step 3 of 4')).toBeNull();
+  });
+
+  it('finds the figure beside a label: its own text, its row, or the next element', () => {
+    document.body.innerHTML = `<main>
+      <p>Total due: CA$625.00</p>
+      <table><tr><td>Government fees</td><td>$235.00</td></tr></table>
+      <dl><dt>Discount</dt><dd>-$208.33</dd></dl>
+      <p>Balance</p>
+    </main>`;
+    expect(amountNear('Total due')).toMatchObject({ money: { value: 625, currency: 'CAD' } });
+    expect(amountNear('Government fees')).toMatchObject({ money: { value: 235 } });
+    expect(amountNear('Discount')).toMatchObject({ money: { value: -208.33 } });
+    expect(amountNear('Balance')).toMatchObject({ money: null });
+    expect(amountNear('Refund')).toMatchObject({ money: null });
+  });
+
+  it('expect money holds to the cent, the currency too when named, and negates', async () => {
+    document.body.innerHTML = '<main><table><tr><td>Total due</td><td>CA$625.00</td></tr></table></main>';
+    expect((await expectTab({ what: 'money', label: 'Total due', value: '625' }, ctx())).status).toBe('passed');
+    expect((await expectTab({ what: 'money', label: 'Total due', value: 'CA$625.00' }, ctx())).status).toBe('passed');
+    const wrong = await expectTab({ what: 'money', label: 'Total due', value: '624.99' }, ctx());
+    expect(wrong.status).toBe('failed');
+    expect(wrong.error).toBe('"Total due" shows CA$625.00, not 624.99.');
+    expect((await expectTab({ what: 'money', label: 'Total due', value: '625 USD' }, ctx())).status).toBe('failed');
+    expect((await expectTab({ what: 'money', label: 'Total due', value: '0', negated: true }, ctx())).status).toBe('passed');
+  });
+});
+
+describe('reach, focus, count, order (qa-kit 0.51.0)', () => {
+  it('a control cut off by a clipping parent with no scroller cannot be reached', () => {
+    document.body.innerHTML = '<div role="dialog" aria-label="Edit" style="overflow:hidden"><button>Save</button></div>';
+    const dialog = document.querySelector('[role=dialog]')!;
+    const button = document.querySelector('button')!;
+    dialog.getBoundingClientRect = () => ({ top: 0, bottom: 300, left: 0, right: 400, width: 400, height: 300, x: 0, y: 0, toJSON: () => ({}) });
+    button.getBoundingClientRect = () => ({ top: 500, bottom: 540, left: 10, right: 110, width: 100, height: 40, x: 10, y: 500, toJSON: () => ({}) });
+    Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true });
+    const out = readReachable(['button', 'Save'], document);
+    expect(out.holds).toBe(false);
+    expect(out.error).toContain('cut off by div[role=dialog]');
+  });
+
+  it('a control inside the window with nothing over it is reachable; one covered is not', () => {
+    document.body.innerHTML = '<main><button>Save</button><div id="veil">Cookie banner</div></main>';
+    const button = document.querySelector('button')!;
+    button.getBoundingClientRect = () => ({ top: 100, bottom: 140, left: 10, right: 110, width: 100, height: 40, x: 10, y: 100, toJSON: () => ({}) });
+    document.elementFromPoint = () => button;
+    expect(readReachable(['button', 'Save'], document).holds).toBe(true);
+    document.elementFromPoint = () => document.getElementById('veil');
+    expect(readReachable(['button', 'Save'], document).error).toContain('covers it');
+  });
+
+  it('focus, count and order', async () => {
+    document.body.innerHTML = `<main>
+      <label for="a">Amount</label><input id="a" />
+      <section aria-label="Instalments"><table><tr><td>First instalment</td></tr><tr><td>Second instalment</td></tr></table></section>
+      <button>Remove</button><button>Remove file</button><button>Add</button>
+    </main>`;
+    (document.getElementById('a') as HTMLInputElement).focus();
+    expect((await expectTab({ what: 'focus', target: ['textbox', 'Amount'] }, ctx())).status).toBe('passed');
+    expect((await expectTab({ what: 'focus', target: ['button', 'Add'] }, ctx())).status).toBe('failed');
+    expect((await expectTab({ what: 'count', role: 'row', count: '2', within: 'Instalments' }, ctx())).status).toBe('passed');
+    expect((await expectTab({ what: 'count', role: 'button', name: 'Remove', count: '2' }, ctx())).status).toBe('passed');
+    const off = await expectTab({ what: 'count', role: 'button', count: '2' }, ctx());
+    expect(off.error).toBe('There are 3 button, not 2.');
+    expect((await expectTab({ what: 'order', first: 'First instalment', second: 'Second instalment' }, ctx())).status).toBe('passed');
+    expect((await expectTab({ what: 'order', first: 'Second instalment', second: 'First instalment' }, ctx())).status).toBe('failed');
+  });
+});
+
+describe('the assistant speaks for itself, and the page is accessible (qa-kit 0.51.0)', () => {
+  it('first_person catches "Porter will" in the assistant panel', async () => {
+    document.body.innerHTML = '<div data-porter-chrome><p>I will send it now.</p></div>';
+    expect((await expectTab({ what: 'first_person' }, ctx())).status).toBe('passed');
+    document.body.innerHTML = '<div data-porter-chrome><p>Porter will send it now.</p></div>';
+    const out = await expectTab({ what: 'first_person' }, ctx());
+    expect(out.status).toBe('failed');
+    expect(out.evidence).toMatchObject({ slips: ['Porter will'] });
+  });
+
+  it('a11y names each basic fault', async () => {
+    document.body.innerHTML = '<main><h1>A</h1><h1>B</h1><button></button><img src="/x.png"><input id="d"><input id="d" aria-label="Ok"></main>';
+    const out = await expectTab({ what: 'a11y' }, ctx());
+    expect(out.status).toBe('failed');
+    const faults = (out.evidence?.faults as string[]).join(' | ');
+    expect(faults).toContain('a button with no name');
+    expect(faults).toContain('an image with no alt');
+    expect(faults).toContain('a field with no label');
+    expect(faults).toContain('2 main headings');
+    expect(faults).toContain('the id "d" is used 2 times');
+    document.body.innerHTML = '<main><h1>Pay</h1><button>Pay</button><img src="/x.png" alt=""><label>Name <input></label></main>';
+    expect((await expectTab({ what: 'a11y' }, ctx())).status).toBe('passed');
+  });
+});
+
+describe('the page is healthy, quick and steady (qa-kit 0.51.0)', () => {
+  it('a 500 or an error screen fails page_healthy', async () => {
+    installCapture('w-health');
+    respond = () => Promise.resolve(new Response('{}', { status: 500 }));
+    await window.fetch('/api/boom');
+    const out = await expectTab({ what: 'page_healthy' }, ctx('w-health', 0));
+    expect(out.status).toBe('failed');
+    expect(out.error).toContain('GET /api/boom -> 500');
+  });
+
+  it('a request slower than the limit fails quick, naming it', async () => {
+    installCapture('w-quick');
+    const since = Date.now();
+    respond = () => new Promise((r) => setTimeout(() => r(new Response('{}', { status: 200 })), 1200));
+    await window.fetch('/api/slow');
+    const out = await expectTab({ what: 'quick', seconds: 1 }, ctx('w-quick', since));
+    expect(out.status).toBe('failed');
+    expect(out.error).toContain('GET /api/slow took');
+    expect((await expectTab({ what: 'quick', seconds: 5 }, ctx('w-quick', since))).status).toBe('passed');
+  });
+
+  it('stable sums the shifts no person caused since the step before', async () => {
+    const since = Date.now();
+    noteShift(since + 1, 0.04);
+    noteShift(since + 2, 0.5, true); // the person's own input: never counted
+    expect((await expectTab({ what: 'stable' }, ctx('w-s', since))).status).toBe('passed');
+    noteShift(since + 3, 0.08);
+    const out = await expectTab({ what: 'stable' }, ctx('w-s', since));
+    expect(out.status).toBe('failed');
+    expect(out.evidence).toMatchObject({ layout_shift: 0.12 });
+  });
+});
+
+describe('the impatient person and the double press (qa-kit 0.51.0)', () => {
+  it('click twice presses twice, and times=1 catches a page that sent two', async () => {
+    installCapture('w-twice');
+    respond = () => Promise.resolve(new Response('{}', { status: 200 }));
+    document.body.innerHTML = '<main><button>Pay now</button></main>';
+    const button = document.querySelector('button')!;
+    const clicks = vi.fn(() => void window.fetch('/api/pay', { method: 'POST' }));
+    button.addEventListener('click', clicks);
+    const since = Date.now();
+    expect((await clickTwice(['button', 'Pay now'])).status).toBe('passed');
+    expect(clicks).toHaveBeenCalledTimes(2);
+    await new Promise((r) => setTimeout(r, 10));
+    const out = await expectTab({ what: 'request', method: 'POST', path: '/api/pay', status: 200, times: 1 }, ctx('w-twice', since));
+    expect(out.status).toBe('failed');
+    expect(out.error).toBe('The page sent POST …/api/pay 2 time(s), not 1.');
+  });
+
+  it('a page that switches its button off after the first press is the protection working', async () => {
+    document.body.innerHTML = '<main><button>Pay now</button></main>';
+    const button = document.querySelector('button')!;
+    const clicks = vi.fn(() => (button.disabled = true));
+    button.addEventListener('click', clicks);
+    const out = await clickTwice(['button', 'Pay now']);
+    expect(clicks).toHaveBeenCalledTimes(1);
+    expect(out.evidence).toMatchObject({ second_press: 'blocked by the page (switched off or gone)' });
+  });
+
+  it('type slowly sends one input event per key', async () => {
+    document.body.innerHTML = '<main><label>Search <input></label></main>';
+    const input = document.querySelector('input')!;
+    const inputs = vi.fn();
+    input.addEventListener('input', inputs);
+    expect((await typeSlowly(['textbox', 'Search'], 'maria', 0)).status).toBe('passed');
+    expect(input.value).toBe('maria');
+    expect(inputs).toHaveBeenCalledTimes(6); // cleared once, then one per key
+  });
+
+  it('chaos never clicks', async () => {
+    document.body.innerHTML = '<main><button>Delete</button><button>Pay</button></main>';
+    const clicks = vi.fn();
+    document.querySelectorAll('button').forEach((b) => b.addEventListener('click', clicks));
+    const out = await chaos(10, 42, 0);
+    expect(clicks).not.toHaveBeenCalled();
+    expect((out.evidence?.fidgets as string[]).length).toBe(10);
+  });
+});
+
+describe('the bad connection (qa-kit 0.51.0)', () => {
+  it('offline fails a page fetch as a dropped connection does, and never the walk own call', async () => {
+    installCapture('w-net');
+    respond = () => Promise.resolve(new Response('{}', { status: 200 }));
+    setNetwork({ mode: 'offline' });
+    expect(network().mode).toBe('offline');
+    await expect(window.fetch('/api/page')).rejects.toThrow('Failed to fetch');
+    const own = await window.fetch('/api/walk', { headers: { 'x-qa-walk-own': '1' } });
+    expect(own.status).toBe(200);
+  });
+
+  it('offline fails an XHR with error, status 0', async () => {
+    installCapture('w-net-xhr');
+    setNetwork({ mode: 'offline' });
+    const xhr = new XMLHttpRequest();
+    const failed = new Promise<number>((resolve) => xhr.addEventListener('error', () => resolve(xhr.status)));
+    xhr.open('GET', '/api/page');
+    xhr.send();
+    expect(await failed).toBe(0);
+  });
+
+  it('slow holds a page request, and normal ends it', async () => {
+    installCapture('w-net-slow');
+    respond = () => Promise.resolve(new Response('{}', { status: 200 }));
+    setNetwork({ mode: 'slow', ms: 300 });
+    const started = Date.now();
+    await window.fetch('/api/page');
+    expect(Date.now() - started).toBeGreaterThanOrEqual(280);
+    setNetwork({ mode: 'normal' });
+    const again = Date.now();
+    await window.fetch('/api/page');
+    expect(Date.now() - again).toBeLessThan(200);
+  });
+});

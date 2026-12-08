@@ -5,6 +5,8 @@
  * reload an impersonation does.
  */
 import { begin, closeJournal, end, openJournal, update } from './journal';
+import { delay, forgetNetwork, network, offlineError } from './network';
+import { watchShifts } from './checks';
 import { recordLoad } from './pageLoad';
 import { watchCode } from './settle';
 import { reportedByApp } from './taps';
@@ -35,6 +37,9 @@ function ownFetch(input: RequestInfo | URL, init?: RequestInit): boolean {
 
 /** XHRs that set {@link WALK_OWN_HEADER} before sending. */
 const ownXhr = new WeakSet<XMLHttpRequest>();
+
+/** What each XHR was opened for, journalled when it is sent. */
+const opened = new WeakMap<XMLHttpRequest, { method: string; url: string }>();
 
 function pathOf(url: string): string {
   try {
@@ -190,6 +195,8 @@ export function installCapture(forWalk: string): void {
   installed = true;
   // Lazily imported code arrives as script elements the request journal never sees: settle waits for them too.
   watchCode();
+  // Layout shifts, for `expect stable` (qa-kit 0.51.0).
+  watchShifts();
 
   // Plan walk-reliability 03: a missed toast once listed the standing "You're impersonating" banner as what the page
   // "said". Messages present now are standing; one that appears later is a reply to something the walk did.
@@ -209,6 +216,10 @@ export function installCapture(forWalk: string): void {
     const flight = started(method, url);
     let status = 0;
     try {
+      // The bad connection (qa-kit 0.51.0): held, or dropped as a real one drops.
+      const net = network();
+      if (net.mode === 'offline') throw offlineError();
+      if (net.mode === 'slow') await delay(net.ms);
       const res = await realFetch(input, init);
       status = res.status;
       return res;
@@ -219,16 +230,29 @@ export function installCapture(forWalk: string): void {
 
   const open = XMLHttpRequest.prototype.open;
   XMLHttpRequest.prototype.open = function (this: XMLHttpRequest, method: string, url: string | URL, ...rest: unknown[]) {
-    let flight: number | null = null;
-    this.addEventListener('loadstart', () => {
-      if (!ownXhr.has(this)) flight = started(method, String(url));
-    });
-    this.addEventListener('loadend', () => {
-      answered(flight, this.status);
-      flight = null;
-    });
+    opened.set(this, { method, url: String(url) });
     return (open as (...a: unknown[]) => void).call(this, method, url, ...rest);
   } as typeof XMLHttpRequest.prototype.open;
+  // Journalled from send, so a request the bad connection HOLDS (qa-kit 0.51.0) is in flight, and waited on, from the
+  // moment the page sends it. Held before it leaves, or failed the way a dropped connection fails it (`error` then
+  // `loadend`, status 0), so axios reports "Network Error" exactly as it would for real.
+  const send = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.send = function (this: XMLHttpRequest, body?: Document | XMLHttpRequestBodyInit | null) {
+    if (ownXhr.has(this)) return send.call(this, body);
+    const sent = opened.get(this);
+    const flight = sent ? started(sent.method, sent.url) : null;
+    this.addEventListener('loadend', () => answered(flight, this.status), { once: true });
+    const net = network();
+    if (net.mode === 'offline') {
+      setTimeout(() => ['loadstart', 'error', 'loadend'].forEach((type) => this.dispatchEvent(new ProgressEvent(type))), 0);
+      return;
+    }
+    if (net.mode === 'slow') {
+      setTimeout(() => send.call(this, body), net.ms);
+      return;
+    }
+    return send.call(this, body);
+  };
   const setHeader = XMLHttpRequest.prototype.setRequestHeader;
   XMLHttpRequest.prototype.setRequestHeader = function (this: XMLHttpRequest, name: string, value: string) {
     if (name.toLowerCase() === WALK_OWN_HEADER) ownXhr.add(this);
@@ -320,5 +344,6 @@ export function forgetWalk(id: string): void {
     // nothing kept
   }
   closeJournal(id);
+  forgetNetwork();
   if (walkId === id) walkId = null;
 }
