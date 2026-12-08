@@ -9,6 +9,7 @@ import { effectiveWhat } from './expect';
 import { pageControls, pageForJudge, screenWords, type ScreenWords } from './screen';
 import { shoot } from './shot';
 import { GuidedCard } from './GuidedCard';
+import { FloatingPanel } from '../../components/FloatingPanel';
 import { flows, readAutoplay, startsWindow, writeAutoplay } from './autoplay';
 import { NoteComposer } from './NoteComposer';
 import { DemoBar } from './DemoBar';
@@ -645,13 +646,29 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
     );
   }
 
+  const guidedNow = Boolean(walk && walk.status === 'guided' && phase !== 'ended');
+  // What the folded strip says: whose test or walk, and where it is.
+  const stripText = walk
+    ? guidedNow
+      ? `Your test: ${title(walk.unit_key)}`
+      : `${walk.guided ? 'Your test' : 'Porter is walking'}: ${title(walk.unit_key)}${phase === 'ended' ? ' · ended' : ` · step ${Math.min(walk.cursor + 1, walk.steps.length)} of ${walk.steps.length}`}`
+    : writing
+      ? writing.state === 'writing' ? 'Porter is writing the walk' : writing.state === 'review' ? 'The walk needs your review' : 'Porter could not write the walk'
+      : 'The walk';
+
   return createPortal(
-    <div
-      data-walk-overlay=""
-      data-porter-chrome=""
+    <FloatingPanel
+      id="walk"
+      label="The walk"
+      attrs={{ 'data-walk-overlay': '', 'data-porter-chrome': '' }}
+      role={null}
+      ariaLive="polite"
+      // Moves and folds into a strip (owner 2026-12-08: "especially the manual run"), so the page under it is reachable.
       // A guided card scrolls its own body (2026-12-07: two scrollbars, one inside the other); every other state scrolls here.
-      className={`fixed bottom-4 left-4 z-[2147483000] max-h-[calc(100vh-2rem)] w-[min(380px,calc(100vw-2rem))] ${walk && walk.status === 'guided' && phase !== 'ended' ? 'flex flex-col overflow-hidden' : 'overflow-y-auto'} rounded-2xl border border-white bg-white/85 p-4 text-sm text-slate-700 shadow-xl backdrop-blur-xl`}
-      aria-live="polite"
+      className={`max-h-[calc(100vh-2rem)] w-[min(380px,calc(100vw-2rem))] ${guidedNow ? 'flex flex-col overflow-hidden' : 'overflow-y-auto'} rounded-2xl border border-white bg-white/85 p-4 text-sm text-slate-700 shadow-xl backdrop-blur-xl`}
+      headerClassName="-mx-2 -mt-2 mb-1"
+      busy={phase === 'stepping' || phase === 'repairing' || phase === 'server' || phase === 'switching' || phase === 'writing'}
+      strip={stripText}
     >
       {walk && walk.status === 'guided' && phase !== 'ended' ? (
         <GuidedCard walk={walk} adapter={adapter} title={title(walk.unit_key)} onEnded={guidedEnded} />
@@ -736,7 +753,7 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
         </>
       ) : null}
       {note ? <p className="mt-2 text-xs text-slate-500">{note}</p> : null}
-    </div>,
+    </FloatingPanel>,
     document.body,
   );
 }

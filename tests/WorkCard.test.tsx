@@ -121,7 +121,7 @@ describe('the compact work card', () => {
   it('sits bottom-left like the walk card, and can be made small and opened again', () => {
     render(<WorkCard session={session()} steps={steps} onStop={vi.fn()} />);
     expect(screen.getByRole('region', { name: "Porter's work" }).className).toContain('left-4');
-    fireEvent.click(screen.getByRole('button', { name: 'Make the card small' }));
+    fireEvent.click(screen.getByRole('button', { name: "Fold Porter's work into a strip" }));
     expect(screen.queryByRole('region', { name: "Porter's work" })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Generating tests: Working/ }));
     expect(screen.getByRole('region', { name: "Porter's work" })).toBeTruthy();

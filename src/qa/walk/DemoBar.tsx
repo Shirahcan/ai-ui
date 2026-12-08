@@ -1,5 +1,6 @@
 import React from 'react';
 import type { DemoCaption } from './demo';
+import { FloatingPanel } from '../../components/FloatingPanel';
 
 export interface DemoBarProps {
   title: string;
@@ -45,10 +46,18 @@ export function DemoBar(p: DemoBarProps) {
     : null;
 
   return (
-    <div
-      data-demo-bar=""
-      className="fixed bottom-5 left-1/2 z-[2147483000] flex max-h-[min(70vh,calc(100vh-2.5rem))] w-[min(600px,calc(100vw-2rem))] -translate-x-1/2 flex-col rounded-[1.5rem] border border-white bg-white/90 text-slate-700 shadow-2xl backdrop-blur-xl"
-      aria-live="polite"
+    // Moves and folds into a strip like every floating card (FloatingPanel, owner 2026-12-08).
+    <FloatingPanel
+      id="demo"
+      label="The demo"
+      anchor="bottom-center"
+      attrs={{ 'data-demo-bar': '' }}
+      role={null}
+      ariaLive="polite"
+      className="flex max-h-[min(70vh,calc(100vh-2.5rem))] w-[min(600px,calc(100vw-2rem))] flex-col rounded-[1.5rem] border border-white bg-white/90 text-slate-700 shadow-2xl backdrop-blur-xl"
+      headerClassName="-mb-3 px-2 pt-2"
+      busy={p.phase === 'acting' || p.phase === 'server' || p.phase === 'switching'}
+      strip={`${p.title}${p.total > 0 && p.caption ? ` · step ${p.position} of ${p.total}` : ''}${p.phase === 'paused' ? ' · paused' : ''}`}
     >
       <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-4">
         <p className="text-xs text-slate-500">
@@ -98,6 +107,6 @@ export function DemoBar(p: DemoBarProps) {
           </>
         )}
       </div>
-    </div>
+    </FloatingPanel>
   );
 }

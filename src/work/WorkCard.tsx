@@ -7,6 +7,7 @@
  * walk card. Data and callbacks only; the product fetches.
  */
 import * as React from 'react';
+import { FloatingPanel } from '../components/FloatingPanel';
 import { NoteComposer } from '../qa/walk/NoteComposer';
 import type { WalkNote } from '../qa/walk/types';
 import { WorkModal } from './WorkModal';
@@ -166,40 +167,22 @@ export function WorkCard({ session, steps, onStop, onInstruct, onPause, onNote, 
     }
   };
 
-  if (small) {
-    return (
-      <button
-        type="button"
-        onClick={() => setSmall(false)}
-        data-porter-chrome=""
-        className="fixed bottom-4 left-4 z-[2147483000] flex items-center gap-2 whitespace-nowrap rounded-full border border-white bg-white/85 px-4 py-2 text-xs font-medium text-slate-800 shadow-xl outline-none backdrop-blur-xl focus-visible:ring-2 focus-visible:ring-[#4361EE]"
-      >
-        {working ? <span aria-hidden className="h-2 w-2 animate-pulse rounded-full bg-[#4361EE]" /> : null}
-        {label}: {status}
-        {tabs && tabs.length > 1 ? <span className="text-slate-400">· {tabs.length} sessions</span> : null}
-      </button>
-    );
-  }
-
   return (
-    <section
-      aria-label="Porter's work"
-      data-porter-chrome=""
-      className="fixed bottom-4 left-4 z-[2147483000] max-h-[calc(100vh-2rem)] w-[min(380px,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-white bg-white/85 p-4 text-sm text-slate-700 shadow-xl backdrop-blur-xl"
+    // Moves and folds into a strip like every floating card (FloatingPanel, owner 2026-12-08); the strip says the state.
+    <FloatingPanel
+      id="work"
+      label="Porter's work"
+      className="max-h-[calc(100vh-2rem)] w-[min(380px,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-white bg-white/85 p-4 text-sm text-slate-700 shadow-xl backdrop-blur-xl"
+      headerClassName="-mx-2 -mt-2 mb-1"
+      attrs={{ 'data-porter-chrome': '' }}
+      busy={working}
+      strip={<>{label}: {status}{tabs && tabs.length > 1 ? <span className="text-slate-400"> · {tabs.length} sessions</span> : null}</>}
+      collapsed={small}
+      onCollapsedChange={(fold) => { setSmall(fold); setFoldedForCorner(false); }}
     >
       {tabs && tabs.length > 1 && onSwitch ? <Tabs tabs={tabs} current={session.id} onSwitch={onSwitch} /> : null}
-      <div className="flex items-start justify-between gap-2">
-        {/* A goal can be long (the Create dialog's specifics): two lines here, the whole of it on hover. */}
-        <p className="line-clamp-2 min-w-0 break-words font-semibold text-slate-900" title={session.goal}>{label}: {heading}</p>
-        <button
-          type="button"
-          onClick={() => { setSmall(true); setFoldedForCorner(false); }}
-          aria-label="Make the card small"
-          className="shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-xs text-slate-500 outline-none hover:bg-slate-900/5 focus-visible:ring-2 focus-visible:ring-[#4361EE]"
-        >
-          —
-        </button>
-      </div>
+      {/* A goal can be long (the Create dialog's specifics): two lines here, the whole of it on hover. */}
+      <p className="line-clamp-2 min-w-0 break-words font-semibold text-slate-900" title={session.goal}>{label}: {heading}</p>
       <p className="mt-1 flex items-center gap-2 text-xs text-slate-500" role="status">
         {working ? <span aria-hidden className="h-2 w-2 animate-pulse rounded-full bg-[#4361EE]" /> : null}
         {status}
@@ -282,6 +265,6 @@ export function WorkCard({ session, steps, onStop, onInstruct, onPause, onNote, 
       {modal === 'review' && review ? (
         <WorkModal title={review.title} onClose={() => setModal(null)}>{review.content}</WorkModal>
       ) : null}
-    </section>
+    </FloatingPanel>
   );
 }

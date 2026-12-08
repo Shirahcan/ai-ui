@@ -75,6 +75,8 @@ export { AssistantLauncher } from './components/AssistantLauncher';
 export { AssistantThreadSkeleton } from './components/AssistantThreadSkeleton';
 export { AssistantDock } from './components/AssistantDock';
 export type { AssistantCorner, AssistantDockProps } from './components/AssistantDock';
+export { FloatingPanel, clampSpot } from './components/FloatingPanel';
+export type { FloatingAnchor, FloatingPanelProps, FloatingSpot } from './components/FloatingPanel';
 export type { AssistantLauncherProps } from './components/AssistantLauncher';
 
 export { AssistantIntro } from './components/AssistantIntro';

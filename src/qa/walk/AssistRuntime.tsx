@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { highlight } from './demo';
+import { FloatingPanel } from '../../components/FloatingPanel';
 import { runTabStep } from './runner';
 import type { Walk, WalkAdapter, WalkTarget } from './types';
 import { ASSIST_OPEN, type AssistAdapter, type AssistRun, type AssistStep, type AssistSummary } from './assist';
@@ -179,8 +180,19 @@ export function AssistRuntime({ adapter, pollMs = 1500, settleMs = 1500 }: Assis
     : 'I am doing this step…';
 
   return (
-    <div data-demo-bar="" data-assist-bar="" aria-live="polite"
-      className="fixed bottom-5 left-1/2 z-[2147483000] flex max-h-[min(70vh,calc(100vh-2.5rem))] w-[min(560px,calc(100vw-2rem))] -translate-x-1/2 flex-col rounded-[1.5rem] border border-white bg-white/90 text-slate-700 shadow-2xl backdrop-blur-xl">
+    // Moves and folds into a strip like every floating card (FloatingPanel, owner 2026-12-08).
+    <FloatingPanel
+      id="assist"
+      label="Doing it for you"
+      anchor="bottom-center"
+      attrs={{ 'data-demo-bar': '', 'data-assist-bar': '' }}
+      role={null}
+      ariaLive="polite"
+      className="flex max-h-[min(70vh,calc(100vh-2.5rem))] w-[min(560px,calc(100vw-2rem))] flex-col rounded-[1.5rem] border border-white bg-white/90 text-slate-700 shadow-2xl backdrop-blur-xl"
+      headerClassName="-mb-3 px-2 pt-2"
+      busy={phase === 'acting'}
+      strip={`${run.title ?? 'Doing it for you'}${phase === 'asking' || phase === 'yours' || phase === 'upload' ? ' · waiting for you' : phase === 'paused' ? ' · paused' : ''}`}
+    >
       <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-4">
         <p className="text-xs text-slate-500">{run.title ?? 'Doing it for you'}{run.steps.length ? ` · step ${Math.min(run.cursor + 1, run.steps.length)} of ${run.steps.length}` : ''}</p>
         <p className="mt-1 whitespace-pre-line text-base leading-snug text-slate-800"><Says text={line} /></p>
@@ -198,6 +210,6 @@ export function AssistRuntime({ adapter, pollMs = 1500, settleMs = 1500 }: Assis
           </>
         )}
       </div>
-    </div>
+    </FloatingPanel>
   );
 }
