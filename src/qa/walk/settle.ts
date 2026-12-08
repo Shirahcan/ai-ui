@@ -44,7 +44,14 @@ export const QUIET_MS = 300;
 export const SETTLE_BOUND_MS = 30_000;
 export const SETTLE_BOUND_SENDING_MS = 60_000;
 
-const OVERLAY = '[data-walk-overlay]';
+/**
+ * What is not the page: the walk's own card, and Porter's chrome (the docked console and its live transcript), which the
+ * expectations already never read. ⚠ The console streams while Porter works, so counting it as the page made every
+ * page "keep changing": a tester with a work session running saw "The page never settled after this step (waited 36
+ * s): still waiting on the page keeps changing" on a page that was still (Portify test box 2026-12-08: 127 changes in
+ * 10 s on an idle Finance page, 89 of them in the console's Transcript).
+ */
+const OVERLAY = '[data-walk-overlay], [data-porter-chrome]';
 
 function ownChange(node: Node | null): boolean {
   const el = node instanceof Element ? node : node?.parentElement ?? null;

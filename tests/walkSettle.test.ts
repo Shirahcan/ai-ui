@@ -63,6 +63,17 @@ describe('settle', () => {
     expect(done.waited_ms).toBeGreaterThanOrEqual(530);
   });
 
+  it('never waits on Porter\'s console streaming its transcript', async () => {
+    const { settle } = await fresh('w-console');
+    document.body.insertAdjacentHTML('beforeend', '<div data-porter-chrome><aside data-ai-terminal><div role="log" aria-label="Transcript" id="log"></div><span aria-busy="true" class="animate-pulse">...</span></aside></div>');
+    const log = document.getElementById('log')!;
+    const streaming = setInterval(() => log.appendChild(document.createElement('p')), 20);
+    const done = await settle.settle(4, { quietMs: 100, bound: 2000 });
+    clearInterval(streaming);
+    expect(done.settled).toBe(true);
+    expect(done.waited_ms).toBeLessThan(1000);
+  });
+
   it('on a page that just loaded, waits on every open request, and remembers the page has settled', async () => {
     const { journal, settle } = await fresh('w-fresh');
     expect(settle.pageSettled()).toBe(false);
