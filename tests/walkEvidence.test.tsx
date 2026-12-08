@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { screenWords } from '../src/qa/walk/screen';
+import { pageControls, screenWords } from '../src/qa/walk/screen';
 import { expectTab } from '../src/qa/walk/expect';
 import { installCapture } from '../src/qa/walk/capture';
 import { lookalike, missing } from '../src/qa/walk/actions';
@@ -22,6 +22,16 @@ describe('screen words (plan walk-reliability 02a)', () => {
     expect(words).toContain('textbox "Why do you need instalments?"');
     expect(words.join(' ')).not.toContain('my secret reason');
     expect(words.join(' ')).not.toContain('Stop the walk');
+  });
+
+  it("reads an open menu's own items, first (test box 2026-12-08: a repair saw only a link and closed the menu)", () => {
+    document.body.innerHTML = `
+      <main><button>More actions</button></main>
+      <div role="menu"><div role="menuitem"><a href="/p">View Profile</a></div><div role="menuitem">Details</div></div>`;
+    expect(screenWords().words).toContain('menuitem "Details"');
+    const controls = pageControls();
+    expect(controls.indexOf('In the open menu:')).toBeGreaterThan(-1);
+    expect(controls.indexOf('menuitem "Details"')).toBeLessThan(controls.indexOf('On the page:'));
   });
 });
 

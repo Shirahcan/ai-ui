@@ -11,6 +11,13 @@ const ROLES: Array<[string, string]> = [
   ['heading', 'h1, h2, h3, [role=heading]'],
   ['tab', '[role=tab]'],
   ['button', 'button, [role=button], input[type=submit], input[type=button]'],
+  /*
+   * ⚠ A menu's own items (test box 2026-12-08). With a menu open the rest of the page is hidden, and its items were
+   * never read, so the screen after "More actions" said only `link "View Profile"`. A repair, shown no "Details"
+   * item, clicked "More actions" again, closing the menu it needed. Listed before links: an item may wrap one.
+   */
+  ['menuitem', '[role=menuitem], [role=menuitemcheckbox], [role=menuitemradio]'],
+  ['option', '[role=option]'],
   ['link', 'a[href], [role=link]'],
   [
     'textbox',
@@ -33,8 +40,11 @@ export interface ScreenWords {
  */
 export function pageControls(limit = 160): string {
   const dialog = Array.from(document.querySelectorAll('[role=dialog], [role=alertdialog]')).filter(visible).pop() ?? null;
+  // An open menu or list is what the next step most likely picks from, so it is read first.
+  const menu = Array.from(document.querySelectorAll('[role=menu], [role=listbox]')).filter(visible).pop() ?? null;
   const main = document.querySelector('main');
   const parts: Array<[string, ParentNode | null]> = [
+    ['In the open menu', menu],
     ['In the open dialog', dialog],
     ['On the page', main],
     ['Around it (navigation and the rest)', document],
