@@ -4,7 +4,7 @@ import { NoteComposer } from './NoteComposer';
 import { GuidedPeople } from './GuidedPeople';
 import { GuidedSteps } from './GuidedSteps';
 import { GuidedExtras } from './GuidedExtras';
-import { samePerson } from './guided';
+import { noteJump, samePerson } from './guided';
 import { fill } from './types';
 import type { GuidedVerdict, Walk, WalkAdapter } from './types';
 
@@ -92,6 +92,7 @@ export function GuidedCard({ walk, adapter, title, onEnded }: {
     const item = (walk.guided?.items ?? []).find((it) => it.path === jump);
     // Still not them: the runtime is switching the tab, and this card opens again after that reload.
     if (item?.person && !samePerson(item.person, adapter.whoAmI())) return;
+    noteJump(jump);
     adapter.navigate(jump);
     void adapter.guidedProgress?.(walk.id, { done, seen: ticked, jump: null }).catch(() => undefined);
   }, [adapter, walk, done, ticked]);
@@ -134,7 +135,10 @@ export function GuidedCard({ walk, adapter, title, onEnded }: {
       void become(item.person, item.path);
       return;
     }
-    if (item.path) adapter.navigate(item.path);
+    if (item.path) {
+      noteJump(item.path);
+      adapter.navigate(item.path);
+    }
   };
 
   const toggleDone = (i: number, isDone: boolean) => {

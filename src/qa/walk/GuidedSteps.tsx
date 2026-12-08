@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import * as act from './actions';
 import { find } from './targets';
-import { copyText, labelOf, nextItem, onPage, samePerson } from './guided';
+import { copyText, labelOf, learnLanding, nextItem, onPage, samePerson } from './guided';
 import type { GuideItem, GuideLine, GuidePerson } from './types';
 
 /**
@@ -33,7 +33,10 @@ export function GuidedSteps({ items, people, me, done, files, canJump, outcome, 
   const [path, setPath] = useState(() => (typeof window === 'undefined' ? '' : window.location.pathname));
   const [open, setOpen] = useState<number[]>([]);
   useEffect(() => {
-    const t = window.setInterval(() => setPath(window.location.pathname), 1000);
+    const t = window.setInterval(() => {
+      learnLanding();
+      setPath(window.location.pathname + window.location.search);
+    }, 1000);
     return () => window.clearInterval(t);
   }, []);
 
