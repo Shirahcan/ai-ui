@@ -188,7 +188,7 @@ export function AssistRuntime({ adapter, pollMs = 1500, settleMs = 1500 }: Assis
       attrs={{ 'data-demo-bar': '', 'data-assist-bar': '' }}
       role={null}
       ariaLive="polite"
-      className="flex max-h-[min(70vh,calc(100vh-2.5rem))] w-[min(560px,calc(100vw-2rem))] flex-col rounded-[1.5rem] border border-white bg-white/90 text-slate-700 shadow-2xl backdrop-blur-xl"
+      className="flex max-h-[min(70dvh,calc(100dvh-2.5rem-var(--floating-dock-offset,0px)))] w-[min(560px,calc(100vw-2rem))] flex-col rounded-[1.5rem] border border-white bg-white/90 text-slate-700 shadow-2xl backdrop-blur-xl"
       headerClassName="-mb-3 px-2 pt-2"
       busy={phase === 'acting'}
       strip={`${run.title ?? 'Doing it for you'}${phase === 'asking' || phase === 'yours' || phase === 'upload' ? ' · waiting for you' : phase === 'paused' ? ' · paused' : ''}`}

@@ -690,7 +690,7 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
       ariaLive="polite"
       // Moves and folds into a strip (owner 2026-12-08: "especially the manual run"), so the page under it is reachable.
       // A guided card scrolls its own body (2026-12-07: two scrollbars, one inside the other); every other state scrolls here.
-      className={`max-h-[calc(100vh-2rem)] w-[min(380px,calc(100vw-2rem))] ${guidedNow ? 'flex flex-col overflow-hidden' : 'overflow-y-auto'} rounded-2xl border border-white bg-white/85 p-4 text-sm text-slate-700 shadow-xl backdrop-blur-xl`}
+      className={`max-h-[calc(100dvh-2rem-var(--floating-dock-offset,0px))] w-[min(380px,calc(100vw-2rem))] ${guidedNow ? 'flex flex-col overflow-hidden' : 'overflow-y-auto'} rounded-2xl border border-white bg-white/85 p-4 text-sm text-slate-700 shadow-xl backdrop-blur-xl`}
       headerClassName="-mx-2 -mt-2 mb-1"
       busy={phase === 'stepping' || phase === 'repairing' || phase === 'server' || phase === 'switching' || phase === 'writing'}
       strip={stripText}

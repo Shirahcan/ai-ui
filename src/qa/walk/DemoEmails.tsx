@@ -76,7 +76,7 @@ export function DemoEmails({ adapter, walkId, pollMs = 4000, openId = null, sour
     <aside
       data-porter-chrome=""
       aria-label={label}
-      className="fixed right-4 top-4 z-[2147483000] flex max-h-[calc(100vh-2rem)] w-[min(462px,calc(100vw-2rem))] flex-col rounded-[1.5rem] border border-white bg-white/90 text-sm text-slate-700 shadow-2xl backdrop-blur-xl"
+      className="fixed right-4 top-4 z-[2147483000] flex max-h-[calc(100dvh-2rem)] w-[min(462px,calc(100vw-2rem))] flex-col rounded-[1.5rem] border border-white bg-white/90 text-sm text-slate-700 shadow-2xl backdrop-blur-xl"
     >
       <div className="flex shrink-0 items-center justify-between gap-2 px-4 pb-2 pt-4">
         <p className="font-semibold text-slate-900">{open ? open.subject : label}</p>

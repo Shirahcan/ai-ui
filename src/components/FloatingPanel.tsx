@@ -52,9 +52,13 @@ export interface FloatingPanelProps {
 
 const EDGE = 8;
 const ARROW_STEP = 24;
+/*
+ * Above a product's bottom bar (a phone's dock publishes `--floating-dock-offset`, as AssistantDock already reads): on a
+ * phone the walk card sat over the dock (owner 2026-12-08).
+ */
 const ANCHOR_CLASS: Record<FloatingAnchor, string> = {
-  'bottom-left': 'bottom-4 left-4',
-  'bottom-center': 'bottom-5 left-1/2 -translate-x-1/2',
+  'bottom-left': 'bottom-[calc(1rem+var(--floating-dock-offset,0px))] left-4',
+  'bottom-center': 'bottom-[calc(1.25rem+var(--floating-dock-offset,0px))] left-1/2 -translate-x-1/2',
 };
 
 const spotKey = (id: string) => `porter.float.${id}.spot`;
@@ -216,7 +220,9 @@ export function FloatingPanel({
   const shown = spot ? clampSpot(spot, { width: vw, height: vh }) : null;
   const where = shown ? '' : ANCHOR_CLASS[anchor];
   const style: React.CSSProperties | undefined = shown
-    ? { left: shown.left, bottom: shown.bottom, maxHeight: `calc(100vh - ${shown.bottom}px - 1rem)` }
+    ? // ⚠ dvh, never vh (owner 2026-12-08, a phone): 100vh is the screen with the browser's bars HIDDEN, so with them
+      // showing a bottom-pinned card ran off the top and took its fold control with it. dvh is the screen as seen.
+      { left: shown.left, bottom: shown.bottom, maxHeight: `calc(100dvh - ${shown.bottom}px - 1rem)` }
     : undefined;
 
   const grip = (

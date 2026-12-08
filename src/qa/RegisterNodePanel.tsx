@@ -138,9 +138,17 @@ export function RegisterNodePanel({ node, renderActions, nameOf = (id) => id, on
       )}
 
       {/* One bullet per claim (Portify owner 2026-12-07): joined with semicolons, a busy area read as one long paragraph. */}
+      {/* Collapsible (Portify owner 2026-12-08: "keeps growing indefinitely - it should be collapsible"): open while it
+          is short, folded once it is long, the count always in its heading. Keyed by node, so each area starts fresh. */}
       {node.holders.length > 0 && (
-        <div className="text-sm text-slate-600">
-          <p className="font-medium text-slate-700">Being tested</p>
+        <details key={`holders-${node.unit.key}`} open={node.holders.length <= 3} className="group text-sm text-slate-600">
+          <summary className="flex cursor-pointer list-none items-center gap-1.5 font-medium text-slate-700 outline-none focus-visible:ring-2 focus-visible:ring-[#4361EE] [&::-webkit-details-marker]:hidden">
+            <svg aria-hidden viewBox="0 0 12 12" className="h-3 w-3 shrink-0 transition-transform group-open:rotate-90" fill="currentColor">
+              <path d="M4 2.5 8 6 4 9.5z" />
+            </svg>
+            Being tested
+            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold tabular-nums text-slate-600">{node.holders.length}</span>
+          </summary>
           <ul className="mt-1 list-disc space-y-1 pl-5">
             {node.holders.map((h, i) => (
               <li key={`${h.tester}-${h.unit_key}-${h.phase ?? ''}-${i}`} className="break-words">
@@ -149,7 +157,7 @@ export function RegisterNodePanel({ node, renderActions, nameOf = (id) => id, on
               </li>
             ))}
           </ul>
-        </div>
+        </details>
       )}
 
       <PanelChecks key={node.unit.key} node={node} phase={phase} onOpen={onOpen} renderCheckActions={renderCheckActions} fetchNode={fetchNode} />

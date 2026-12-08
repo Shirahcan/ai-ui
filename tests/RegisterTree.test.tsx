@@ -135,6 +135,18 @@ describe('RegisterNodePanel', () => {
     expect(screen.getByText(/Sofia is testing this .*, and Lanre fixes what it finds\./)).toBeTruthy();
   });
 
+  it('folds a long "Being tested" list, with its count in the heading, and keeps a short one open', () => {
+    const many = { ...unit, holders: Array.from({ length: 6 }, (_, i) => ({ unit_key: `route:POST roles#c${i}`, unit_title: `Check ${i}`, tester: 'u1', expires_at: '2026-12-07T10:00:00Z' })) };
+    const { container, unmount } = render(<RegisterNodePanel node={many} nameOf={() => 'Sofia'} />);
+    const details = container.querySelector('details');
+    expect(details?.open).toBe(false);
+    expect(details?.querySelector('summary')?.textContent).toContain('6');
+    unmount();
+
+    const { container: short } = render(<RegisterNodePanel node={unit} nameOf={() => 'Sofia'} />);
+    expect(short.querySelector('details')?.open).toBe(true);
+  });
+
   it('shows a non-technical tester only their phase, in plain words, with no keys', () => {
     const page: RegisterNode = {
       unit: { key: 'page:/client/notes', title: 'Notes page', level: 'unit', kind: 'page', excluded: null, visible: true },

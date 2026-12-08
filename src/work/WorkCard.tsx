@@ -172,7 +172,7 @@ export function WorkCard({ session, steps, onStop, onInstruct, onPause, onNote, 
     <FloatingPanel
       id="work"
       label="Porter's work"
-      className="max-h-[calc(100vh-2rem)] w-[min(380px,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-white bg-white/85 p-4 text-sm text-slate-700 shadow-xl backdrop-blur-xl"
+      className="max-h-[calc(100dvh-2rem-var(--floating-dock-offset,0px))] w-[min(380px,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-white bg-white/85 p-4 text-sm text-slate-700 shadow-xl backdrop-blur-xl"
       headerClassName="-mx-2 -mt-2 mb-1"
       attrs={{ 'data-porter-chrome': '' }}
       busy={working}

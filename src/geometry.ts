@@ -128,6 +128,6 @@ export const ASSISTANT_PANEL_SIZE = {
   width: '34rem',
   height: '40rem',
   maxWidth: 'calc(100vw - 2.5rem)',
-  maxHeight: 'calc(100vh - 12rem - var(--floating-dock-offset, 0px))',
+  maxHeight: 'calc(100dvh - 12rem - var(--floating-dock-offset, 0px))',
   borderRadius: '1.75rem',
 } as const;
