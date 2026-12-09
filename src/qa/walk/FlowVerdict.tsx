@@ -10,23 +10,26 @@ import type { FlowVerdictBody, Walk, WalkAdapter, WalkFlow } from './types';
 
 const input = 'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-[#4361EE] focus:ring-2 focus:ring-[#4361EE]/20';
 
-/** The index of the scene each step belongs to (-1 before the first scene line). */
-export function sceneIndexes(walk: Walk): number[] {
-  let at = -1;
+/**
+ * The id of the scene each step belongs to (null before the first scene line), read from each `scene <id>` line: a
+ * story started part way (Start here) begins at a later scene, so counting scene lines named the wrong one.
+ */
+export function sceneIds(walk: Walk): (string | null)[] {
+  let at: string | null = null;
 
   return walk.steps.map((s) => {
-    if (s.verb === 'scene') at += 1;
+    if (s.verb === 'scene') at = String((s.args as Record<string, unknown>)?.id ?? '');
     return at;
   });
 }
 
 /** How each scene went in this run: failed if a step in it failed, passed if every step in it was taken, else not reached. */
 export function sceneOutcomes(walk: Walk, flow: WalkFlow): ('passed' | 'failed' | 'not_reached')[] {
-  const of = sceneIndexes(walk);
+  const of = sceneIds(walk);
   const byIdx = new Map(walk.results.map((r) => [r.idx, r.status]));
 
-  return flow.scenes.map((_, i) => {
-    const idxs = of.map((s, idx) => (s === i ? idx : -1)).filter((idx) => idx >= 0);
+  return flow.scenes.map((scene) => {
+    const idxs = of.map((s, idx) => (s === scene.id ? idx : -1)).filter((idx) => idx >= 0);
     const statuses = idxs.map((idx) => byIdx.get(idx));
     if (statuses.includes('failed')) return 'failed';
     if (idxs.length > 0 && statuses.every((s) => s === 'passed' || s === 'skipped')) return 'passed';
@@ -35,7 +38,8 @@ export function sceneOutcomes(walk: Walk, flow: WalkFlow): ('passed' | 'failed' 
 }
 
 export function FlowSceneHeader({ walk, flow }: { walk: Walk; flow: WalkFlow }): React.JSX.Element | null {
-  const at = sceneIndexes(walk)[Math.min(walk.cursor, walk.steps.length - 1)] ?? -1;
+  const id = sceneIds(walk)[Math.min(walk.cursor, walk.steps.length - 1)] ?? null;
+  const at = id === null ? -1 : flow.scenes.findIndex((s) => s.id === id);
   const scene = at >= 0 ? flow.scenes[at] : null;
   // The most recent hand-over at or before the cursor: "Now Maya, the consultant, takes it from here."
   const handover = [...walk.steps.slice(0, walk.cursor + 1)].reverse().find((s) => (s.args as Record<string, unknown>)?.handover);
