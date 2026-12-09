@@ -9,6 +9,13 @@ export { CheckRow, PanelChecks } from './PanelChecks';
 export type { RegisterNodePanelProps } from './RegisterNodePanel';
 export { AUDIENCE_LABEL, checkState, EXPECT_LABEL, isAtomicChild, isPersonPhase, KIND_LABEL, opensFurther, PHASE_LABEL, previousPhase, shareFor } from './types';
 export type { BehaviourSpec, CheckGroup, Curation, LastWalk, ExpectKind, RegisterCheckFields, RegisterChild, RegisterCount, RegisterHolder, RegisterLevel, RegisterNode, RegisterPhase, RegisterRunRow, RegisterScenarioRow, RegisterShare, RegisterSuite, RegisterWords } from './types';
+// Flows for testers (Portify plan flow-tester-passes-2026-12-09, 05b): the board and one flow's panel.
+export { FlowsBoard, flowMenuItems } from './flows/FlowsBoard';
+export type { FlowMenuItem, FlowsBoardProps } from './flows/FlowsBoard';
+export { FlowPanel } from './flows/FlowPanel';
+export type { FlowPanelProps } from './flows/FlowPanel';
+export { FLOW_SIZE_LABEL, FLOW_SIZES, flowStateLabel } from './flows/types';
+export type { FlowDetail, FlowMode, FlowRunRow, FlowRunnerKind, FlowScene, FlowSceneCheck, FlowsAdapter, FlowSize, FlowState, FlowSummary } from './flows/types';
 export { WalkRuntime, WALK_NUDGE_EVENT } from './walk/WalkRuntime';
 export { AssistRuntime } from './walk/AssistRuntime';
 export type { AssistRuntimeProps } from './walk/AssistRuntime';
