@@ -4,7 +4,7 @@
  * reloads the walk and carries on.
  */
 import { choose, click, drag, press, setChecked, sign, type, upload, waitDelay, waitFor, waitForEvent } from './actions';
-import { amountNear } from './checks';
+import { amountNear, noteInput } from './checks';
 import { expectTab, region } from './expect';
 import { chaos, clickTwice, typeSlowly } from './fidget';
 import { setNetwork } from './network';
@@ -94,7 +94,16 @@ function redirectedText(path: string): string {
   return `Could not open ${path}: the app sent the browser to ${at} instead. The person the walk is acting as may not be allowed there yet (for example, their setup is not finished).`;
 }
 
+/** The steps that put a person's input on the page: the 500ms after each is theirs for `expect stable`. */
+const INPUT_VERBS = ['click', 'type', 'choose', 'check', 'uncheck', 'upload', 'sign', 'drag', 'press', 'chaos'];
+
 export async function runTabStep(step: WalkStep, ctx: StepContext): Promise<WalkOutcome> {
+  const out = await takeTabStep(step, ctx);
+  if (INPUT_VERBS.includes(step.verb)) noteInput();
+  return out;
+}
+
+async function takeTabStep(step: WalkStep, ctx: StepContext): Promise<WalkOutcome> {
   let args: Record<string, unknown>;
   try {
     args = fill(step.args, ctx.walk.saved);

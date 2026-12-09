@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installCapture } from '../src/qa/walk/capture';
-import { amountNear, noteShift, parseMoney, readReachable, shiftFloatingShare } from '../src/qa/walk/checks';
+import { amountNear, noteShift, parseMoney, readReachable, shiftFloatingShare, noteInput } from '../src/qa/walk/checks';
 import { expectTab } from '../src/qa/walk/expect';
 import { chaos, clickTwice, typeSlowly } from '../src/qa/walk/fidget';
 import { network, setNetwork } from '../src/qa/walk/network';
@@ -159,6 +159,16 @@ describe('the page is healthy, quick and steady (qa-kit 0.51.0)', () => {
     const out = await expectTab({ what: 'stable' }, ctx('w-float', since));
     expect(out.status).toBe('passed');
     expect(out.evidence).toMatchObject({ layout_shift: 0.04, floating_moved: 0.29 });
+  });
+
+  it('stable does not blame the page for a shift within 500ms of the walk\'s own press, as Chrome does for a person (2026-12-09)', async () => {
+    const since = Date.now() + 20_000;
+    noteInput(since + 100);
+    noteShift(since + 300, 0.2); // the phone changing view on the tap
+    noteShift(since + 900, 0.03); // later: the page's own
+    const out = await expectTab({ what: 'stable' }, ctx('w-input', since));
+    expect(out.status).toBe('passed');
+    expect(out.evidence).toMatchObject({ layout_shift: 0.03 });
   });
 
   it('floating share: the walk card and fixed elements by moved area; the page and removed nodes are the page\'s', () => {

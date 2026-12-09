@@ -343,6 +343,22 @@ export function watchShifts(): boolean {
   return shiftsWatched;
 }
 
+/**
+ * When the walk itself last pressed, typed or chose something (ms epoch). Chrome marks a shift within 500ms of a
+ * PERSON's input as theirs (hadRecentInput) and the page is not blamed for it, but a walk's press is a synthetic event,
+ * which Chrome never marks: a phone's view change on the tap itself read as "the page jumped" (Portify 2026-12-09).
+ */
+const inputs: number[] = [];
+export const INPUT_WINDOW_MS = 500;
+
+/** The runner calls this as each action step ends (its input has just been dispatched). */
+export function noteInput(at: number = Date.now()): void {
+  inputs.push(at);
+  if (inputs.length > 50) inputs.shift();
+}
+
+const afterInput = (at: number): boolean => inputs.some((t) => at >= t - 50 && at - t < INPUT_WINDOW_MS);
+
 /** Tests only: a shift as the browser reports it. */
 export function noteShift(at: number, value: number, input = false, floatShare = 0): void {
   shiftsWatched = true;
@@ -355,12 +371,13 @@ export const shiftFloatingShare = floatingShare;
 export const STABLE_LIMIT = 0.1;
 
 /**
- * `expect stable` (EVENT): the shifts no person caused since the step before add up to under 0.1. Floating chrome
+ * `expect stable` (EVENT): the shifts no person caused since the step before add up to under 0.1 (a shift within 500ms
+ * of the walk's own press counts as the person's, as Chrome counts a real one). Floating chrome
  * moving over the page (see floatingShare) is not the page jumping: its part is only counted in the evidence.
  */
 export function stable(since: number): WalkOutcome {
   if (!watchShifts()) return { status: 'not_checked', evidence: { why: 'This browser cannot measure layout shifts (Chrome and Edge can).' } };
-  const mine = shifts.filter((s) => s.at >= since && !s.input);
+  const mine = shifts.filter((s) => s.at >= since && !s.input && !afterInput(s.at));
   const score = mine.reduce((n, s) => n + s.value * (1 - s.floatShare), 0);
   const floated = mine.reduce((n, s) => n + s.value * s.floatShare, 0);
   const rounded = Math.round(score * 1000) / 1000;
