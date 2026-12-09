@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installCapture } from '../src/qa/walk/capture';
-import { amountNear, noteShift, parseMoney, readReachable } from '../src/qa/walk/checks';
+import { amountNear, noteShift, parseMoney, readReachable, shiftFloatsOnly } from '../src/qa/walk/checks';
 import { expectTab } from '../src/qa/walk/expect';
 import { chaos, clickTwice, typeSlowly } from '../src/qa/walk/fidget';
 import { network, setNetwork } from '../src/qa/walk/network';
@@ -149,6 +149,27 @@ describe('the page is healthy, quick and steady (qa-kit 0.51.0)', () => {
     const out = await expectTab({ what: 'stable' }, ctx('w-s', since));
     expect(out.status).toBe('failed');
     expect(out.evidence).toMatchObject({ layout_shift: 0.12 });
+  });
+
+  it('stable does not count floating chrome moving over the page (Portify 2026-12-09: a dock lifted 286px)', async () => {
+    const since = Date.now() + 10_000;
+    noteShift(since + 1, 0.11, false, true); // the dock and the walk card rising above a composer
+    noteShift(since + 2, 0.02);
+    const out = await expectTab({ what: 'stable' }, ctx('w-float', since));
+    expect(out.status).toBe('passed');
+    expect(out.evidence).toMatchObject({ layout_shift: 0.02, floating_moved: 0.11 });
+  });
+
+  it('what counts as floating: the walk card, a fixed element or inside one; never the page, never a removed node', () => {
+    document.body.innerHTML = `
+      <main><p id="content">Text</p></main>
+      <div data-walk-overlay><p id="card">Step 3</p></div>
+      <div style="position: fixed; bottom: 20px"><button id="dock">Porter</button></div>`;
+    const node = (id: string) => ({ node: document.getElementById(id) });
+    expect(shiftFloatsOnly([node('card'), node('dock')])).toBe(true);
+    expect(shiftFloatsOnly([node('dock'), node('content')])).toBe(false);
+    expect(shiftFloatsOnly([{ node: null }])).toBe(false);
+    expect(shiftFloatsOnly([])).toBe(false);
   });
 });
 

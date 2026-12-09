@@ -285,9 +285,31 @@ export function quick(seconds: number, since: number): WalkOutcome {
   return { status: 'failed', evidence: { within_s: seconds, late: late.slice(0, 5).map(said) }, error: `Not quick: ${said(late[0]!)}, over ${seconds} s.` };
 }
 
-/** Layout shifts the browser reported, with when (ms epoch) and whether a person's input caused them. */
-const shifts: { at: number; value: number; input: boolean }[] = [];
+/**
+ * Layout shifts the browser reported, with when (ms epoch), whether a person's input caused them, and whether only
+ * floating chrome moved.
+ */
+const shifts: { at: number; value: number; input: boolean; floating: boolean }[] = [];
 let shiftsWatched: boolean | null = null;
+
+/**
+ * Whether everything a shift moved floats over the page: the walk's own card, or a `position: fixed` element (a dock
+ * that rises above a pinned composer, a launcher). Chrome scores those moves, but nothing a person was reading moved
+ * (Portify 2026-12-09: a composer lifting the floating dock and the walk card by 286px read as "the page jumped"). A
+ * shift with no source left to look at (removed nodes) is the page's.
+ */
+function floatsOnly(sources: { node?: Node | null }[] | undefined): boolean {
+  if (!sources || sources.length === 0) return false;
+  return sources.every(({ node }) => {
+    let el: Element | null = node ? (node.nodeType === 1 ? (node as Element) : node.parentElement) : null;
+    if (!el) return false;
+    if (el.closest('[data-walk-overlay]')) return true;
+    for (; el && el !== document.body; el = el.parentElement) {
+      if (getComputedStyle(el).position === 'fixed') return true;
+    }
+    return false;
+  });
+}
 
 /** Starts listening once per page load; false when the browser cannot measure shifts. */
 export function watchShifts(): boolean {
@@ -296,8 +318,8 @@ export function watchShifts(): boolean {
   try {
     if (typeof PerformanceObserver === 'undefined' || !PerformanceObserver.supportedEntryTypes?.includes('layout-shift')) return false;
     new PerformanceObserver((list) => {
-      for (const e of list.getEntries() as (PerformanceEntry & { value?: number; hadRecentInput?: boolean })[]) {
-        shifts.push({ at: performance.timeOrigin + e.startTime, value: e.value ?? 0, input: Boolean(e.hadRecentInput) });
+      for (const e of list.getEntries() as (PerformanceEntry & { value?: number; hadRecentInput?: boolean; sources?: { node?: Node | null }[] })[]) {
+        shifts.push({ at: performance.timeOrigin + e.startTime, value: e.value ?? 0, input: Boolean(e.hadRecentInput), floating: floatsOnly(e.sources) });
       }
     }).observe({ type: 'layout-shift', buffered: true });
     shiftsWatched = true;
@@ -308,19 +330,28 @@ export function watchShifts(): boolean {
 }
 
 /** Tests only: a shift as the browser reports it. */
-export function noteShift(at: number, value: number, input = false): void {
+export function noteShift(at: number, value: number, input = false, floating = false): void {
   shiftsWatched = true;
-  shifts.push({ at, value, input });
+  shifts.push({ at, value, input, floating });
 }
+
+/** Tests only: what a shift's sources count as. */
+export const shiftFloatsOnly = floatsOnly;
 
 export const STABLE_LIMIT = 0.1;
 
-/** `expect stable` (EVENT): the shifts no person caused since the step before add up to under 0.1. */
+/**
+ * `expect stable` (EVENT): the shifts no person caused since the step before add up to under 0.1. Floating chrome
+ * moving over the page (see floatsOnly) is not the page jumping, and is only counted in the evidence.
+ */
 export function stable(since: number): WalkOutcome {
   if (!watchShifts()) return { status: 'not_checked', evidence: { why: 'This browser cannot measure layout shifts (Chrome and Edge can).' } };
-  const score = shifts.filter((s) => s.at >= since && !s.input).reduce((n, s) => n + s.value, 0);
+  const mine = shifts.filter((s) => s.at >= since && !s.input);
+  const score = mine.filter((s) => !s.floating).reduce((n, s) => n + s.value, 0);
+  const floated = mine.filter((s) => s.floating).reduce((n, s) => n + s.value, 0);
   const rounded = Math.round(score * 1000) / 1000;
+  const extra = floated > 0 ? { floating_moved: Math.round(floated * 1000) / 1000 } : {};
   return score < STABLE_LIMIT
-    ? { status: 'passed', evidence: { layout_shift: rounded } }
-    : { status: 'failed', evidence: { layout_shift: rounded, limit: STABLE_LIMIT }, error: `The page jumped: its layout shifted by ${rounded} (under ${STABLE_LIMIT} is steady).` };
+    ? { status: 'passed', evidence: { layout_shift: rounded, ...extra } }
+    : { status: 'failed', evidence: { layout_shift: rounded, limit: STABLE_LIMIT, ...extra }, error: `The page jumped: its layout shifted by ${rounded} (under ${STABLE_LIMIT} is steady).` };
 }
