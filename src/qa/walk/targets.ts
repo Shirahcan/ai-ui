@@ -158,8 +158,12 @@ export function otherKind(role: string, name: string, kinds: string[] = [...CLIC
   for (const kind of kinds) {
     if (kind === role) continue;
     const el = find(kind, name);
+    // ⚠ ONLY THE SAME NAME (Portify 2026-12-09). find() falls back to a name that merely CONTAINS the words, so
+    // `click tab "Portify"` with the tab tucked under "More" pressed button "Account menu for Pia Portify" and passed.
+    // Another kind of control is the same click only when it is called exactly that.
+    if (!el || norm(nameOf(el)) !== norm(name)) continue;
     // Named by what it IS: a <button role=combobox> is a dropdown, not a button.
-    if (el && visible(el)) return [el.getAttribute('role') ?? kind, el];
+    if (visible(el)) return [el.getAttribute('role') ?? kind, el];
   }
   // A dropdown SHOWING the words (its chosen value) is the control to choose from.
   if (role === 'radio' || role === 'option') {

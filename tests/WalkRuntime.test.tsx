@@ -2,7 +2,7 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WalkRuntime, WALK_NUDGE_EVENT } from '../src/qa/walk/WalkRuntime';
-import { find } from '../src/qa/walk/targets';
+import { find, otherKind } from '../src/qa/walk/targets';
 import { fromPath } from '../src/qa/walk/runner';
 import type { Walk, WalkAdapter, WalkOutcome, WalkStep } from '../src/qa/walk/types';
 
@@ -36,6 +36,16 @@ describe('targets', () => {
     expect(find('textbox', 'why two payments')?.id).toBe('reason');
     expect(find('heading', 'Payment')?.tagName).toBe('H2');
     expect(find('button', 'Hidden thing')).toBeNull();
+  });
+
+  it('another kind of control stands in only when it is called exactly that (2026-12-09: tab "Portify" pressed "Account menu for Pia Portify")', () => {
+    document.body.innerHTML = `
+      <main>
+        <button aria-label="Account menu for Pia Portify" id="account">PP</button>
+        <a href="#" id="rec">Receivables</a>
+      </main>`;
+    expect(otherKind('tab', 'Portify')).toBeNull();
+    expect(otherKind('tab', 'Receivables')?.[1].id).toBe('rec');
   });
 
   it('reads an id from the page path', () => {
