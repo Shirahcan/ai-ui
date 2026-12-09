@@ -112,6 +112,8 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
   const [writing, setWriting] = useState<WalkWriting | null>(null);
   const [phase, setPhase] = useState<Phase>('idle');
   const [note, setNote] = useState<string | null>(null);
+  // The note on show is a refused record's, to clear once a record goes through.
+  const recordRefused = useRef(false);
   const [hidden, setHidden] = useState(false);
   const paused = useRef(false);
   // Autoplay OFF (owner 2026-12-02): the step a Next released, so it is taken once and the walk then waits again.
@@ -345,6 +347,12 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
           remember(walkId, idx, outcome);
         }
         current = await adapter.record(walkId, idx, outcome);
+        // A record refused on an earlier tick (a 409 while the walk was still queued) has now gone through: its note is
+        // over (Portify 2026-12-09, a tester's card kept "A queued walk cannot record a step." for a whole scene).
+        if (recordRefused.current) {
+          recordRefused.current = false;
+          setNote(null);
+        }
         // The server corrected this step in place and handed it back (owner 2026-12-01: "wasn't it able to correct
         // in-place?"): what this tab remembered is the OLD line's outcome. Forget it, so the corrected line is taken,
         // not the old miss re-sent.
@@ -380,7 +388,9 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
         await adapter.leave?.();
       }
     } catch (e) {
-      // A refused record (409: out of turn, or the server's step) is picked up again on the next tick.
+      // A refused record (409: out of turn, or the server's step) is picked up again on the next tick; its note stays
+      // only until a record goes through.
+      recordRefused.current = true;
       setNote(e instanceof Error ? e.message : String(e));
     } finally {
       tabBusy = false;

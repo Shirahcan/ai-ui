@@ -226,6 +226,42 @@ describe('WalkRuntime never acts out a step twice (owner 2026-12-01: "Send reque
     expect(adapter.record).toHaveBeenCalledTimes(2);
   });
 
+  it('a refused record\'s note goes once a record goes through (Portify 2026-12-09: "A queued walk cannot record a step." stayed)', async () => {
+    sessionStorage.clear();
+    document.body.innerHTML = `<main><button id="go">Go</button></main>`;
+    let walk: Walk = {
+      id: 'w-queued', unit_key: 'flow:x', engine: 'tab', status: 'running', cursor: 0,
+      steps: [step(1, 'click', { target: ['button', 'Go'] }), step(2, 'server', { op: 'make' }, 'server', 'server make user as=fay')],
+      acting_as: null, error: null, saved: {}, finding_id: null, results: [], started_at: null, ended_at: null,
+    };
+    let refused = false;
+    const adapter: WalkAdapter = {
+      live: vi.fn(async () => ({ walk: walk.status === 'running' ? walk : null, writing: null })),
+      record: vi.fn(async (_id, idx) => {
+        if (!refused) {
+          refused = true;
+          throw new Error('A queued walk cannot record a step.');
+        }
+        // Through: the walk waits on the server's step next.
+        walk = { ...walk, cursor: idx + 1 };
+        return walk;
+      }),
+      stop: vi.fn(),
+      specimen: vi.fn(),
+      navigate: vi.fn(),
+      whoAmI: () => null,
+      actAs: vi.fn(),
+      titleOf: () => 'Go',
+    };
+
+    await act(async () => {
+      render(<WalkRuntime adapter={adapter} pollMs={30} />);
+    });
+    await waitFor(() => expect(walk.cursor).toBe(1), { timeout: 3000 });
+    await waitFor(() => expect(screen.queryByText('A queued walk cannot record a step.')).toBeNull(), { timeout: 3000 });
+    expect(adapter.record).toHaveBeenCalledTimes(2);
+  });
+
   it('a click that leaves the page is re-sent on the next page, never clicked again (2026-12-07: Pay Now -> checkout)', async () => {
     sessionStorage.clear();
     document.body.innerHTML = `<main><button id="pay">Pay Now</button><p id="t"></p></main>`;
