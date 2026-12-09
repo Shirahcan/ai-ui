@@ -732,6 +732,10 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
               <p className="mt-2 text-xs text-slate-500">
                 {phase === 'waiting' ? 'Look at the page, then press Next.' : phase === 'repairing' ? 'That step named something this page does not have. Repairing it from what the page offers…' : phase === 'server' ? 'The server is taking this step…' : phase === 'switching' ? `Switching to ${walk.acting_as}…` : phase === 'paused' ? 'Paused.' : 'Working in this tab…'}
               </p>
+              {walk.flow?.mode === 'walk' ? (
+                // "Walk it myself" always waits for Next, so the autoplay switch would only say something untrue.
+                <p className="mt-2 text-xs text-slate-700">You are walking it yourself: each step waits for Next.</p>
+              ) : (
               <label className="mt-2 flex w-fit cursor-pointer items-center gap-2 text-xs text-slate-700">
                 <button
                   type="button"
@@ -745,6 +749,7 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
                 </button>
                 <span>Autoplay {autoplay ? 'on: every step runs by itself' : 'off: one step at a time'}</span>
               </label>
+              )}
             </>
           )}
           <div className="mt-3 flex gap-2">

@@ -63,6 +63,12 @@ export function nameOf(el: Element): string {
   if (el instanceof HTMLImageElement) return el.alt;
   const text = (el as HTMLElement).innerText ?? el.textContent ?? '';
   if (norm(text)) return text;
+  // An image inside names it, as a screen reader names it from its content: a logo link (<a><img alt="Portify"></a>)
+  // is "Portify" (Portify flow run 2026-12-09: `expect a11y` called the sidebar logo "a link with no name").
+  const pictured = Array.from(el.querySelectorAll('img[alt], svg[aria-label], [role=img][aria-label]'))
+    .map((i) => (i instanceof HTMLImageElement ? i.alt : i.getAttribute('aria-label') ?? ''))
+    .join(' ');
+  if (norm(pictured)) return pictured;
   return el.getAttribute('title') ?? '';
 }
 
