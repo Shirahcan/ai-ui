@@ -117,8 +117,6 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
   // Autoplay OFF (owner 2026-12-02): the step a Next released, so it is taken once and the walk then waits again.
   const [autoplay, setAutoplay] = useState(readAutoplay);
   const autoplayRef = useRef(autoplay);
-  // The flow run whose verdict this tab sent, and how many findings it filed (Portify flows 05c).
-  const [flowJudged, setFlowJudged] = useState<{ walkId: string; findings: number } | null>(null);
   const released = useRef<string | null>(null);
   const lastAction = useRef(0);
   // The tab walk this tab was taking, so its end is noticed even when the server ended it.
@@ -711,15 +709,7 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
                 {(walk.guided ? GUIDED_ENDED[walk.status] : undefined) ?? ENDED[walk.status] ?? walk.status}
                 {walk.status === 'failed' && (failedResult?.error ?? walk.error) ? ` ${failedResult?.error ?? walk.error}` : ''}
               </p>
-              {walk.flow && (walk.status === 'passed' || walk.status === 'failed') ? (
-                flowJudged?.walkId === walk.id ? (
-                  <p className="mt-2 text-xs text-emerald-700">
-                    Thank you: your verdict is saved{flowJudged.findings > 0 ? ` and ${flowJudged.findings === 1 ? 'one finding was' : `${flowJudged.findings} findings were`} filed for the team` : ''}.
-                  </p>
-                ) : (
-                  <FlowVerdict walk={walk} flow={walk.flow} adapter={adapter} onDone={(ids) => setFlowJudged({ walkId: walk.id, findings: ids.length })} />
-                )
-              ) : null}
+              {walk.flow && (walk.status === 'passed' || walk.status === 'failed') ? <FlowVerdict key={walk.id} walk={walk} flow={walk.flow} adapter={adapter} /> : null}
             </>
           ) : (
             <>

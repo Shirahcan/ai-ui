@@ -61,17 +61,44 @@ export function FlowSceneHeader({ walk, flow }: { walk: Walk; flow: WalkFlow }):
   );
 }
 
-export function FlowVerdict({ walk, flow, adapter, onDone }: { walk: Walk; flow: WalkFlow; adapter: WalkAdapter; onDone(findings: string[]): void }): React.JSX.Element {
-  const ran = sceneOutcomes(walk, flow);
-  const [scenes, setScenes] = React.useState(() => flow.scenes.map((s, i) => ({ id: s.id, status: (ran[i] === 'failed' ? 'failed' : 'passed') as 'passed' | 'failed', note: '' })));
+/** The walk card's verdict: how each scene went in this run comes from the walk's own step results. */
+export function FlowVerdict({ walk, flow, adapter }: { walk: Walk; flow: WalkFlow; adapter: WalkAdapter }): React.JSX.Element {
+  if (!adapter.flowVerdict) {
+    return <p className="mt-2 text-xs text-slate-500">The story ended.</p>;
+  }
+  const send = adapter.flowVerdict.bind(adapter);
+
+  return <FlowVerdictForm scenes={flow.scenes} ran={sceneOutcomes(walk, flow)} onSend={async (body) => (await send(flow.key, walk.id, body)).finding_ids.length} />;
+}
+
+export interface FlowVerdictFormProps {
+  scenes: { id: string; title: string; ux: string[] }[];
+  /** How each scene went in the run, in order; a failed one starts marked as not working. */
+  ran: ('passed' | 'failed' | 'not_reached' | string)[];
+  /** Saves it; resolves to the number of findings it filed. */
+  onSend(body: FlowVerdictBody): Promise<number>;
+}
+
+/**
+ * The tester's verdict on a flow run: per scene, its UX questions and the story. Used by the walk card when the story
+ * ends in place, and by the flow's page when the run ended in a reload (the tab left the test person it had become).
+ */
+export function FlowVerdictForm({ scenes: flowScenes, ran, onSend }: FlowVerdictFormProps): React.JSX.Element {
+  const flow = { scenes: flowScenes };
+  const [scenes, setScenes] = React.useState(() => flowScenes.map((s, i) => ({ id: s.id, status: (ran[i] === 'failed' ? 'failed' : 'passed') as 'passed' | 'failed', note: '' })));
   const [ux, setUx] = React.useState<Record<string, string>>({});
   const [note, setNote] = React.useState('');
   const [sending, setSending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [filed, setFiled] = React.useState<number | null>(null);
   const failedWithoutNote = scenes.some((s) => s.status === 'failed' && s.note.trim() === '');
 
-  if (!adapter.flowVerdict) {
-    return <p className="mt-2 text-xs text-slate-500">The story ended.</p>;
+  if (filed !== null) {
+    return (
+      <p className="mt-2 text-xs text-emerald-700">
+        Thank you: your verdict is saved{filed > 0 ? ` and ${filed === 1 ? 'one finding was' : `${filed} findings were`} filed for the team` : ''}.
+      </p>
+    );
   }
   const send = async () => {
     setSending(true);
@@ -83,8 +110,7 @@ export function FlowVerdict({ walk, flow, adapter, onDone }: { walk: Walk; flow:
         scenes: scenes.map((s) => ({ id: s.id, status: s.status, note: s.note.trim() || null })),
         ux,
       };
-      const done = await adapter.flowVerdict!(flow.key, walk.id, body);
-      onDone(done.finding_ids);
+      setFiled(await onSend(body));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Your verdict could not be saved.');
     } finally {

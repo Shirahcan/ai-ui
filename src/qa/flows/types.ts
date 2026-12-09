@@ -57,6 +57,8 @@ export interface FlowRunRow {
   scenes: { id: string; status: string; step?: string; error?: string; tester?: string; note?: string | null }[] | null;
   verdict_note?: string | null;
   mine: boolean;
+  /** Its runner gave their verdict (on the walk card or the flow's page). */
+  judged?: boolean;
   at?: string | null;
 }
 
@@ -76,6 +78,8 @@ export interface FlowsAdapter {
   claim(key: string): Promise<void>;
   start(key: string, mode: FlowMode, scene?: string): Promise<void>;
   copy(text: string): Promise<void>;
+  /** The runner's verdict on one of their runs; resolves to the number of findings it filed. */
+  verdict(key: string, runId: string, body: import('../walk/types').FlowVerdictBody): Promise<number>;
 }
 
 export function flowStateLabel(state: FlowState): { label: string; tone: 'open' | 'waiting' | 'paused' | 'sizes' } {

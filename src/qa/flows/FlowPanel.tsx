@@ -6,6 +6,7 @@
 import * as React from 'react';
 
 import { AUDIENCE_LABEL } from '../types';
+import { FlowVerdictForm } from '../walk/FlowVerdict';
 import { FLOW_SIZE_LABEL, FLOW_SIZES, flowStateLabel, type FlowDetail, type FlowRunnerKind, type FlowsAdapter } from './types';
 
 const pill = 'inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium';
@@ -21,6 +22,9 @@ export function FlowPanel({ flow, kind, adapter }: FlowPanelProps): React.JSX.El
   const state = flowStateLabel(flow.state);
   const closed = flow.state.paused || (kind === 'tester' && !flow.state.open);
   const [busy, setBusy] = React.useState(false);
+  // The person's newest finished run they have not judged yet: a run that ended in a reload (the tab left the test
+  // person it had become) lost the walk card, so its verdict is asked for here.
+  const waiting = flow.runs.find((r) => r.mine && r.status !== 'running' && r.judged === false) ?? null;
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
     try {
@@ -56,6 +60,20 @@ export function FlowPanel({ flow, kind, adapter }: FlowPanelProps): React.JSX.El
           </button>
         ) : null}
       </div>
+      {waiting ? (
+        <section aria-label="Your verdict" className="rounded-2xl border border-[#4361EE]/20 bg-[#4361EE]/5 p-4">
+          <h3 className="text-sm font-semibold text-slate-900">Your run is waiting for your verdict</h3>
+          <p className="mt-0.5 text-xs text-slate-600">
+            {FLOW_SIZE_LABEL[waiting.viewport] ?? waiting.viewport}, {waiting.status === 'passed' ? 'every step went through' : 'a step did not go through'}.
+          </p>
+          <FlowVerdictForm
+            key={waiting.id}
+            scenes={flow.scenes}
+            ran={flow.scenes.map((s) => waiting.scenes?.find((r) => r.id === s.id)?.status ?? 'not_reached')}
+            onSend={(body) => adapter.verdict(flow.key, waiting.id, body)}
+          />
+        </section>
+      ) : null}
       {closed && !flow.state.paused && flow.state.waiting.length > 0 ? (
         <p className="text-sm text-slate-600">
           It opens once these checks pass: {flow.state.waiting.slice(0, 5).map((w) => w.title).join('; ')}
