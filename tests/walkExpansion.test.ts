@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installCapture } from '../src/qa/walk/capture';
-import { amountNear, noteShift, parseMoney, readReachable, shiftFloatsOnly } from '../src/qa/walk/checks';
+import { amountNear, noteShift, parseMoney, readReachable, shiftFloatingShare } from '../src/qa/walk/checks';
 import { expectTab } from '../src/qa/walk/expect';
 import { chaos, clickTwice, typeSlowly } from '../src/qa/walk/fidget';
 import { network, setNetwork } from '../src/qa/walk/network';
@@ -153,23 +153,25 @@ describe('the page is healthy, quick and steady (qa-kit 0.51.0)', () => {
 
   it('stable does not count floating chrome moving over the page (Portify 2026-12-09: a dock lifted 286px)', async () => {
     const since = Date.now() + 10_000;
-    noteShift(since + 1, 0.11, false, true); // the dock and the walk card rising above a composer
-    noteShift(since + 2, 0.02);
+    noteShift(since + 1, 0.11, false, 1); // the dock and the walk card rising above a composer
+    noteShift(since + 2, 0.2, false, 0.9); // the same, with a little of the page's top bar
+    noteShift(since + 3, 0.02);
     const out = await expectTab({ what: 'stable' }, ctx('w-float', since));
     expect(out.status).toBe('passed');
-    expect(out.evidence).toMatchObject({ layout_shift: 0.02, floating_moved: 0.11 });
+    expect(out.evidence).toMatchObject({ layout_shift: 0.04, floating_moved: 0.29 });
   });
 
-  it('what counts as floating: the walk card, a fixed element or inside one; never the page, never a removed node', () => {
+  it('floating share: the walk card and fixed elements by moved area; the page and removed nodes are the page\'s', () => {
     document.body.innerHTML = `
       <main><p id="content">Text</p></main>
       <div data-walk-overlay><p id="card">Step 3</p></div>
       <div style="position: fixed; bottom: 20px"><button id="dock">Porter</button></div>`;
-    const node = (id: string) => ({ node: document.getElementById(id) });
-    expect(shiftFloatsOnly([node('card'), node('dock')])).toBe(true);
-    expect(shiftFloatsOnly([node('dock'), node('content')])).toBe(false);
-    expect(shiftFloatsOnly([{ node: null }])).toBe(false);
-    expect(shiftFloatsOnly([])).toBe(false);
+    const rect = (w: number, h: number) => ({ x: 0, y: 0, width: w, height: h }) as DOMRectReadOnly;
+    const src = (id: string | null, w: number, h: number) => ({ node: id ? document.getElementById(id) : null, previousRect: rect(w, h), currentRect: rect(w, h) });
+    expect(shiftFloatingShare([src('card', 400, 400), src('dock', 60, 60)])).toBe(1);
+    expect(shiftFloatingShare([src('dock', 30, 10), src('content', 10, 10)])).toBe(0.75);
+    expect(shiftFloatingShare([src(null, 100, 100)])).toBe(0);
+    expect(shiftFloatingShare([])).toBe(0);
   });
 });
 

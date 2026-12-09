@@ -286,29 +286,43 @@ export function quick(seconds: number, since: number): WalkOutcome {
 }
 
 /**
- * Layout shifts the browser reported, with when (ms epoch), whether a person's input caused them, and whether only
- * floating chrome moved.
+ * Layout shifts the browser reported, with when (ms epoch), whether a person's input caused them, and how much of each
+ * was floating chrome moving (0..1 of its moved area).
  */
-const shifts: { at: number; value: number; input: boolean; floating: boolean }[] = [];
+const shifts: { at: number; value: number; input: boolean; floatShare: number }[] = [];
 let shiftsWatched: boolean | null = null;
 
+type ShiftSource = { node?: Node | null; previousRect?: DOMRectReadOnly; currentRect?: DOMRectReadOnly };
+
+/** The walk's own card, or anything `position: fixed` (a dock that rises above a pinned composer, a launcher). */
+function floats(node: Node | null | undefined): boolean {
+  let el: Element | null = node ? (node.nodeType === 1 ? (node as Element) : node.parentElement) : null;
+  if (!el) return false;
+  if (el.closest('[data-walk-overlay]')) return true;
+  for (; el && el !== document.body; el = el.parentElement) {
+    if (getComputedStyle(el).position === 'fixed') return true;
+  }
+  return false;
+}
+
 /**
- * Whether everything a shift moved floats over the page: the walk's own card, or a `position: fixed` element (a dock
- * that rises above a pinned composer, a launcher). Chrome scores those moves, but nothing a person was reading moved
- * (Portify 2026-12-09: a composer lifting the floating dock and the walk card by 286px read as "the page jumped"). A
- * shift with no source left to look at (removed nodes) is the page's.
+ * How much of a shift was floating chrome moving over the page, by moved area (Portify 2026-12-09: a composer lifting
+ * the floating dock and the walk card by 286px read as "the page jumped" though nothing a person was reading moved).
+ * Chrome scores the whole shift as one number; this gives the page only its own part of it. A source with no node left
+ * (removed) is the page's, and a shift with no sources at all is wholly the page's.
  */
-function floatsOnly(sources: { node?: Node | null }[] | undefined): boolean {
-  if (!sources || sources.length === 0) return false;
-  return sources.every(({ node }) => {
-    let el: Element | null = node ? (node.nodeType === 1 ? (node as Element) : node.parentElement) : null;
-    if (!el) return false;
-    if (el.closest('[data-walk-overlay]')) return true;
-    for (; el && el !== document.body; el = el.parentElement) {
-      if (getComputedStyle(el).position === 'fixed') return true;
-    }
-    return false;
-  });
+function floatingShare(sources: ShiftSource[] | undefined): number {
+  if (!sources || sources.length === 0) return 0;
+  const area = (r?: DOMRectReadOnly) => (r ? Math.max(0, r.width) * Math.max(0, r.height) : 0);
+  let floating = 0;
+  let total = 0;
+  for (const s of sources) {
+    // A source with no rects still counts, as one unit, so a removed node is never weightless.
+    const moved = area(s.previousRect) + area(s.currentRect) || 1;
+    total += moved;
+    if (floats(s.node)) floating += moved;
+  }
+  return total > 0 ? floating / total : 0;
 }
 
 /** Starts listening once per page load; false when the browser cannot measure shifts. */
@@ -318,8 +332,8 @@ export function watchShifts(): boolean {
   try {
     if (typeof PerformanceObserver === 'undefined' || !PerformanceObserver.supportedEntryTypes?.includes('layout-shift')) return false;
     new PerformanceObserver((list) => {
-      for (const e of list.getEntries() as (PerformanceEntry & { value?: number; hadRecentInput?: boolean; sources?: { node?: Node | null }[] })[]) {
-        shifts.push({ at: performance.timeOrigin + e.startTime, value: e.value ?? 0, input: Boolean(e.hadRecentInput), floating: floatsOnly(e.sources) });
+      for (const e of list.getEntries() as (PerformanceEntry & { value?: number; hadRecentInput?: boolean; sources?: ShiftSource[] })[]) {
+        shifts.push({ at: performance.timeOrigin + e.startTime, value: e.value ?? 0, input: Boolean(e.hadRecentInput), floatShare: floatingShare(e.sources) });
       }
     }).observe({ type: 'layout-shift', buffered: true });
     shiftsWatched = true;
@@ -330,25 +344,25 @@ export function watchShifts(): boolean {
 }
 
 /** Tests only: a shift as the browser reports it. */
-export function noteShift(at: number, value: number, input = false, floating = false): void {
+export function noteShift(at: number, value: number, input = false, floatShare = 0): void {
   shiftsWatched = true;
-  shifts.push({ at, value, input, floating });
+  shifts.push({ at, value, input, floatShare });
 }
 
-/** Tests only: what a shift's sources count as. */
-export const shiftFloatsOnly = floatsOnly;
+/** Tests only: how much of a shift was floating chrome. */
+export const shiftFloatingShare = floatingShare;
 
 export const STABLE_LIMIT = 0.1;
 
 /**
  * `expect stable` (EVENT): the shifts no person caused since the step before add up to under 0.1. Floating chrome
- * moving over the page (see floatsOnly) is not the page jumping, and is only counted in the evidence.
+ * moving over the page (see floatingShare) is not the page jumping: its part is only counted in the evidence.
  */
 export function stable(since: number): WalkOutcome {
   if (!watchShifts()) return { status: 'not_checked', evidence: { why: 'This browser cannot measure layout shifts (Chrome and Edge can).' } };
   const mine = shifts.filter((s) => s.at >= since && !s.input);
-  const score = mine.filter((s) => !s.floating).reduce((n, s) => n + s.value, 0);
-  const floated = mine.filter((s) => s.floating).reduce((n, s) => n + s.value, 0);
+  const score = mine.reduce((n, s) => n + s.value * (1 - s.floatShare), 0);
+  const floated = mine.reduce((n, s) => n + s.value * s.floatShare, 0);
   const rounded = Math.round(score * 1000) / 1000;
   const extra = floated > 0 ? { floating_moved: Math.round(floated * 1000) / 1000 } : {};
   return score < STABLE_LIMIT
