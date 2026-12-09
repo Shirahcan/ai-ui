@@ -124,7 +124,15 @@ export interface WalkFlow {
   mode: 'play' | 'walk';
   viewport: string;
   kind: 'author' | 'tester';
-  scenes: { id: string; title: string; see: string[]; ux: string[] }[];
+  scenes: {
+    id: string;
+    title: string;
+    see: string[];
+    ux: string[];
+    /** The people and test files this scene made (Portify owner 2026-12-09), shown to the tester on the scene. */
+    people?: { name: string; email: string }[];
+    files?: { name: string; label: string }[];
+  }[];
 }
 
 /** The tester's judgement once a flow's story ends. */

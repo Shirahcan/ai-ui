@@ -61,6 +61,15 @@ export function FlowSceneHeader({ walk, flow }: { walk: Walk; flow: WalkFlow }):
           ))}
         </ul>
       ) : null}
+      {/* Who and what this scene made (Portify owner 2026-12-09): the tester knows whose screens these are. */}
+      {(scene.people?.length ?? 0) > 0 ? (
+        <p className="mt-1 text-xs text-slate-600">
+          In this scene: {scene.people!.map((p) => `${p.name} (${p.email})`).join(', ')}
+        </p>
+      ) : null}
+      {(scene.files?.length ?? 0) > 0 ? (
+        <p className="mt-1 text-xs text-slate-600">Files: {scene.files!.map((f) => f.label).join(', ')}</p>
+      ) : null}
     </div>
   );
 }
