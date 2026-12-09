@@ -11,6 +11,7 @@ import { shoot } from './shot';
 import { GuidedCard } from './GuidedCard';
 import { FloatingPanel } from '../../components/FloatingPanel';
 import { flows, readAutoplay, startsWindow, writeAutoplay } from './autoplay';
+import { FlowSceneHeader, FlowVerdict } from './FlowVerdict';
 import { NoteComposer } from './NoteComposer';
 import { DemoBar } from './DemoBar';
 import { DemoEmails } from './DemoEmails';
@@ -116,6 +117,8 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
   // Autoplay OFF (owner 2026-12-02): the step a Next released, so it is taken once and the walk then waits again.
   const [autoplay, setAutoplay] = useState(readAutoplay);
   const autoplayRef = useRef(autoplay);
+  // The flow run whose verdict this tab sent, and how many findings it filed (Portify flows 05c).
+  const [flowJudged, setFlowJudged] = useState<{ walkId: string; findings: number } | null>(null);
   const released = useRef<string | null>(null);
   const lastAction = useRef(0);
   // The tab walk this tab was taking, so its end is noticed even when the server ended it.
@@ -232,7 +235,9 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
         }
         // Autoplay OFF: the tester presses Next before each step a person would watch; setup, the server's steps and
         // time-sensitive checks still run straight on ({@link flows}).
-        if (!demo && !autoplayRef.current && !flows(current.steps, idx) && released.current !== `${walkId}:${idx}`) {
+        // A flow started as "Walk it myself" always waits, whatever the autoplay switch says (Portify flows 05c).
+        const stepByStep = !autoplayRef.current || current.flow?.mode === 'walk';
+        if (!demo && stepByStep && !flows(current.steps, idx) && released.current !== `${walkId}:${idx}`) {
           setPhase('waiting');
           return;
         }
@@ -701,16 +706,28 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
         <>
           <p className="font-semibold text-slate-900">{walk.guided ? (phase === 'ended' ? 'Your test' : 'Setting up your test') : 'Porter is walking'}: {title(walk.unit_key)}</p>
           {phase === 'ended' ? (
-            <p className={`mt-2 ${walk.status === 'passed' ? 'text-emerald-700' : walk.status === 'failed' ? 'text-red-700' : 'text-slate-600'}`}>
-              {(walk.guided ? GUIDED_ENDED[walk.status] : undefined) ?? ENDED[walk.status] ?? walk.status}
-              {walk.status === 'failed' && (failedResult?.error ?? walk.error) ? ` ${failedResult?.error ?? walk.error}` : ''}
-            </p>
+            <>
+              <p className={`mt-2 ${walk.status === 'passed' ? 'text-emerald-700' : walk.status === 'failed' ? 'text-red-700' : 'text-slate-600'}`}>
+                {(walk.guided ? GUIDED_ENDED[walk.status] : undefined) ?? ENDED[walk.status] ?? walk.status}
+                {walk.status === 'failed' && (failedResult?.error ?? walk.error) ? ` ${failedResult?.error ?? walk.error}` : ''}
+              </p>
+              {walk.flow && (walk.status === 'passed' || walk.status === 'failed') ? (
+                flowJudged?.walkId === walk.id ? (
+                  <p className="mt-2 text-xs text-emerald-700">
+                    Thank you: your verdict is saved{flowJudged.findings > 0 ? ` and ${flowJudged.findings === 1 ? 'one finding was' : `${flowJudged.findings} findings were`} filed for the team` : ''}.
+                  </p>
+                ) : (
+                  <FlowVerdict walk={walk} flow={walk.flow} adapter={adapter} onDone={(ids) => setFlowJudged({ walkId: walk.id, findings: ids.length })} />
+                )
+              ) : null}
+            </>
           ) : (
             <>
               <p className="mt-1 text-xs text-slate-500">
                 Step {Math.min(walk.cursor + 1, walk.steps.length)} of {walk.steps.length}
                 {walk.acting_as ? ` · as ${walk.acting_as}` : ''}
               </p>
+              {walk.flow ? <FlowSceneHeader walk={walk} flow={walk.flow} /> : null}
               {phase === 'waiting' && lastStep ? (
                 <p className="mt-2 text-xs text-slate-600">
                   Done ({lastDone?.status === 'passed' ? 'passed' : lastDone?.status.replace('_', ' ')}): <code className="break-words text-slate-800">{lastStep.raw}</code>

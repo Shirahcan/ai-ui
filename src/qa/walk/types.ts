@@ -110,8 +110,29 @@ export interface Walk {
   guided?: WalkGuide | null;
   /** `demo` for a walkthrough demo run (Portify plan porter-walkthrough-demos): captions wait for Next, nothing is judged. */
   mode?: 'demo' | null;
+  /** Set when this walk is a flow's story (Portify plan flow-tester-passes-2026-12-09, 05c). */
+  flow?: WalkFlow | null;
   started_at: string | null;
   ended_at: string | null;
+}
+
+/** A flow's story run: its scenes (what the tester should see in each, the UX questions) and how it was started. */
+export interface WalkFlow {
+  key: string;
+  title: string;
+  /** play: steps run by themselves; walk: the tester presses Next on each. */
+  mode: 'play' | 'walk';
+  viewport: string;
+  kind: 'author' | 'tester';
+  scenes: { id: string; title: string; see: string[]; ux: string[] }[];
+}
+
+/** The tester's judgement once a flow's story ends. */
+export interface FlowVerdictBody {
+  verdict: 'passed' | 'failed';
+  note?: string | null;
+  scenes: { id: string; status: 'passed' | 'failed'; note?: string | null }[];
+  ux: Record<string, string>;
 }
 
 /**
@@ -185,6 +206,8 @@ export interface WalkAdapter {
    * `screenshot` is the picture the tester attached (a JPEG data URL), kept with the finding as its own copy.
    */
   finishGuided?(walkId: string, verdict: GuidedVerdict, comment: string, ticked: number[], screenshot?: string | null): Promise<{ walk: Walk; finding_id: string | null }>;
+  /** A flow's story ended: the tester's verdict on each scene and the story (failed scenes file findings). */
+  flowVerdict?(flowKey: string, walkId: string, body: FlowVerdictBody): Promise<{ finding_ids: string[] }>;
   /**
    * A guided run: the run now acts as this one of the walk's people (2026-12-07). The product ONLY tells its server: the
    * runtime's next look sees the new person and switches the tab itself (a reload). Switching here too runs two switches
