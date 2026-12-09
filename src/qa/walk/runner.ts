@@ -188,6 +188,9 @@ export async function runTabStep(step: WalkStep, ctx: StepContext): Promise<Walk
       case 'scenario':
         // The start of a named part of a demo: shown by the runtime; changes nothing.
         return { status: 'passed', evidence: { scenario: String(step.args.name ?? '') } };
+      case 'scene':
+        // The start of a flow's scene (qa-kit 0.55): the scene card shows it; as a step it only marks the place.
+        return { status: 'passed', evidence: { scene: String(step.args.id ?? ''), title: String(step.args.title ?? '') } };
       default:
         return { status: 'failed', evidence: {}, error: `The tab does not know how to "${step.verb}".` };
     }
