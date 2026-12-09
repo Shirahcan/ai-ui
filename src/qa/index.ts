@@ -15,6 +15,8 @@ export type { FlowMenuItem, FlowsBoardProps } from './flows/FlowsBoard';
 export { FlowPanel } from './flows/FlowPanel';
 export type { FlowPanelProps } from './flows/FlowPanel';
 export { FLOW_SIZE_LABEL, FLOW_SIZES, flowStateLabel } from './flows/types';
+// The size this screen is: what a flow run is recorded at (one table, the same one the tab skips tagged steps by).
+export { currentViewport } from './walk/viewport';
 export type { FlowDetail, FlowMode, FlowRunRow, FlowRunnerKind, FlowScene, FlowSceneCheck, FlowsAdapter, FlowSize, FlowState, FlowSummary } from './flows/types';
 export { WalkRuntime, WALK_NUDGE_EVENT } from './walk/WalkRuntime';
 export { AssistRuntime } from './walk/AssistRuntime';
