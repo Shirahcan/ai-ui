@@ -63,6 +63,37 @@ export function changedBehindThePage(walk: Walk): boolean {
   return false;
 }
 
+/** A goto this tab already sent the browser on, kept across the page load a redirect causes. */
+function sentOnce(key: string): boolean {
+  try {
+    return window.sessionStorage.getItem(key) !== null;
+  } catch {
+    return false;
+  }
+}
+
+function markSent(key: string): void {
+  try {
+    window.sessionStorage.setItem(key, '1');
+  } catch {
+    // No storage (a locked-down browser): the 20 s wait below still ends a redirect that keeps the runtime alive.
+  }
+}
+
+function forgetSent(key: string): void {
+  try {
+    window.sessionStorage.removeItem(key);
+  } catch {
+    // Nothing kept, nothing to forget.
+  }
+}
+
+/** Where the app sent the browser instead of the page the walk opened. */
+function redirectedText(path: string): string {
+  const at = window.location.pathname;
+  return `Could not open ${path}: the app sent the browser to ${at} instead. The person the walk is acting as may not be allowed there yet (for example, their setup is not finished).`;
+}
+
 export async function runTabStep(step: WalkStep, ctx: StepContext): Promise<WalkOutcome> {
   let args: Record<string, unknown>;
   try {
@@ -83,6 +114,9 @@ export async function runTabStep(step: WalkStep, ctx: StepContext): Promise<Walk
         // stale page and still saw the pre-payment offer). The runtime loads it afresh once this is recorded, exactly
         // like `reload`. With nothing changed behind it, the page stays as it is.
         const here = window.location.pathname === wantPath && (wantQuery === undefined || window.location.search === `?${wantQuery}`);
+        // Marks a navigation this goto already sent (see THE APP MAY SEND THE BROWSER ELSEWHERE below); arriving clears it.
+        const sentKey = `qa-walk-goto:${ctx.walk.id}:${ctx.walk.cursor}`;
+        if (window.location.pathname === wantPath) forgetSent(sentKey);
         if (here && changedBehindThePage(ctx.walk)) {
           return { status: 'passed', evidence: { opened: path, reloaded: true } };
         }
@@ -94,14 +128,27 @@ export async function runTabStep(step: WalkStep, ctx: StepContext): Promise<Walk
         if (window.location.pathname === wantPath && !here) {
           return { status: 'passed', evidence: { opened: path, reloaded: true, load: path } };
         }
-        if (window.location.pathname !== wantPath) ctx.adapter.navigate(path);
+        // ⚠ THE APP MAY SEND THE BROWSER ELSEWHERE (Portify 2026-12-09: a BYO consultant whose setup is unfinished opening
+        // /consultant/settings/billing lands on /consultant/onboarding). When that redirect reloads the shell, the runtime
+        // on the new page takes this same goto again, navigates again, is redirected again: the walk looped for an hour.
+        // The first attempt is marked for this walk step, so a second arrival off the page fails ONCE, naming where the
+        // app went, instead of navigating forever.
+        if (window.location.pathname !== wantPath) {
+          if (sentOnce(sentKey)) {
+            forgetSent(sentKey);
+            return { status: 'failed', evidence: { wanted: path, at: window.location.pathname, redirected: true }, error: redirectedText(path) };
+          }
+          markSent(sentKey);
+          ctx.adapter.navigate(path);
+        }
         const arrived = await new Promise<boolean>((resolve) => {
           const end = Date.now() + 20000;
           const tick = () => (window.location.pathname === path.split('?')[0] ? resolve(true) : Date.now() > end ? resolve(false) : setTimeout(tick, 150));
           tick();
         });
+        forgetSent(sentKey);
         if (!arrived) {
-          return { status: 'failed', evidence: { wanted: path, at: window.location.pathname }, error: `Could not open ${path}: the browser stayed on ${window.location.pathname}.` };
+          return { status: 'failed', evidence: { wanted: path, at: window.location.pathname, redirected: true }, error: redirectedText(path) };
         }
         // Arrived is not loaded (plan walk-sync-journal 02): an in-app move is done when the app says the page is
         // ready. A full load ends this page first; the next step then waits for ready on the new one.

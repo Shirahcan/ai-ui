@@ -44,6 +44,27 @@ describe('goto the page the tab is already on', () => {
     expect(stay.evidence?.reloaded).toBeUndefined();
   });
 
+  it('fails once, naming where the app went, when a goto it already sent lands elsewhere (Portify 2026-12-09: an hour-long redirect loop)', async () => {
+    let navigated = 0;
+    const adapter = { navigate: () => { navigated += 1; } } as unknown as WalkAdapter;
+    const billing = [step(1, 'goto', { path: '/consultant/settings/billing' })];
+    // The runtime on the page the app redirected to takes the same step again: this goto already sent the browser.
+    window.sessionStorage.setItem('qa-walk-goto:w:0', '1');
+    const out = await runTabStep(billing[0]!, { adapter, walk: walkAt(billing, 0), since: 0 });
+    expect(out.status).toBe('failed');
+    expect(out.evidence).toMatchObject({ wanted: '/consultant/settings/billing', at: '/', redirected: true });
+    expect(out.error).toContain('the app sent the browser to / instead');
+    expect(navigated).toBe(0);
+    expect(window.sessionStorage.getItem('qa-walk-goto:w:0')).toBeNull();
+  });
+
+  it('forgets a sent goto once the browser is on its page', async () => {
+    const adapter = { navigate: () => undefined } as unknown as WalkAdapter;
+    window.sessionStorage.setItem('qa-walk-goto:w:0', '1');
+    await runTabStep(steps[0]!, { adapter, walk: walkAt(steps, 0), since: 0 });
+    expect(window.sessionStorage.getItem('qa-walk-goto:w:0')).toBeNull();
+  });
+
   it('loads the same page with another query at that address (Portify 2026-12-08: ?payment=success never applied)', async () => {
     let navigated: string | null = null;
     const adapter = { navigate: (p: string) => { navigated = p; } } as unknown as WalkAdapter;
