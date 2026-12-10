@@ -10,6 +10,8 @@ import { FlowVerdictForm } from '../walk/FlowVerdict';
 import { FLOW_SIZE_LABEL, FLOW_SIZES, flowStateLabel, type FlowDetail, type FlowRunnerKind, type FlowsAdapter } from './types';
 
 const pill = 'inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium';
+/** A pill that holds a sentence (a check's title): it wraps, and never runs wider than its card. */
+const checkPill = 'inline-block max-w-full break-words rounded-xl px-2 py-0.5 text-[11px] font-medium';
 const button = 'whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-[#4361EE]/40 disabled:cursor-not-allowed disabled:opacity-50';
 
 export interface FlowPanelProps {
@@ -120,7 +122,8 @@ export function FlowPanel({ flow, kind, adapter }: FlowPanelProps): React.JSX.El
               ) : null}
               <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Checks this scene proves">
                 {scene.checks.map((c) => (
-                  <li key={c.unit_key} className={`${pill} ${c.passed ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-900/5 text-slate-600'}`} title={c.unit_key}>
+                  // A check's title is a sentence: it wraps inside the card (a nowrap pill ran off a phone, owner 2026-12-10).
+                  <li key={c.unit_key} className={`${checkPill} ${c.passed ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-900/5 text-slate-600'}`} title={c.unit_key}>
                     {c.passed ? 'Passed: ' : 'Waiting: '}
                     {c.title}
                   </li>
