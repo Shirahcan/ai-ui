@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import * as act from './actions';
 import { find } from './targets';
 import { copyText, labelOf, learnLanding, nextItem, onPage, samePerson } from './guided';
-import type { GuideItem, GuideLine, GuidePerson } from './types';
+import { GuidedServerItem } from './GuidedServerItem';
+import type { GuideItem, GuideLine, GuidePerson, GuideServerResult } from './types';
 
 /**
  * The guided run's checklist (owner 2026-12-07): one part per person and page, from the walk's own steps. Each part
@@ -12,7 +13,16 @@ import type { GuideItem, GuideLine, GuidePerson } from './types';
  * A value to enter has Copy and Use on a row of their own (Use fills it into its field on the page, as a walk does); an
  * upload has Use with the run's test file.
  */
-export function GuidedSteps({ items, people, me, done, files, canJump, outcome, seen, onToggle, onSeen, onJump, onNote }: {
+export function GuidedSteps({ items, people, me, done, files, canJump, outcome, seen, onToggle, onSeen, onJump, onNote,
+  serverResults = {}, serverRunning = null, onRunServer = null, preparing = false }: {
+  /** How each `server` item went, by index (Portify owner 2026-12-10). */
+  serverResults?: Record<number, GuideServerResult>;
+  /** The `server` item the platform is taking right now. */
+  serverRunning?: number | null;
+  /** Take a `server` item now; null when the product cannot. */
+  onRunServer?: ((index: number) => void) | null;
+  /** Porter is still putting the checklist in plain words. */
+  preparing?: boolean;
   items: GuideItem[];
   people: GuidePerson[];
   me: string | null;
@@ -92,8 +102,24 @@ export function GuidedSteps({ items, people, me, done, files, canJump, outcome, 
   return (
     <section aria-label="Your checklist">
       <p className="text-xs font-semibold text-slate-800">Your checklist</p>
+      {preparing ? (
+        <p role="status" className="mt-1 text-[11px] text-slate-500">I am putting this checklist in plain words. You can start now; the steps stay the same.</p>
+      ) : null}
       <ol className="mt-1 space-y-2">
         {items.map((item, i) => {
+          if (item.kind === 'server') {
+            return (
+              <GuidedServerItem
+                key={i}
+                index={i}
+                item={item}
+                result={serverResults[i] ?? item.server ?? null}
+                running={serverRunning === i}
+                isNext={i === next}
+                onRun={onRunServer}
+              />
+            );
+          }
           const isDone = done.includes(i);
           const isNext = i === next;
           const isOpen = open.includes(i);
@@ -148,11 +174,12 @@ export function GuidedSteps({ items, people, me, done, files, canJump, outcome, 
                   ) : null}
                   {isOpen ? (
                     <div id={bodyId} className="mt-2 space-y-2">
+                      {item.intro ? <p className="text-xs text-slate-600">{item.intro}</p> : null}
                       {doLines.length > 0 ? (
                         <ul className="space-y-1.5">
                           {doLines.map((line, j) => (
                             <li key={j} className={`text-xs ${line.kind === 'note' ? 'italic text-slate-500' : 'text-slate-700'}`}>
-                              <p>{line.text}</p>
+                              <p>{line.tip ? <span className="not-italic font-semibold text-slate-600">Tip: </span> : null}{line.text}</p>
                               {line.value !== undefined || (line.target && line.document) ? (
                                 <div className="mt-1 flex justify-end gap-1.5">
                                   {line.value !== undefined ? (

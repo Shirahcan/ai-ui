@@ -36,6 +36,18 @@ export interface WalkGuide {
   records?: GuideRecord[];
   /** The tester's place on the card, kept on the server so a person switch (a reload) keeps it. */
   progress?: GuideProgress;
+  /**
+   * Porter puts the built checklist in plain words when the run starts (Portify owner 2026-12-10): `pending` while it
+   * works (the card shows the built words and says so), `ready`, or `failed` (the built words stay, with the reason).
+   */
+  prepared?: 'pending' | 'ready' | 'failed';
+  prepared_why?: string;
+}
+
+/** How a server item went (Portify owner 2026-12-10): each line, passed, failed, or not run after a failure. */
+export interface GuideServerResult {
+  state: 'passed' | 'failed';
+  lines: { text: string; status: 'passed' | 'failed' | 'not_run'; said: string | null }[];
 }
 
 export interface GuidePerson {
@@ -50,8 +62,11 @@ export interface GuidePerson {
 
 /** One line of a checklist item: what to do (with the value and the field it goes in), what to see, or a note. */
 export interface GuideLine {
-  kind: 'do' | 'see' | 'note';
+  /** `server`: a line the platform takes for the tester (a clock move, a record check), in a `server` item. */
+  kind: 'do' | 'see' | 'note' | 'server';
   text: string;
+  /** A tip Porter added where the item asked for something without saying how. */
+  tip?: boolean;
   target?: WalkTarget;
   value?: string;
   /** For an upload: the test document (one of the run's files). */
@@ -64,6 +79,14 @@ export interface GuideItem {
   /** The page it happens on, or null when it is wherever the previous part left off. */
   path: string | null;
   lines: GuideLine[];
+  /**
+   * `server` (Portify owner 2026-12-10): what no tester can do (moving the test's clock, simulating an event, checking a
+   * record no page shows); the platform takes it when the tester reaches it, and `server` says how it went.
+   */
+  kind?: 'server';
+  server?: GuideServerResult | null;
+  /** Porter's one or two sentences on who, where and why, when it prepared the checklist. */
+  intro?: string;
 }
 
 export interface GuideRecord {
@@ -224,6 +247,8 @@ export interface WalkAdapter {
   guidedAs?(walkId: string, email: string): Promise<void>;
   /** A guided run: keep the tester's place on the card (items done, ticks, a pending jump). */
   guidedProgress?(walkId: string, progress: GuideProgress): Promise<void>;
+  /** A guided run: the platform takes one `server` item for the tester, once, and says how each line went. */
+  guidedServerItem?(walkId: string, item: number): Promise<GuideServerResult>;
   /** A guided run: the mail the run's people received, newest first. Opened with {@link demoEmail}. */
   guidedEmails?(walkId: string): Promise<DemoEmail[]>;
   /**

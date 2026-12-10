@@ -4,6 +4,7 @@ import { NoteComposer } from './NoteComposer';
 import { GuidedPeople } from './GuidedPeople';
 import { GuidedSteps } from './GuidedSteps';
 import { GuidedExtras } from './GuidedExtras';
+import { useGuidedServerItems } from './useGuidedServerItems';
 import { noteJump, samePerson } from './guided';
 import { fill } from './types';
 import type { GuidedVerdict, Walk, WalkAdapter } from './types';
@@ -96,6 +97,13 @@ export function GuidedCard({ walk, adapter, title, onEnded }: {
     adapter.navigate(jump);
     void adapter.guidedProgress?.(walk.id, { done, seen: ticked, jump: null }).catch(() => undefined);
   }, [adapter, walk, done, ticked]);
+
+  // What no tester can do, the platform does when the tester reaches it (Portify owner 2026-12-10). A passed item is
+  // ticked done for them; `toggleDone` is defined below and only ever called after this render.
+  const server = useGuidedServerItems({
+    walkId: walk.id, adapter, items: guide?.items ?? [], done, prepared: guide?.prepared,
+    onDone: (i) => toggleDone(i, true), onNote: setNote,
+  });
 
   if (!guide) return null;
 
@@ -254,6 +262,10 @@ export function GuidedCard({ walk, adapter, title, onEnded }: {
           outcome={guide.expect}
           seen={ticked}
           onToggle={toggleDone}
+          serverResults={server.results}
+          serverRunning={server.running}
+          onRunServer={adapter.guidedServerItem ? (i) => void server.run(i) : null}
+          preparing={guide.prepared === 'pending'}
           onSeen={toggleSeen}
           onJump={jumpTo}
           onNote={setNote}

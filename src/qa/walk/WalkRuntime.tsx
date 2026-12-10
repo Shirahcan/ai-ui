@@ -317,7 +317,9 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
             setPhase('repairing');
             let repaired: boolean | { pass: Record<string, unknown> } = false;
             try {
-              const evidence = invalid.length > 0 ? { ...(ran.evidence ?? {}), invalid } : (ran.evidence ?? {});
+              // The screen size the miss happened on: its repair is kept to that size, and the step as written stays for
+              // the others (Portify owner 2026-12-10: a phone repair replaced the step for desktop runs too).
+              const evidence = { ...(ran.evidence ?? {}), ...(invalid.length > 0 ? { invalid } : {}), viewport: currentViewport() };
               repaired = await adapter.repair(walkId, idx, { error: ran.error, evidence, page: judged ? pageForJudge() : pageControls() });
             } catch {
               repaired = false;
