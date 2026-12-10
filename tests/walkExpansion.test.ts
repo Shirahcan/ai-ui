@@ -151,6 +151,21 @@ describe('the page is healthy, quick and steady (qa-kit 0.51.0)', () => {
     expect(out.evidence).toMatchObject({ layout_shift: 0.12 });
   });
 
+  it('a failed stable says what moved, biggest jump first (2026-12-10)', async () => {
+    const since = Date.now() + 10_000;
+    document.body.innerHTML = '<section aria-label="Conversation list"></section><p>Your consultant reads and replies</p>';
+    const list = document.querySelector('section') as Element;
+    const note = document.querySelector('p') as Element;
+    const rect = (y: number, h: number, w = 300) => ({ x: 0, y, width: w, height: h, top: y, left: 0, right: w, bottom: y + h, toJSON: () => ({}) }) as DOMRectReadOnly;
+    noteShift(since + 1, 0.03, false, 0, [{ node: note, previousRect: rect(100, 40), currentRect: rect(0, 0, 0) }]);
+    noteShift(since + 2, 0.15, false, 0, [{ node: list, previousRect: rect(150, 600), currentRect: rect(285, 465) }]);
+    const out = await expectTab({ what: 'stable' }, ctx('w-what', since));
+    expect(out.status).toBe('failed');
+    const biggest = (out.evidence as { biggest: { shift: number; moved: string[] }[] }).biggest;
+    expect(biggest[0]).toEqual({ shift: 0.15, moved: ['"Conversation list" moved 135px down and shrank 135px'] });
+    expect(biggest[1]?.moved[0]).toBe('"Your consultant reads and replies" disappeared');
+  });
+
   it('stable does not count floating chrome moving over the page (Portify 2026-12-09: a dock lifted 286px)', async () => {
     const since = Date.now() + 10_000;
     noteShift(since + 1, 0.11, false, 1); // the dock and the walk card rising above a composer

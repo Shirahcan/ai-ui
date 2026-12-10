@@ -289,10 +289,33 @@ export function quick(seconds: number, since: number): WalkOutcome {
  * Layout shifts the browser reported, with when (ms epoch), whether a person's input caused them, and how much of each
  * was floating chrome moving (0..1 of its moved area).
  */
-const shifts: { at: number; value: number; input: boolean; floatShare: number }[] = [];
+const shifts: { at: number; value: number; input: boolean; floatShare: number; moved?: string[] }[] = [];
 let shiftsWatched: boolean | null = null;
 
 type ShiftSource = { node?: Node | null; previousRect?: DOMRectReadOnly; currentRect?: DOMRectReadOnly };
+
+/**
+ * What moved in one shift, in words a person can find on the page: the element's own label (or its first words) and how
+ * far it went. Until 2026-12-10 a failed `expect stable` gave only a number, so a jump could not be traced without
+ * reproducing it by hand (Portify flow H2 at tablet size).
+ */
+function describeMoved(sources: ShiftSource[] | undefined): string[] {
+  return (sources ?? []).slice(0, 3).map((s) => {
+    const el = s.node && s.node.nodeType === 1 ? (s.node as Element) : (s.node?.parentElement ?? null);
+    const label = el
+      ? (el.getAttribute('aria-label') ?? (el.textContent ?? '').replace(/\s+/g, ' ').trim()).slice(0, 50) || el.tagName.toLowerCase()
+      : 'something that left the page';
+    const before = s.previousRect;
+    const after = s.currentRect;
+    if (!before || !after) return `"${label}"`;
+    if (after.height === 0 && after.width === 0) return `"${label}" disappeared`;
+    if (before.height === 0 && before.width === 0) return `"${label}" appeared`;
+    const dy = Math.round(after.y - before.y);
+    const dh = Math.round(after.height - before.height);
+    const parts = [dy !== 0 ? `moved ${Math.abs(dy)}px ${dy > 0 ? 'down' : 'up'}` : '', dh !== 0 ? `${dh > 0 ? 'grew' : 'shrank'} ${Math.abs(dh)}px` : ''].filter(Boolean);
+    return `"${label}" ${parts.join(' and ') || 'moved sideways'}`;
+  });
+}
 
 /** The walk's own card, or anything `position: fixed` (a dock that rises above a pinned composer, a launcher). */
 function floats(node: Node | null | undefined): boolean {
@@ -333,7 +356,8 @@ export function watchShifts(): boolean {
     if (typeof PerformanceObserver === 'undefined' || !PerformanceObserver.supportedEntryTypes?.includes('layout-shift')) return false;
     new PerformanceObserver((list) => {
       for (const e of list.getEntries() as (PerformanceEntry & { value?: number; hadRecentInput?: boolean; sources?: ShiftSource[] })[]) {
-        shifts.push({ at: performance.timeOrigin + e.startTime, value: e.value ?? 0, input: Boolean(e.hadRecentInput), floatShare: floatingShare(e.sources) });
+        shifts.push({ at: performance.timeOrigin + e.startTime, value: e.value ?? 0, input: Boolean(e.hadRecentInput), floatShare: floatingShare(e.sources),
+          moved: (e.value ?? 0) >= 0.005 ? describeMoved(e.sources) : undefined });
       }
     }).observe({ type: 'layout-shift', buffered: true });
     shiftsWatched = true;
@@ -360,9 +384,9 @@ export function noteInput(at: number = Date.now()): void {
 const afterInput = (at: number): boolean => inputs.some((t) => at >= t - 50 && at - t < INPUT_WINDOW_MS);
 
 /** Tests only: a shift as the browser reports it. */
-export function noteShift(at: number, value: number, input = false, floatShare = 0): void {
+export function noteShift(at: number, value: number, input = false, floatShare = 0, sources?: ShiftSource[]): void {
   shiftsWatched = true;
-  shifts.push({ at, value, input, floatShare });
+  shifts.push({ at, value, input, floatShare, moved: sources ? describeMoved(sources) : undefined });
 }
 
 /** Tests only: how much of a shift was floating chrome. */
@@ -382,7 +406,11 @@ export function stable(since: number): WalkOutcome {
   const floated = mine.reduce((n, s) => n + s.value * s.floatShare, 0);
   const rounded = Math.round(score * 1000) / 1000;
   const extra = floated > 0 ? { floating_moved: Math.round(floated * 1000) / 1000 } : {};
-  return score < STABLE_LIMIT
-    ? { status: 'passed', evidence: { layout_shift: rounded, ...extra } }
-    : { status: 'failed', evidence: { layout_shift: rounded, limit: STABLE_LIMIT, ...extra }, error: `The page jumped: its layout shifted by ${rounded} (under ${STABLE_LIMIT} is steady).` };
+  if (score < STABLE_LIMIT) return { status: 'passed', evidence: { layout_shift: rounded, ...extra } };
+  // The biggest jumps first, each with what moved, so the failure names what to look at.
+  const biggest = [...mine].sort((a, b) => b.value - a.value).slice(0, 4)
+    .map((s) => ({ shift: Math.round(s.value * 1000) / 1000, moved: s.moved ?? [] }));
+
+  return { status: 'failed', evidence: { layout_shift: rounded, limit: STABLE_LIMIT, ...extra, biggest },
+    error: `The page jumped: its layout shifted by ${rounded} (under ${STABLE_LIMIT} is steady).` };
 }
