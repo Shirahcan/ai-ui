@@ -74,6 +74,17 @@ export function FlowSceneHeader({ walk, flow }: { walk: Walk; flow: WalkFlow }):
   );
 }
 
+const YES_NO = ['Yes', 'No', 'Not sure'] as const;
+
+/**
+ * Whether a scene's question is answered yes or no ("Did you know...", "Was it clear..."): it gets Yes / No / Not sure
+ * buttons and an optional line, not a blank box to type "yes" into (Portify owner 2026-12-10). Anything else ("What
+ * did you expect...") keeps a text box.
+ */
+export function isYesNo(question: string): boolean {
+  return /^(did|do|does|was|were|is|are|could|can|would|will|should|have|has|had)\b/i.test(question.trim());
+}
+
 /** The walk card's verdict: how each scene went in this run comes from the walk's own step results. */
 export function FlowVerdict({ walk, flow, adapter }: { walk: Walk; flow: WalkFlow; adapter: WalkAdapter }): React.JSX.Element {
   if (!adapter.flowVerdict) {
@@ -99,12 +110,21 @@ export interface FlowVerdictFormProps {
 export function FlowVerdictForm({ scenes: flowScenes, ran, onSend }: FlowVerdictFormProps): React.JSX.Element {
   const flow = { scenes: flowScenes };
   const [scenes, setScenes] = React.useState(() => flowScenes.map((s, i) => ({ id: s.id, status: (ran[i] === 'failed' ? 'failed' : 'passed') as 'passed' | 'failed', note: '' })));
+  // Yes / No / Not sure answers, and the optional words beside them, kept apart and joined when sent.
+  const [choice, setChoice] = React.useState<Record<string, string>>({});
   const [ux, setUx] = React.useState<Record<string, string>>({});
   const [note, setNote] = React.useState('');
   const [sending, setSending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [filed, setFiled] = React.useState<number | null>(null);
-  const failedWithoutNote = scenes.some((s) => s.status === 'failed' && s.note.trim() === '');
+  /*
+   * A scene the run never reached has nothing to judge: it used to be offered pre-marked "Worked" with its questions,
+   * so a run that failed in scene 2 could be saved as scene 3 working (Portify owner 2026-12-10). It is left out of the
+   * verdict, and the server keeps what the run recorded for it.
+   */
+  const reached = (i: number) => ran[i] !== 'not_reached';
+  const judged = scenes.filter((_, i) => reached(i));
+  const failedWithoutNote = judged.some((s) => s.status === 'failed' && s.note.trim() === '');
 
   if (filed !== null) {
     return (
@@ -117,11 +137,16 @@ export function FlowVerdictForm({ scenes: flowScenes, ran, onSend }: FlowVerdict
     setSending(true);
     setError(null);
     try {
+      const answers: Record<string, string> = {};
+      for (const key of new Set([...Object.keys(choice), ...Object.keys(ux)])) {
+        const said = [choice[key], (ux[key] ?? '').trim()].filter(Boolean).join(': ');
+        if (said) answers[key] = said;
+      }
       const body: FlowVerdictBody = {
-        verdict: scenes.some((s) => s.status === 'failed') ? 'failed' : 'passed',
+        verdict: judged.some((s) => s.status === 'failed') ? 'failed' : 'passed',
         note: note.trim() || null,
-        scenes: scenes.map((s) => ({ id: s.id, status: s.status, note: s.note.trim() || null })),
-        ux,
+        scenes: judged.map((s) => ({ id: s.id, status: s.status, note: s.note.trim() || null })),
+        ux: answers,
       };
       setFiled(await onSend(body));
     } catch (e) {
@@ -142,8 +167,12 @@ export function FlowVerdictForm({ scenes: flowScenes, ran, onSend }: FlowVerdict
           <li key={scene.id} className="rounded-xl border border-slate-100 bg-white/70 p-3">
             <p className="text-xs font-semibold text-slate-800">
               {i + 1}. {scene.title}
-              {ran[i] === 'not_reached' ? <span className="ml-1 font-normal text-slate-500">(not reached)</span> : ran[i] === 'failed' ? <span className="ml-1 font-normal text-red-700">(a step failed)</span> : null}
+              {ran[i] === 'failed' ? <span className="ml-1 font-normal text-red-700">(a step failed)</span> : null}
             </p>
+            {!reached(i) ? (
+              <p className="mt-1 text-xs text-slate-500">This run stopped before this scene, so there is nothing to judge here yet.</p>
+            ) : (
+            <>
             <div className="mt-2 flex gap-1.5" role="radiogroup" aria-label={`Verdict for ${scene.title}`}>
               {(['passed', 'failed'] as const).map((v) => (
                 <button
@@ -170,12 +199,50 @@ export function FlowVerdictForm({ scenes: flowScenes, ran, onSend }: FlowVerdict
                 className={`mt-2 ${input}`}
               />
             ) : null}
-            {scene.ux.map((q) => (
-              <label key={q} className="mt-2 block text-xs text-slate-700">
-                {q}
-                <input value={ux[`${scene.id}: ${q}`] ?? ''} onChange={(e) => setUx((all) => ({ ...all, [`${scene.id}: ${q}`]: e.target.value }))} className={`mt-1 ${input}`} />
-              </label>
-            ))}
+            {scene.ux.map((q) => {
+              const key = `${scene.id}: ${q}`;
+              if (!isYesNo(q)) {
+                return (
+                  <label key={q} className="mt-2 block text-xs text-slate-700">
+                    {q}
+                    <input value={ux[key] ?? ''} onChange={(e) => setUx((all) => ({ ...all, [key]: e.target.value }))} className={`mt-1 ${input}`} />
+                  </label>
+                );
+              }
+
+              return (
+                <div key={q} className="mt-2 text-xs text-slate-700">
+                  <p>{q}</p>
+                  <div className="mt-1 flex flex-wrap gap-1.5" role="radiogroup" aria-label={q}>
+                    {YES_NO.map((a) => (
+                      <button
+                        key={a}
+                        type="button"
+                        role="radio"
+                        aria-checked={choice[key] === a}
+                        onClick={() => setChoice((all) => ({ ...all, [key]: all[key] === a ? '' : a }))}
+                        className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold outline-none focus-visible:ring-2 focus-visible:ring-[#4361EE]/40 ${
+                          choice[key] === a ? 'bg-[#4361EE] text-white' : 'bg-slate-900/5 text-slate-700'
+                        }`}
+                      >
+                        {a}
+                      </button>
+                    ))}
+                  </div>
+                  {choice[key] ? (
+                    <input
+                      aria-label={`Anything to add: ${q}`}
+                      placeholder="Anything to add? (optional)"
+                      value={ux[key] ?? ''}
+                      onChange={(e) => setUx((all) => ({ ...all, [key]: e.target.value }))}
+                      className={`mt-1.5 ${input}`}
+                    />
+                  ) : null}
+                </div>
+              );
+            })}
+            </>
+            )}
           </li>
           );
         })}
