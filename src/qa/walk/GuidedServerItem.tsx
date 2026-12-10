@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import type { GuideItem, GuideServerResult } from './types';
 
 /**
@@ -14,7 +14,12 @@ export function GuidedServerItem({ index, item, result, running, isNext, onRun }
   isNext: boolean;
   onRun: ((index: number) => void) | null;
 }) {
+  // Folds like every other part (Portify owner 2026-12-10), closed at first; it opens by itself while it runs and when
+  // a line failed, so a failure is never hidden behind a fold.
+  const [chosen, setChosen] = useState<boolean | null>(null);
   const failed = result?.state === 'failed';
+  const isOpen = chosen ?? (running || failed);
+  const bodyId = `guided-server-part-${index}`;
   const border = failed ? 'border-red-200 bg-red-50/70' : result ? 'border-emerald-200 bg-emerald-50/60' : isNext ? 'border-[#4361EE]/40 bg-[#4361EE]/5' : 'border-slate-200 bg-white/70';
   const mark = (status: string | undefined) => (status === 'passed' ? '✓' : status === 'failed' ? '✕' : status === 'not_run' ? '–' : '•');
   const tone = (status: string | undefined) => (status === 'passed' ? 'text-emerald-700' : status === 'failed' ? 'text-red-700' : 'text-slate-400');
@@ -22,12 +27,21 @@ export function GuidedServerItem({ index, item, result, running, isNext, onRun }
   return (
     <li className={`rounded-xl border px-3 py-2 ${border}`}>
       <div className="flex items-start justify-between gap-2">
-        <p className="text-xs font-medium text-slate-900">
-          {index + 1}. The platform does this for you
-          <span className="font-normal text-slate-500">
-            {running ? ', working on it now…' : result ? (failed ? ', and something did not pass' : ', done') : ', when you reach it'}
+        <button
+          type="button"
+          aria-expanded={isOpen}
+          aria-controls={bodyId}
+          onClick={() => setChosen(!isOpen)}
+          className="flex min-w-0 flex-1 items-start gap-1 text-left text-xs font-medium text-slate-900 outline-none focus-visible:ring-2 focus-visible:ring-[#4361EE]"
+        >
+          <span aria-hidden="true" className={`mt-px inline-block text-slate-400 transition-transform ${isOpen ? 'rotate-90' : ''}`}>›</span>
+          <span className="min-w-0 flex-1">
+            {index + 1}. The platform does this for you
+            <span className="font-normal text-slate-500">
+              {running ? ', working on it now…' : result ? (failed ? ', and something did not pass' : ', done') : ', when you reach it'}
+            </span>
           </span>
-        </p>
+        </button>
         {!result && !running && onRun ? (
           <button
             type="button"
@@ -38,6 +52,7 @@ export function GuidedServerItem({ index, item, result, running, isNext, onRun }
           </button>
         ) : null}
       </div>
+      <div id={bodyId} hidden={!isOpen}>
       {item.intro ? <p className="mt-1 text-xs text-slate-600">{item.intro}</p> : null}
       <ul className="mt-1.5 space-y-1" aria-live="polite">
         {item.lines.map((line, j) => {
@@ -55,6 +70,7 @@ export function GuidedServerItem({ index, item, result, running, isNext, onRun }
           );
         })}
       </ul>
+      </div>
     </li>
   );
 }
