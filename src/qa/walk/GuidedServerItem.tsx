@@ -43,10 +43,13 @@ export function GuidedServerItem({ index, item, result, running, isNext, onRun }
           </span>
         </button>
         {!result && !running && onRun ? (
+          // Only once the part before it is ticked done (Portify owner 2026-12-10): it checks what that part did.
           <button
             type="button"
+            disabled={!isNext}
+            title={isNext ? undefined : 'Tick the part before this one as done first'}
             onClick={() => onRun(index)}
-            className="whitespace-nowrap rounded-full bg-[#4361EE] px-3 py-1 text-[11px] font-medium text-white outline-none hover:bg-[#3651d4] focus-visible:ring-2 focus-visible:ring-[#4361EE]"
+            className="whitespace-nowrap rounded-full bg-[#4361EE] px-3 py-1 text-[11px] font-medium text-white outline-none hover:bg-[#3651d4] focus-visible:ring-2 focus-visible:ring-[#4361EE] disabled:cursor-not-allowed disabled:opacity-50"
           >
             Run it
           </button>
