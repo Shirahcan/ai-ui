@@ -111,6 +111,28 @@ describe('a toast that came and went still counts (2026-12-01: "Request sent" sh
   });
 });
 
+describe('words inside a framed email (2026-12-10)', () => {
+  const framed = (words: string) => {
+    document.body.innerHTML = '<h2>New message from your consultant</h2><iframe title="Email"></iframe>';
+    const doc = (document.querySelector('iframe') as HTMLIFrameElement).contentDocument as Document;
+    doc.body.innerHTML = `<p>${words}</p>`;
+  };
+
+  it("reads an email's own words, drawn in a same-origin frame", async () => {
+    framed('You can reply to this email.');
+    installCapture('w-frame');
+    const out = await expectTab({ what: 'text', words: 'You can reply to this email' }, { walkId: 'w-frame', since: Date.now() });
+    expect(out.status).toBe('passed');
+  });
+
+  it('still fails when the email does not say it', async () => {
+    framed('Regards, the Portify team');
+    installCapture('w-frame');
+    const out = await expectTab({ what: 'text', words: 'You can reply to this email' }, { walkId: 'w-frame', since: Date.now() });
+    expect(out.status).toBe('failed');
+  });
+});
+
 describe('words inside one banner (2026-12-01)', () => {
   const banner = (names: string[]) => `
     <div class="rounded-[2rem] border p-5"><p>2 clients are waiting on a payment-plan decision</p>
