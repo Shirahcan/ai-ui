@@ -78,10 +78,27 @@ const describe = (r: JournalEntry) => `${String(r.data?.method ?? '')} ${String(
  *  - LOADING: what the page SHOWS while it loads (a skeleton, a busy region, the app's loading bar), visible.
  */
 let lastActivity = 0;
+let lastActivityWhat = '';
 
-/** The app began some work (a query, a save): the page is not quiet yet. */
-export function noteActivity(): void {
+/**
+ * The app began some work (a query, a save): the page is not quiet yet. `what` names it (a query's key, a save, a
+ * route), so a page that never settles says WHICH work kept starting (2026-12-12: "the page keeps changing" named no
+ * cause, and finding one took an evening).
+ */
+export function noteActivity(what = ''): void {
   lastActivity = Date.now();
+  lastActivityWhat = what;
+}
+
+/** A short, readable name for a changed node: its tag, id or class, and the start of its text. */
+export function describeChange(node: Node | null): string {
+  const el = node instanceof Element ? node : node?.parentElement ?? null;
+  if (!el) return 'an element';
+  const cls = typeof el.className === 'string' ? el.className.trim().split(/\s+/).slice(0, 3).join('.') : '';
+  const label = el.getAttribute('aria-label') ?? el.getAttribute('data-slot') ?? '';
+  const text = (el.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  return [`${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}${cls ? `.${cls}` : ''}`, label && `"${label}"`, text && `"${text}"`]
+    .filter(Boolean).join(' ');
 }
 
 const BUSY_DEFAULT = '[aria-busy="true"]';
@@ -159,10 +176,15 @@ export function settle(step: number | null, options: SettleOptions = {}): Promis
   const boundSending = options.boundWhileSending ?? SETTLE_BOUND_SENDING_MS;
   const started = Date.now();
   let lastChange = started;
+  let lastChangeNode: Node | null = null;
 
   const observer = typeof MutationObserver !== 'undefined' && typeof document !== 'undefined'
     ? new MutationObserver((changes) => {
-        if (changes.some((c) => !ownChange(c.target))) lastChange = Date.now();
+        const theirs = changes.find((c) => !ownChange(c.target));
+        if (theirs) {
+          lastChange = Date.now();
+          lastChangeNode = theirs.target;
+        }
       })
     : null;
   observer?.observe(document.body, { childList: true, characterData: true, subtree: true });
@@ -188,7 +210,12 @@ export function settle(step: number | null, options: SettleOptions = {}): Promis
       if (now - started >= (sending.length > 0 || code.length > 0 ? boundSending : bound)) {
         const waiting: string[] = sending.map(describe);
         if (!idle) waiting.push('the app is still loading or saving');
-        if (!quiet) waiting.push('the page keeps changing');
+        if (!quiet) {
+          // Which of the two kept it from going quiet, named, so the cause is in the failure rather than a guess.
+          waiting.push(lastActivity >= lastChange
+            ? `the app keeps starting work (latest: ${lastActivityWhat || 'unnamed'})`
+            : `the page keeps changing (latest: ${describeChange(lastChangeNode)})`);
+        }
         for (const src of code) waiting.push(`code still arriving: ${pathOfCode(src)}`);
         if (loading !== null) waiting.push(`the page still shows it is loading (${loading})`);
         finish({ settled: false, waited_ms: now - started, waiting_on: waiting });

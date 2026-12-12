@@ -159,6 +159,21 @@ describe('settle and lazily mounted work', () => {
     expect(done.settled).toBe(true);
     expect(done.waited_ms).toBeGreaterThanOrEqual(340);
   });
+
+  it('names what kept the page from going quiet: the element that changed, or the work the app kept starting', async () => {
+    const { settle } = await fresh('w-named');
+    const msg = document.getElementById('msg')!;
+    msg.className = 'toast-region';
+    const redraw = setInterval(() => (msg.textContent = `Saved ${Date.now()}`), 20);
+    const changing = await settle.settle(4, { quietMs: 100, bound: 300 });
+    clearInterval(redraw);
+    expect(changing.waiting_on?.[0]).toMatch(/^the page keeps changing \(latest: p#msg\.toast-region "Saved \d+"\)$/);
+
+    const polling = setInterval(() => settle.noteActivity('query ["admin","government-fees"]'), 20);
+    const working = await settle.settle(4, { quietMs: 100, bound: 300 });
+    clearInterval(polling);
+    expect(working.waiting_on).toContain('the app keeps starting work (latest: query ["admin","government-fees"])');
+  });
 });
 
 describe('wait_for delay (qa-kit 0.44.0)', () => {

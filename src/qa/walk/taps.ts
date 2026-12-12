@@ -105,7 +105,7 @@ export function tapRouter(router: RouterLike | null | undefined): () => void {
     // Already there: the router commits nothing, so nothing is waited for.
     if (to === null || to === window.location.pathname + window.location.search) return;
     moving = { to, since: Date.now() };
-    noteActivity();
+    noteActivity(`a move to ${to}`);
   };
   router.push = function (this: unknown, href: string, ...rest: unknown[]) {
     started(href);
@@ -186,7 +186,9 @@ function onQuery(event: QueryEventLike): void {
   const action = event.action?.type;
   // A query that mounted, or began fetching, is new work: the page is not quiet yet (a dependent query starts a moment
   // after the one it waits on answers).
-  if (event.type === 'added' || (event.type === 'updated' && action === 'fetch')) noteActivity();
+  if (event.type === 'added' || (event.type === 'updated' && action === 'fetch')) {
+    noteActivity(`query ${(hash ?? 'unnamed').slice(0, 120)}`);
+  }
   if (event.type === 'updated' && hash) {
     if (action === 'fetch' && !fetching.has(hash)) {
       const id = begin('query', { data: { key: hash.slice(0, 200), kind: 'fetch' } });
@@ -206,7 +208,10 @@ function onQuery(event: QueryEventLike): void {
 function onMutation(event: MutationEventLike): void {
   const id = event.mutation?.mutationId;
   const action = event.action?.type;
-  if (event.type === 'updated' && action === 'pending') noteActivity();
+  if (event.type === 'updated' && action === 'pending') {
+    const key = event.mutation?.options?.mutationKey;
+    noteActivity(`a save ${key === undefined ? '(unnamed)' : JSON.stringify(key).slice(0, 120)}`);
+  }
   if (event.type === 'updated' && typeof id === 'number') {
     if (action === 'pending' && !mutating.has(id)) {
       const key = event.mutation?.options?.mutationKey;
