@@ -41,6 +41,8 @@ export interface SettleOptions {
 }
 
 export const QUIET_MS = 300;
+/** A gap between two checks (every 50 ms) longer than this means the tab was frozen, not that time passed for the page. */
+const FREEZE_MS = 1000;
 export const SETTLE_BOUND_MS = 30_000;
 export const SETTLE_BOUND_SENDING_MS = 60_000;
 
@@ -189,6 +191,13 @@ export function settle(step: number | null, options: SettleOptions = {}): Promis
     : null;
   observer?.observe(document.body, { childList: true, characterData: true, subtree: true });
 
+  // Time the tab could not run this check at all (a long task froze it: a heavy render, a capture). It is not time the
+  // page had to settle, so it never counts against the bound; it is named if the wait fails (2026-12-12: a ~55 s freeze
+  // spent the whole bound in one gap, and the step failed blaming the list's redraw that the freeze had delayed).
+  let lastTick = started;
+  let frozen = 0;
+  let longestFreeze = 0;
+
   return new Promise((resolve) => {
     const finish = (result: Settled) => {
       observer?.disconnect();
@@ -198,6 +207,12 @@ export function settle(step: number | null, options: SettleOptions = {}): Promis
     };
     const check = () => {
       const now = Date.now();
+      const gap = now - lastTick;
+      lastTick = now;
+      if (gap > FREEZE_MS) {
+        frozen += gap;
+        longestFreeze = Math.max(longestFreeze, gap);
+      }
       const sending = open('request').filter((r) => step === null || r.step === step);
       const idle = appIdle();
       const quiet = now - Math.max(lastChange, lastActivity) >= quietMs;
@@ -207,8 +222,9 @@ export function settle(step: number | null, options: SettleOptions = {}): Promis
         finish({ settled: true, waited_ms: now - started });
         return;
       }
-      if (now - started >= (sending.length > 0 || code.length > 0 ? boundSending : bound)) {
+      if (now - started - frozen >= (sending.length > 0 || code.length > 0 ? boundSending : bound)) {
         const waiting: string[] = sending.map(describe);
+        if (longestFreeze > 0) waiting.push(`the tab was frozen for ${Math.round(longestFreeze / 1000)} s (a long task on the page)`);
         if (!idle) waiting.push('the app is still loading or saving');
         if (!quiet) {
           // Which of the two kept it from going quiet, named, so the cause is in the failure rather than a guess.

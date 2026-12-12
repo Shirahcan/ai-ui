@@ -174,6 +174,31 @@ describe('settle and lazily mounted work', () => {
     clearInterval(polling);
     expect(working.waiting_on).toContain('the app keeps starting work (latest: query ["admin","government-fees"])');
   });
+
+  it('never spends its bound on time the tab was frozen, and names a freeze when it still fails', async () => {
+    const { settle } = await fresh('w-frozen');
+    const msg = document.getElementById('msg')!;
+    // A long task (a heavy capture) holds the tab past the whole bound; the page redraws the moment it lets go.
+    setTimeout(() => {
+      const until = Date.now() + 1500;
+      while (Date.now() < until) { /* frozen */ }
+      msg.textContent = 'Redrawn after the freeze';
+    }, 20);
+    const done = await settle.settle(4, { quietMs: 100, bound: 600 });
+    expect(done.settled).toBe(true);
+
+    const { settle: again } = await fresh('w-frozen-fails');
+    const ticking = setInterval(() => (msg.textContent = String(Date.now())), 20);
+    setTimeout(() => {
+      const until = Date.now() + 1200;
+      while (Date.now() < until) { /* frozen */ }
+    }, 20);
+    const stuck = await again.settle(4, { quietMs: 100, bound: 400 });
+    clearInterval(ticking);
+    expect(stuck.settled).toBe(false);
+    // At least the 1.2 s held; a loaded test machine can stretch it, so the figure is read, not pinned.
+    expect(stuck.waiting_on?.some((w) => /^the tab was frozen for [1-9]\d* s \(a long task on the page\)$/.test(w))).toBe(true);
+  });
 });
 
 describe('wait_for delay (qa-kit 0.44.0)', () => {

@@ -22,6 +22,18 @@ function crossOrigin(node: Node): boolean {
   }
 }
 
+/**
+ * An element wholly below the visible area: it cannot be in the picture, and leaving it out moves nothing above it.
+ * ⚠ Without this the capture cloned and styled the WHOLE page: a finance list of 390 cards froze the tab for ~55 s,
+ * every request and timer on the page stalled behind it, and the next step failed "never settled" (2026-12-12). Only
+ * BELOW is dropped: removing something above the fold would shift what the picture shows.
+ */
+function belowView(node: Node, height: number): boolean {
+  if (!(node instanceof Element)) return false;
+  const r = node.getBoundingClientRect();
+  return r.height > 0 && r.top >= height;
+}
+
 function dataUrlToBlob(url: string): Blob {
   const [head, body = ''] = url.split(',');
   const type = /data:([^;]+)/.exec(head ?? '')?.[1] ?? 'image/jpeg';
@@ -50,7 +62,8 @@ export async function shoot(): Promise<Blob | null> {
       // A broken image (a 404 avatar) otherwise rejects the WHOLE capture: draw a blank in its place instead.
       imagePlaceholder: BLANK,
       style: window.scrollY > 0 ? { transform: `translateY(-${window.scrollY}px)` } : undefined,
-      filter: (node) => !(node instanceof Element && node.hasAttribute('data-walk-overlay')) && !crossOrigin(node),
+      filter: (node) => !(node instanceof Element && node.hasAttribute('data-walk-overlay')) && !crossOrigin(node)
+        && !belowView(node, height),
     });
     return dataUrlToBlob(url);
   } catch (e) {
