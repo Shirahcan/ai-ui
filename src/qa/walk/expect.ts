@@ -177,14 +177,17 @@ const named = (target: WalkTarget) => `${target[0]} "${target[1]}"`;
 
 function readText(args: Record<string, unknown>): Reading {
   const words = String(args.words);
-  if (!args.within) {
+  const target = args.within_target as WalkTarget | undefined;
+  // `in <role> "<name>"` scopes the check too (2026-12-12: it read the whole page, so `expect not text "Government
+  // fees" in region "Your fee on this payment"` failed on the words in the payer's region beside it).
+  if (!args.within && !Array.isArray(target)) {
     const holds = pageText().includes(norm(words));
     return holds
       ? { holds, evidence: { found: words }, notError: `"${words}" is on the page, and it should not be.` }
       : { holds, evidence: { looked_for: words, page: location.pathname, headings: nearby('heading') }, error: `"${words}" is not on ${location.pathname}.` };
   }
-  const within = String(args.within);
-  const el = region(within);
+  const within = Array.isArray(target) ? named(target) : String(args.within);
+  const el = (Array.isArray(target) ? findTarget(target[0], target[1]) : region(within)) as HTMLElement | null;
   // Gone from THAT banner: the banner itself may stay, listing other people, or be gone altogether.
   if (el === null) {
     return { holds: false, evidence: { looked_for: words, within, page: location.pathname, banner: 'not shown at all' },
