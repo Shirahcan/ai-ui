@@ -13,6 +13,7 @@
  * support it is waited for by settle alone.
  */
 import { begin } from './journal';
+import { loadingSeen } from './settle';
 
 export const READY_EVENT = 'qa:page-ready';
 
@@ -103,6 +104,8 @@ export function pageReady(bound: number = READY_BOUND_MS): Promise<PageReady> {
     };
     // The event says "something is ready"; the flag says for which address (a redirect may have moved us on).
     function check() {
+      // A page may show its placeholder before it says it is ready: `expect loading` must not miss it.
+      loadingSeen();
       if (readyFor(path())) finish('app');
       else if (Date.now() - started >= bound) {
         let because: string[] = [];

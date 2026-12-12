@@ -116,12 +116,32 @@ function loadingShown(): string | null {
   try {
     for (const el of Array.from(document.querySelectorAll(loadingSelector))) {
       if (el.closest(OVERLAY) || el.getClientRects().length === 0) continue;
-      return el.getAttribute('aria-label') || el.getAttribute('data-slot') || el.tagName.toLowerCase();
+      const what = el.getAttribute('aria-label') || el.getAttribute('data-slot') || el.tagName.toLowerCase();
+      seenLoading ??= what;
+      return what;
     }
   } catch {
     // A selector the browser refuses reads as nothing loading, never as a page that never settles.
   }
   return null;
+}
+
+/**
+ * `expect loading` (qa-kit 0.58.0, plan porter-runs-page-checks): what the page showed as loading since the step that
+ * opened it began, or null. The opening step waits for the page's data before the check runs, so the check cannot look
+ * at the page then; settle (and the page-ready wait) look every 50 ms while it waits, and the first thing seen loading
+ * is kept here. Cleared as each step that opens or changes a page begins.
+ */
+let seenLoading: string | null = null;
+
+export function forgetLoadingSeen(): void {
+  seenLoading = null;
+}
+
+/** Looks now (the page-ready wait calls it too), then says what was seen loading since the step began. */
+export function loadingSeen(): string | null {
+  loadingShown();
+  return seenLoading;
 }
 
 /** Code the page asked for and has not got yet (script or stylesheet element, by its address). */

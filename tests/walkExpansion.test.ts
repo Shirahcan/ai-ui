@@ -4,6 +4,7 @@ import { amountNear, noteShift, parseMoney, readReachable, shiftFloatingShare, n
 import { expectTab } from '../src/qa/walk/expect';
 import { chaos, clickTwice, typeSlowly } from '../src/qa/walk/fidget';
 import { network, setNetwork } from '../src/qa/walk/network';
+import { forgetLoadingSeen, loadingSeen } from '../src/qa/walk/settle';
 
 /** The page's fetch, faked ONCE (the capture wraps whatever fetch it finds the first time it installs). */
 let respond: () => Promise<Response> = () => Promise.resolve(new Response('{}', { status: 200 }));
@@ -279,5 +280,40 @@ describe('the bad connection (qa-kit 0.51.0)', () => {
     const again = Date.now();
     await window.fetch('/api/page');
     expect(Date.now() - again).toBeLessThan(200);
+  });
+});
+
+describe('expect loading (qa-kit 0.58.0, Portify plan porter-runs-page-checks)', () => {
+  // jsdom lays nothing out, so every element reads as unrendered; a shown placeholder is faked as having a box.
+  const laidOut = () => vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{}] as unknown as DOMRectList);
+  afterEach(() => {
+    vi.restoreAllMocks();
+    forgetLoadingSeen();
+  });
+
+  it('passes when the page showed a placeholder while it waited, even after it is gone', async () => {
+    laidOut();
+    document.body.innerHTML = '<div aria-busy="true" aria-label="Loading conversations"></div>';
+    loadingSeen(); // what settle does every 50 ms while the opening step waits
+    document.body.innerHTML = '<p>No conversations yet</p>';
+    const out = await expectTab({ what: 'loading' }, ctx());
+    expect(out).toMatchObject({ status: 'passed', evidence: { loading_shown: 'Loading conversations' } });
+  });
+
+  it('fails, saying how to give it a moment, when nothing showed loading', async () => {
+    laidOut();
+    document.body.innerHTML = '<p>No conversations yet</p>';
+    const out = await expectTab({ what: 'loading' }, ctx());
+    expect(out.status).toBe('failed');
+    expect(out.error).toContain('network slow 5s');
+  });
+
+  it('forgets what was seen when the next page-changing step begins', async () => {
+    laidOut();
+    document.body.innerHTML = '<div aria-busy="true"></div>';
+    loadingSeen();
+    forgetLoadingSeen();
+    document.body.innerHTML = '';
+    expect((await expectTab({ what: 'loading', negated: true }, ctx())).status).toBe('passed');
   });
 });

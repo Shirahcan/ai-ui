@@ -15,6 +15,7 @@ import { missing } from './actions';
 import { pageHealthy, quick, readA11y, readCount, readFirstPerson, readFocus, readMoney, readOrder, readReachable, stable } from './checks';
 import { consoleErrors } from './capture';
 import { duration, since as journalSince, type JournalEntry } from './journal';
+import { loadingSeen } from './settle';
 import { find as findTarget, nearby, norm } from './targets';
 import { walkExpressions, WalkExpressionError, workOut } from './types';
 import type { WalkOutcome, WalkTarget } from './types';
@@ -318,6 +319,7 @@ function happened(what: string, out: WalkOutcome): string | null {
   if (what === 'page_healthy') return `The page is healthy (${location.pathname}), and it should not be.`;
   if (what === 'quick') return `Every request answered in time (${String(out.evidence?.slowest ?? 'none sent')}), and it should not have.`;
   if (what === 'stable') return `The page held steady (shift ${String(out.evidence?.layout_shift ?? 0)}), and it should not have.`;
+  if (what === 'loading') return `The page showed it was loading (${String(out.evidence?.loading_shown ?? '')}), and it should not have.`;
   return null;
 }
 
@@ -411,6 +413,14 @@ function checkEvent(args: Record<string, unknown>, ctx: ExpectContext): WalkOutc
       return quick(Number(args.seconds), ctx.since);
     case 'stable':
       return stable(ctx.since);
+    // qa-kit 0.58.0: the page SHOWED it was loading while the step that opened it waited for its data.
+    case 'loading': {
+      const seen = loadingSeen();
+      return seen !== null
+        ? { status: 'passed', evidence: { loading_shown: seen } }
+        : { status: 'failed', evidence: { page: location.pathname },
+            error: `${location.pathname} showed nothing loading while it waited for its data: no placeholder, busy region (aria-busy) or loading bar. Slow the connection first (network slow 5s) so it has a moment to show one.` };
+    }
     default:
       return { status: 'not_checked', evidence: { why: `The server checks "${what}".` } };
   }

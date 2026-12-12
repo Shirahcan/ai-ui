@@ -11,6 +11,7 @@ import { setNetwork } from './network';
 import { find as findTarget } from './targets';
 import { becauseText, pageReady } from './pageLoad';
 import { consoleNow, look, watchClick } from './read';
+import { forgetLoadingSeen } from './settle';
 import { fill, WalkExpressionError } from './types';
 import type { Walk, WalkAdapter, WalkOutcome, WalkStep, WalkTarget } from './types';
 
@@ -98,6 +99,8 @@ function redirectedText(path: string): string {
 const INPUT_VERBS = ['click', 'type', 'choose', 'check', 'uncheck', 'upload', 'sign', 'drag', 'press', 'chaos'];
 
 export async function runTabStep(step: WalkStep, ctx: StepContext): Promise<WalkOutcome> {
+  // `expect loading` reads what the page showed loading since the step that opened or changed it began.
+  if (step.verb === 'goto' || step.verb === 'reload' || INPUT_VERBS.includes(step.verb)) forgetLoadingSeen();
   const out = await takeTabStep(step, ctx);
   if (INPUT_VERBS.includes(step.verb)) noteInput();
   return out;
