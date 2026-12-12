@@ -297,7 +297,12 @@ export function onServer(step: WalkStep): boolean {
     step.verb === 'as' ||
     // A demo's `show email` is found on the server; the runtime then shows the email it found (2026-12-04).
     step.verb === 'show' ||
-    (step.verb === 'save' && !String(step.args.value ?? '').startsWith('path:'))
+    // A save of a VALUE. One read off the page (`save x = amount "Label"`: engine tab, no value) is the tab's; sent to
+    // the server it had no value and failed the walk (Portify byo-frozen-figures, 2026-12-12).
+    (step.verb === 'save' &&
+      step.engine !== 'tab' &&
+      'value' in (step.args ?? {}) &&
+      !String(step.args.value ?? '').startsWith('path:'))
   );
 }
 
