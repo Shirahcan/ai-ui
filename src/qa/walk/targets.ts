@@ -123,10 +123,12 @@ export function insideRole(el: Element, role: string): boolean {
 }
 
 /** Up to `ms`, until the target is there (pages render after their data arrives). */
-export async function waitFind(role: string, name: string, ms = 20000): Promise<Element | null> {
+export async function waitFind(role: string, name: string, ms = 20000, within?: () => ParentNode | null): Promise<Element | null> {
   const until = Date.now() + ms;
   for (;;) {
-    const el = find(role, name);
+    // `in ...` (qa-kit 0.59.0): looked for inside that container only, found afresh each time (it may load late).
+    const root = within ? within() : document;
+    const el = root ? find(role, name, root) : null;
     if (el || Date.now() >= until) return el;
     await new Promise((r) => setTimeout(r, 200));
   }

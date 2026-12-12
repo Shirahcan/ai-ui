@@ -75,8 +75,8 @@ export function missing([role, name]: WalkTarget): WalkOutcome {
 /** Real controls: words inside one belong to it. */
 const CONTROLS = 'button, a[href], select, [role=button], [role=link], [role=combobox], [role=tab], [role=option], [role=menuitem], [role=radio], [role=checkbox], [role=switch]';
 
-export async function resolve(target: WalkTarget): Promise<HTMLElement | null> {
-  const el = await waitFind(target[0], target[1]);
+export async function resolve(target: WalkTarget, within?: () => ParentNode | null): Promise<HTMLElement | null> {
+  const el = await waitFind(target[0], target[1], 20000, within);
   if (el instanceof HTMLElement) el.scrollIntoView?.({ block: 'center', inline: 'nearest' });
   return el as HTMLElement | null;
 }
@@ -95,10 +95,15 @@ function fieldOf(el: HTMLElement): HTMLElement {
   return el;
 }
 
-export async function click(target: WalkTarget): Promise<WalkOutcome> {
-  let el = await resolve(target);
+/**
+ * `within` (qa-kit 0.59.0, `click link "Messages" in navigation "Case sections"`): only that container is searched, so a
+ * case's Messages tab is never taken for the sidebar's Messages link that comes first in reading order. A scoped click
+ * that misses never falls back to a same-named twin elsewhere on the page.
+ */
+export async function click(target: WalkTarget, within?: () => ParentNode | null): Promise<WalkOutcome> {
+  let el = await resolve(target, within);
   let as: string | null = null;
-  if (!el) {
+  if (!el && !within) {
     // A person clicks what has the name, whatever its kind: link "Receivables" on a page whose Receivables is a tab
     // is the same click (2026-12-01). Only between clickable kinds; anything else stays a miss that names the twin.
     const twin = otherKind(target[0], target[1], ['button', 'link', 'tab', 'menuitem']);

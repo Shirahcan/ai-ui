@@ -23,4 +23,14 @@ describe('a walk click presses like a person', () => {
     expect(clicks).toBe(1);
     expect(document.getElementById('said')!.textContent).toBe('Void this invoice?');
   });
+
+  it('clicks inside the named container only, never the same-named link before it (qa-kit 0.59.0)', async () => {
+    document.body.innerHTML = '<aside><a href="#all" id="side">Messages</a></aside><nav aria-label="Case sections"><a href="#case" id="tab">Messages</a></nav>';
+    const hits: string[] = [];
+    for (const id of ['side', 'tab']) document.getElementById(id)!.addEventListener('click', (e) => { e.preventDefault(); hits.push(id); });
+
+    const inside = () => document.querySelector('nav[aria-label="Case sections"]');
+    expect((await click(['link', 'Messages'], inside)).status).toBe('passed');
+    expect(hits).toEqual(['tab']);
+  });
 });
