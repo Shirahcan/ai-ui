@@ -89,39 +89,6 @@ describe('app taps', () => {
     window.history.pushState({}, '', start);
   });
 
-  it('is busy after a click on an in-app link until the address commits (a Next <Link> never calls router.push)', async () => {
-    // 2026-12-14: a case tab's Link moved the page without router.push, so settle read the old page as done.
-    const { taps } = await fresh('w-link');
-    const fake = fakeClient();
-    const router = { push: () => undefined, replace: () => undefined };
-    const unwrap = taps.tapRouter(router);
-    const off = taps.tapApp({ queryClient: fake.client, sessionReady: () => true });
-    const start = location.pathname + location.search;
-    const a = document.createElement('a');
-    a.href = '/cases/1/notes';
-    a.addEventListener('click', (e) => e.preventDefault()); // the app handles it, as Next's Link does
-    document.body.appendChild(a);
-
-    a.click();
-    expect(window.__qaAppIdle?.()).toBe(false);
-    window.history.pushState({}, '', '/cases/1/notes');
-    expect(window.__qaAppIdle?.()).toBe(true);
-
-    // A link to another site, or one opened in a new tab, is not a move of this page.
-    const away = document.createElement('a');
-    away.href = 'https://example.com/x';
-    away.addEventListener('click', (e) => e.preventDefault());
-    document.body.appendChild(away);
-    away.click();
-    expect(window.__qaAppIdle?.()).toBe(true);
-
-    off();
-    unwrap();
-    a.remove();
-    away.remove();
-    window.history.pushState({}, '', start);
-  });
-
   it('says the page is ready once the session is known and its first data has loaded', async () => {
     const { taps, page } = await fresh('w-ready');
     const fake = fakeClient();

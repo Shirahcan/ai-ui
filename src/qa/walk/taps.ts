@@ -115,21 +115,12 @@ export function tapRouter(router: RouterLike | null | undefined): () => void {
     started(href);
     return replace.call(this ?? router, href, ...rest);
   };
-  // A Next <Link> navigates without router.push, so a click on a tab or a link was never seen as a move (2026-12-14,
-  // messaging suite): settle read the OLD page as settled, and the next step read the new one mid-load. A plain left
-  // click on an in-app link is a move until the address commits (the same MOVE_BOUND_MS applies).
-  const onLinkClick = (event: MouseEvent) => {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    const a = event.target instanceof Element ? event.target.closest('a[href]') : null;
-    if (!(a instanceof HTMLAnchorElement) || a.hasAttribute('download')) return;
-    if (a.target && a.target !== '_self') return;
-    started(a.getAttribute('href'));
-  };
-  document.addEventListener('click', onLinkClick, true);
+  // ⚠ v1.144.2 also counted a click on an in-app <a href> as a move; it regressed walks on Portify's test box (a row
+  // that held a link stayed "moving", error walks never settled) and was taken out in v1.145.1. A walk that reads a
+  // tab's late-arriving state uses `wait_for` for it instead.
   const unwrap = () => {
     router.push = push;
     router.replace = replace;
-    document.removeEventListener('click', onLinkClick, true);
     delete marked[WATCHED];
     moving = null;
   };
