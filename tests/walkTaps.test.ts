@@ -54,6 +54,20 @@ describe('app taps', () => {
     expect(window.__qaAppIdle).toBeUndefined();
   });
 
+  it('an older install unmounting later never wipes the newer one (2026-12-14: Portify /wa/<token> stalled)', async () => {
+    const { taps } = await fresh('w-two');
+    const shell = fakeClient();
+    const page = fakeClient();
+    const offShell = taps.tapApp({ queryClient: shell.client, sessionReady: () => true });
+    const offPage = taps.tapApp({ queryClient: page.client, sessionReady: () => true });
+    offShell(); // the shell's copy goes after the page's own copy installed
+    expect(typeof window.__qaAppIdle).toBe('function');
+    page.state.fetching = 1;
+    expect(window.__qaAppIdle?.()).toBe(false); // still reads the page's own client
+    offPage();
+    expect(window.__qaAppIdle).toBeUndefined();
+  });
+
   it('is busy while a router move is in progress, until the new address commits', async () => {
     // 2026-12-07: a walk read "Sending..." on the old page while router.push was still fetching the next one.
     const { taps } = await fresh('w-move');

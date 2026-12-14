@@ -235,18 +235,23 @@ function onMutation(event: MutationEventLike): void {
 export function tapApp(options: AppTapOptions): () => void {
   client = options.queryClient;
   sessionReady = options.sessionReady;
-  window.__qaAppIdle = () => !busy();
+  const idle = () => !busy();
+  window.__qaAppIdle = idle;
   window.__qaNotReadyBecause = notReadyBecause;
   window.__qaPageReadySupported = true;
   setLoadingSelector(options.loading ?? null);
-  const offQueries = client.getQueryCache().subscribe(onQuery);
-  const offMutations = client.getMutationCache().subscribe(onMutation);
+  const mine = client;
+  const offQueries = mine.getQueryCache().subscribe(onQuery);
+  const offMutations = mine.getMutationCache().subscribe(onMutation);
   queueCheck();
   return () => {
     offQueries();
     offMutations();
+    // ⚠ Only what this install still owns (2026-12-14, Portify `/wa/<token>`): a page outside the app shell installs
+    // its own taps, and the shell's copy unmounting AFTER it wiped them, so settle saw no app and the walk stalled.
+    if (window.__qaAppIdle !== idle) return;
     setLoadingSelector(null);
-    client = null;
+    if (client === mine) client = null;
     delete window.__qaAppIdle;
     delete window.__qaNotReadyBecause;
     window.__qaPageReadySupported = false;
