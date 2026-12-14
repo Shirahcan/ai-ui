@@ -59,6 +59,13 @@ const SAYS_RECHECK_MS = 4000;
 // mounts its own copy, and the shell's copy unmounted while still taking the `goto` there. A bare boolean stayed true
 // forever, so the new copy skipped every tick and the walk sat on the page with no bar until a full reload.
 let tabBusy: symbol | null = null;
+/**
+ * The copies mounted right now. A copy takes the loop only when its holder is gone (unmounted), never by releasing on
+ * cleanup: React's development double-mount runs cleanup then mount again on the SAME copy while its first tick is still
+ * running, and releasing there let that copy start a second tick, which took the same `goto` again and failed it as
+ * already sent (v1.145.2, Portify 2026-12-14).
+ */
+const liveCopies = new Set<symbol>();
 
 const DONE = (walkId: string, idx: number) => `qa-walk-done:${walkId}:${idx}`;
 
@@ -167,7 +174,8 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
   const me = useRef<symbol>(Symbol('walk-runtime'));
 
   const tick = useCallback(async () => {
-    if (tabBusy) return;
+    // Held by a copy still mounted (this one included): wait. Held by one that unmounted mid-step: take it over.
+    if (tabBusy && liveCopies.has(tabBusy)) return;
     tabBusy = me.current;
     try {
       const live = await adapter.live();
@@ -416,6 +424,8 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
 
   useEffect(() => {
     alive.current = true;
+    const mine = me.current;
+    liveCopies.add(mine);
     let timer: ReturnType<typeof setTimeout>;
     const loop = async () => {
       clearTimeout(timer);
@@ -434,8 +444,9 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
     void loop();
     return () => {
       alive.current = false;
-      // Unmounted mid-step (its page left the shell): the copy mounted on the new page takes the walk from here.
-      if (tabBusy === me.current) tabBusy = null;
+      // Unmounted mid-step (its page left the shell): the copy mounted on the new page may take the walk from here.
+      // The lock itself is not released: a remount of THIS copy (React's double-mount) must not start a second tick.
+      liveCopies.delete(mine);
       clearTimeout(timer);
       window.removeEventListener(WALK_NUDGE_EVENT, now);
       document.removeEventListener('visibilitychange', onVisible);

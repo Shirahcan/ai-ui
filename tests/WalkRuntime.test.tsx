@@ -190,6 +190,19 @@ describe('WalkRuntime polling', () => {
     }
   });
 
+  it("React's double-mount never starts a second tick beside the first (v1.145.2 took a goto twice and failed it)", async () => {
+    let resolveFirst: (v: { walk: null; writing: null }) => void = () => undefined;
+    const live = vi.fn(() => new Promise<{ walk: null; writing: null }>((r) => { resolveFirst = r; }));
+    const adapter = { live, record: vi.fn(), stop: vi.fn(), specimen: vi.fn(), navigate: vi.fn(), whoAmI: () => null, actAs: vi.fn() } as unknown as WalkAdapter;
+    render(<React.StrictMode><WalkRuntime adapter={adapter} pollMs={50} /></React.StrictMode>);
+    await new Promise((r) => setTimeout(r, 120));
+    expect(live).toHaveBeenCalledTimes(1); // the first tick is still waiting: the remount must not ask again
+    await act(async () => {
+      resolveFirst({ walk: null, writing: null });
+    });
+    cleanup();
+  });
+
   it('a copy that unmounts mid-step lets the next copy take the walk (2026-12-14: Portify /wa/<token> sat with no bar)', async () => {
     // The first copy's step never finishes (its page left the app shell while it waited on it).
     const stuck = vi.fn(() => new Promise<never>(() => undefined));
