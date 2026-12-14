@@ -190,21 +190,34 @@ export function readOrder(first: string, second: string, root: ParentNode | null
   };
 }
 
+/** A scope's text without any walk overlay nested in it (innerText when there is none, so line breaks stay). */
+function spokenText(scope: Element): string {
+  if (!scope.querySelector('[data-walk-overlay]')) return (scope as HTMLElement).innerText ?? scope.textContent ?? '';
+  const copy = scope.cloneNode(true) as Element;
+  copy.querySelectorAll('[data-walk-overlay]').forEach((el) => el.remove());
+  return copy.textContent ?? '';
+}
+
 /** An assistant naming itself: "Porter will", "Mira can", "Reeve is" ... (the first-person directive). */
 const THIRD_PERSON = /\b(Porter|Mira|Reeve)\s+(will|can|could|is|has|would|won't|cannot|can't|was|did|does|should|may|might|'ll|'s going to)\b/gi;
 
 /**
  * `expect first_person`: in what the assistant says, never its own name as the speaker. The assistant's panel is
  * `[data-porter-chrome]`, a region named Porter, or the `in` scope the walk gives.
+ *
+ * ⚠ The walk's OWN banner ("Porter is walking: <check> · Step 18 of 22") is `[data-walk-overlay]` and also carries
+ * `data-porter-chrome`, so it was read as the assistant and failed every walk that checked first person (byo.money,
+ * 2026-12-14). That line is the PRODUCT naming the assistant, which the directive allows; the overlay is never read.
  */
 export function readFirstPerson(root: ParentNode | null): Reading {
-  const scopes: Element[] = root && root !== document
+  const scopes: Element[] = (root && root !== document
     ? [root as Element]
-    : Array.from(document.querySelectorAll('[data-porter-chrome], [role=region][aria-label*="Porter" i], [role=dialog][aria-label*="Porter" i]'));
+    : Array.from(document.querySelectorAll('[data-porter-chrome], [role=region][aria-label*="Porter" i], [role=dialog][aria-label*="Porter" i]')))
+    .filter((s) => !s.closest('[data-walk-overlay]'));
   if (scopes.length === 0) {
     return { holds: null, evidence: {}, unreadable: { status: 'not_checked', evidence: { why: 'No assistant panel is open on this page: open it, or say in region "<its name>".' } } };
   }
-  const slips = [...new Set(scopes.flatMap((s) => Array.from(((s as HTMLElement).innerText ?? s.textContent ?? '').matchAll(THIRD_PERSON)).map((m) => m[0])))];
+  const slips = [...new Set(scopes.flatMap((s) => Array.from(spokenText(s).matchAll(THIRD_PERSON)).map((m) => m[0])))];
   return {
     holds: slips.length === 0,
     evidence: slips.length ? { slips } : { first_person: true },
