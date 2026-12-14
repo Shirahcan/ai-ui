@@ -211,11 +211,21 @@ describe('WalkRuntime polling', () => {
     await waitFor(() => expect(stuck).toHaveBeenCalledTimes(1));
     view.unmount();
 
-    // The page's own copy mounts: it must ask at once, not wait on a lock nobody will let go.
+    // The page's own copy mounts: it first lets the unmounted holder finish its step...
     const live = vi.fn(async () => ({ walk: null, writing: null }));
     const second = { live, record: vi.fn(), stop: vi.fn(), specimen: vi.fn(), navigate: vi.fn(), whoAmI: () => null, actAs: vi.fn() } as unknown as WalkAdapter;
-    render(<WalkRuntime adapter={second} pollMs={50} />);
-    await waitFor(() => expect(live).toHaveBeenCalled());
+    const realNow = Date.now;
+    render(<WalkRuntime adapter={second} pollMs={50} idlePollMs={50} />);
+    await new Promise((r) => setTimeout(r, 150));
+    expect(live).not.toHaveBeenCalled();
+    // ...and takes the walk over once that holder has held it longer than any step can take (never a lock forever).
+    const later = realNow() + 80_000;
+    const now = vi.spyOn(Date, 'now').mockImplementation(() => later);
+    try {
+      await waitFor(() => expect(live).toHaveBeenCalled());
+    } finally {
+      now.mockRestore();
+    }
   });
 });
 

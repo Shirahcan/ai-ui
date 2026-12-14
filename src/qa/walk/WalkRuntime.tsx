@@ -66,6 +66,14 @@ let tabBusy: symbol | null = null;
  * already sent (v1.145.2, Portify 2026-12-14).
  */
 const liveCopies = new Set<symbol>();
+/**
+ * When the loop was taken. A copy that unmounted mid-step usually still FINISHES that step (it records it, then its
+ * loop ends and lets go), and taking over early made the new copy take the same step again: a `goto` loaded its page a
+ * second time and lost what the first load showed (`expect loading` on /wa/<token>, 2026-12-14). So another copy takes
+ * over only once the unmounted holder has held it longer than any step can take (settle waits 60 s at most).
+ */
+let tabBusySince = 0;
+const TAKE_OVER_AFTER_MS = 75_000;
 
 const DONE = (walkId: string, idx: number) => `qa-walk-done:${walkId}:${idx}`;
 
@@ -174,9 +182,11 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
   const me = useRef<symbol>(Symbol('walk-runtime'));
 
   const tick = useCallback(async () => {
-    // Held by a copy still mounted (this one included): wait. Held by one that unmounted mid-step: take it over.
-    if (tabBusy && liveCopies.has(tabBusy)) return;
+    // Held by a copy still mounted (this one included): wait. Held by one that unmounted mid-step: let it finish the
+    // step, and take over only once it has held the loop longer than a step can take.
+    if (tabBusy && (liveCopies.has(tabBusy) || Date.now() - tabBusySince < TAKE_OVER_AFTER_MS)) return;
     tabBusy = me.current;
+    tabBusySince = Date.now();
     try {
       const live = await adapter.live();
       active.current = live.writing?.state === 'writing' || (live.walk !== null && LIVE.includes(live.walk.status));

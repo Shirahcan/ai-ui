@@ -219,8 +219,10 @@ export function installCapture(forWalk: string): void {
     let status = 0;
     try {
       // The bad connection (qa-kit 0.51.0): held, or dropped as a real one drops.
-      const net = network();
-      if (net.mode === 'offline' && !isAppNavigation(input, init)) throw offlineError();
+      // The app's own navigation data is never shaped, slow included (2026-12-14): a slowed router fetch made a `goto`
+      // outlast its arrival wait, and the walk read the move as the app sending the browser elsewhere.
+      const net = isAppNavigation(input, init) ? ({ mode: 'normal' } as const) : network();
+      if (net.mode === 'offline') throw offlineError();
       if (net.mode === 'slow') await delay(net.ms);
       const res = await realFetch(input, init);
       status = res.status;
