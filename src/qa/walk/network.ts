@@ -36,6 +36,23 @@ export function forgetNetwork(): void {
   setNetwork({ mode: 'normal' });
 }
 
+/**
+ * The app's own navigation data (a Next.js router request: `RSC: 1` header or `?_rsc=`), which `offline` never drops
+ * (2026-12-14, messaging suite). Dropping it made Next fall back to a full page load, and with the mode kept across
+ * loads the reloaded page could not even read the session: it drew an empty shell, never the page's own "could not
+ * load" state the walk was looking for. A walk's `offline` means the SERVICE is unreachable while the page is open.
+ */
+export function isAppNavigation(input: RequestInfo | URL, init?: RequestInit): boolean {
+  try {
+    const url = input instanceof Request ? input.url : String(input);
+    if (/[?&]_rsc=/.test(url)) return true;
+    const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+    return headers.get('RSC') === '1' || headers.has('Next-Router-State-Tree');
+  } catch {
+    return false;
+  }
+}
+
 /** The error a fetch gives on a dropped connection, word for word as browsers give it. */
 export function offlineError(): TypeError {
   return new TypeError('Failed to fetch');

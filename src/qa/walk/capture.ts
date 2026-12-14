@@ -5,7 +5,7 @@
  * reload an impersonation does.
  */
 import { begin, closeJournal, end, openJournal, update } from './journal';
-import { delay, forgetNetwork, network, offlineError } from './network';
+import { delay, forgetNetwork, isAppNavigation, network, offlineError } from './network';
 import { watchShifts } from './checks';
 import { recordLoad } from './pageLoad';
 import { watchCode } from './settle';
@@ -218,7 +218,7 @@ export function installCapture(forWalk: string): void {
     try {
       // The bad connection (qa-kit 0.51.0): held, or dropped as a real one drops.
       const net = network();
-      if (net.mode === 'offline') throw offlineError();
+      if (net.mode === 'offline' && !isAppNavigation(input, init)) throw offlineError();
       if (net.mode === 'slow') await delay(net.ms);
       const res = await realFetch(input, init);
       status = res.status;
