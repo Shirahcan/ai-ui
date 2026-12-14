@@ -189,6 +189,21 @@ describe('WalkRuntime polling', () => {
       vi.useRealTimers();
     }
   });
+
+  it('a copy that unmounts mid-step lets the next copy take the walk (2026-12-14: Portify /wa/<token> sat with no bar)', async () => {
+    // The first copy's step never finishes (its page left the app shell while it waited on it).
+    const stuck = vi.fn(() => new Promise<never>(() => undefined));
+    const first = { live: stuck, record: vi.fn(), stop: vi.fn(), specimen: vi.fn(), navigate: vi.fn(), whoAmI: () => null, actAs: vi.fn() } as unknown as WalkAdapter;
+    const view = render(<WalkRuntime adapter={first} pollMs={50} />);
+    await waitFor(() => expect(stuck).toHaveBeenCalledTimes(1));
+    view.unmount();
+
+    // The page's own copy mounts: it must ask at once, not wait on a lock nobody will let go.
+    const live = vi.fn(async () => ({ walk: null, writing: null }));
+    const second = { live, record: vi.fn(), stop: vi.fn(), specimen: vi.fn(), navigate: vi.fn(), whoAmI: () => null, actAs: vi.fn() } as unknown as WalkAdapter;
+    render(<WalkRuntime adapter={second} pollMs={50} />);
+    await waitFor(() => expect(live).toHaveBeenCalled());
+  });
 });
 
 describe('WalkRuntime never acts out a step twice (owner 2026-12-01: "Send request" fired 4 times)', () => {

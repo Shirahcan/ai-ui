@@ -55,7 +55,10 @@ const SAYS_RECHECK_MS = 4000;
  * for a moment). With a per-copy flag both copies took the same step: a click fired twice, and the second request was
  * refused (owner 2026-12-01: "Send request" fired 4 times and the walk failed on the 409).
  */
-let tabBusy = false;
+// ⚠ OWNED, so an owner that unmounts mid-step lets go (2026-12-14, Portify `/wa/<token>`): a page outside the app shell
+// mounts its own copy, and the shell's copy unmounted while still taking the `goto` there. A bare boolean stayed true
+// forever, so the new copy skipped every tick and the walk sat on the page with no bar until a full reload.
+let tabBusy: symbol | null = null;
 
 const DONE = (walkId: string, idx: number) => `qa-walk-done:${walkId}:${idx}`;
 
@@ -160,10 +163,12 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
   const spokenFor = useRef<string | null>(null);
   const nextRef = useRef<() => void>(() => undefined);
   const lookBackRef = useRef<number | null>(null);
+  // This copy's claim on the tab's one walk loop (tabBusy).
+  const me = useRef<symbol>(Symbol('walk-runtime'));
 
   const tick = useCallback(async () => {
     if (tabBusy) return;
-    tabBusy = true;
+    tabBusy = me.current;
     try {
       const live = await adapter.live();
       active.current = live.writing?.state === 'writing' || (live.walk !== null && LIVE.includes(live.walk.status));
@@ -404,7 +409,8 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
       recordRefused.current = true;
       setNote(e instanceof Error ? e.message : String(e));
     } finally {
-      tabBusy = false;
+      // Only the owner lets go: a copy that unmounted already did, and another may hold it now.
+      if (tabBusy === me.current) tabBusy = null;
     }
   }, [adapter]);
 
@@ -428,6 +434,8 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
     void loop();
     return () => {
       alive.current = false;
+      // Unmounted mid-step (its page left the shell): the copy mounted on the new page takes the walk from here.
+      if (tabBusy === me.current) tabBusy = null;
       clearTimeout(timer);
       window.removeEventListener(WALK_NUDGE_EVENT, now);
       document.removeEventListener('visibilitychange', onVisible);
