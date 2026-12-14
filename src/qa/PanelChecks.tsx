@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 
 import { AtomicStrip } from './AtomicStrip';
 import { GeneratedBadge } from '../work/GeneratedBadge';
-import { BehaviourCheck } from './BehaviourCheck';
+import { BehaviourCheck, walkEnding } from './BehaviourCheck';
 import { checkState, isAtomicChild, shareFor, type RegisterNode, type RegisterPhase } from './types';
 
 type Child = RegisterNode['children'][number];
@@ -57,21 +57,40 @@ export function PanelChecks({ node, phase, onOpen, renderCheckActions, fetchNode
           <h4 className="text-sm font-semibold text-slate-700">What it must do</h4>
           <p className="mt-0.5 text-xs text-slate-500">The feature&apos;s behaviour checks that go through this.</p>
           <ul className="mt-2 divide-y divide-slate-100">
-            {exercised.map((e) => (
-              <li key={e.key ?? e.title} className="flex items-center gap-3 py-2">
-                <span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-full ${e.tested ? 'bg-[#4361EE]' : 'border border-slate-300 bg-white'}`} />
-                {e.key && onOpen ? (
-                  <button type="button" onClick={() => onOpen(e.key as string)} className="min-w-0 flex-1 rounded-lg text-left text-sm text-slate-700 outline-none hover:text-[#4361EE] focus-visible:ring-2 focus-visible:ring-[#4361EE]/40">
-                    {e.title}
-                  </button>
-                ) : (
-                  <span className="min-w-0 flex-1 text-sm text-slate-700">{e.title}</span>
-                )}
-                <span className="shrink-0 text-xs text-slate-500">{e.tested ? 'Passed' : 'Not tested yet'}</span>
-                {/* The same actions as the check itself (run, walk, claim), so it can be acted on from the code part it runs through. */}
-                {e.key ? renderCheckActions?.({ key: e.key, title: e.title, level: 'atomic', group: 'behaviour', tested: e.tested } as Child, node) : null}
-              </li>
-            ))}
+            {exercised.map((e) => {
+              // 2026-12-14: the walk state rides along, so a proven check is badged, a stopped or failed walk says so
+              // (never "Not tested yet"), and the actions offer its walk exactly as on the check itself.
+              const ending = walkEnding(e.last_walk, e.tested);
+              return (
+                <li key={e.key ?? e.title} className="flex items-center gap-3 py-2">
+                  <span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-full ${e.tested ? 'bg-[#4361EE]' : ending ? ending.dot : 'border border-slate-300 bg-white'}`} />
+                  <span className="min-w-0 flex-1">
+                    {e.key && onOpen ? (
+                      <button type="button" onClick={() => onOpen(e.key as string)} className="rounded-lg text-left text-sm text-slate-700 outline-none hover:text-[#4361EE] focus-visible:ring-2 focus-visible:ring-[#4361EE]/40">
+                        {e.title}
+                      </button>
+                    ) : (
+                      <span className="text-sm text-slate-700">{e.title}</span>
+                    )}
+                    {e.walk_proven !== undefined && (
+                      <span
+                        className={`ml-2 inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 align-middle text-[11px] font-medium ${e.walk_proven ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' : 'bg-amber-50 text-amber-700 ring-1 ring-amber-200'}`}
+                      >
+                        {e.walk_proven ? 'Verified walk' : 'Walk not verified'}
+                      </span>
+                    )}
+                  </span>
+                  <span className={`shrink-0 text-xs ${ending ? ending.tone : 'text-slate-500'}`} title={ending?.why ?? undefined}>
+                    {ending ? ending.word : e.tested ? 'Passed' : 'Not tested yet'}
+                  </span>
+                  {/* The same actions as the check itself (run, walk, claim), so it can be acted on from the code part it runs through. */}
+                  {e.key
+                    ? renderCheckActions?.({ key: e.key, title: e.title, level: 'atomic', group: 'behaviour', tested: e.tested,
+                        walk_proven: e.walk_proven, last_walk: e.last_walk } as Child, node)
+                    : null}
+                </li>
+              );
+            })}
           </ul>
         </div>
       )}

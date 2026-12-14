@@ -155,7 +155,8 @@ export interface RegisterNode {
   /** `walk_proven`: a behaviour check's walk is known to work (authored from the code, or passed); testers only ever run those. */
   children: Array<RegisterChild & RegisterCheckFields & { tested?: boolean | number; ux_tested?: boolean | null; overseer_tested?: boolean | null; runnable?: boolean; walk_proven?: boolean; last_walk?: LastWalk | null }>;
   /** For a code part: the behaviour checks that exercise it (what the feature must do through it). */
-  exercised_by?: Array<{ key: string | null; title: string; tested: boolean }>;
+  /** Optional walk state (2026-12-14): an older backend omits it, and the row then reads as before. */
+  exercised_by?: Array<{ key: string | null; title: string; tested: boolean; walk_proven?: boolean; last_walk?: LastWalk | null }>;
   /** Checks under this whose kind Porter cannot run yet (named, never counted silently as work nobody can do). */
   cannot_run?: number;
   children_shown: string;
