@@ -281,6 +281,17 @@ describe('the bad connection (qa-kit 0.51.0)', () => {
     await window.fetch('/api/page');
     expect(Date.now() - again).toBeLessThan(200);
   });
+
+  it('a mode set by one walk never carries into the next walk in the tab (2026-12-14: a person switch failed offline)', async () => {
+    installCapture('w-net-first');
+    respond = () => Promise.resolve(new Response('{}', { status: 200 }));
+    setNetwork({ mode: 'offline' }); // the first walk is stopped from elsewhere: its forgetWalk never runs
+    installCapture('w-net-next');
+    expect(network().mode).toBe('normal');
+    const res = await window.fetch('/api/admin/impersonation/start', { method: 'POST' });
+    expect(res.status).toBe(200);
+    expect(sessionStorage.getItem('walk-network')).toBeNull();
+  });
 });
 
 describe('expect loading (qa-kit 0.58.0, Portify plan porter-runs-page-checks)', () => {

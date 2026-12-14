@@ -5,7 +5,7 @@
  * reload an impersonation does.
  */
 import { begin, closeJournal, end, openJournal, update } from './journal';
-import { delay, forgetNetwork, isAppNavigation, network, offlineError } from './network';
+import { delay, forgetNetwork, isAppNavigation, network, networkOwner, offlineError } from './network';
 import { watchShifts } from './checks';
 import { recordLoad } from './pageLoad';
 import { watchCode } from './settle';
@@ -187,6 +187,8 @@ function followFlashes(): void {
 
 export function installCapture(forWalk: string): void {
   walkId = forWalk;
+  // A bad connection set by an earlier walk in this tab never carries into this one.
+  networkOwner(forWalk);
   // The journal (plan walk-sync-journal 01-02) lives exactly as long as the capture: opened here on every load (it
   // reads back what the walk recorded before the load), with this page's own load written first.
   openJournal(forWalk);
@@ -345,5 +347,8 @@ export function forgetWalk(id: string): void {
   }
   closeJournal(id);
   forgetNetwork();
-  if (walkId === id) walkId = null;
+  if (walkId === id) {
+    walkId = null;
+    networkOwner(null);
+  }
 }

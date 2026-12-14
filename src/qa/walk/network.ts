@@ -9,23 +9,49 @@ export type NetworkMode = { mode: 'normal' } | { mode: 'slow'; ms: number } | { 
 const KEY = 'walk-network';
 
 let current: NetworkMode | null = null;
+/** The walk this tab is taking now ({@link networkOwner}); a kept mode applies only to the walk that set it. */
+let owner: string | null = null;
+
+type Kept = NetworkMode & { walk?: string | null };
+
+/**
+ * ⚠ The mode belongs to ONE walk (2026-12-14, Portify): an `offline` walk stopped from elsewhere never ran its
+ * forgetWalk, so the mode outlived it in sessionStorage and the tab's NEXT walk ran offline: its person switch
+ * ("Failed to fetch") never happened and it sat on "Switching to ..." for good. A different walk, or none, now starts
+ * on a normal connection.
+ */
+export function networkOwner(walk: string | null): void {
+  if (owner === walk) return;
+  owner = walk;
+  current = null;
+  try {
+    const kept = JSON.parse(sessionStorage.getItem(KEY) ?? 'null') as Kept | null;
+    if (kept && kept.walk !== walk) sessionStorage.removeItem(KEY);
+  } catch {
+    // nothing kept
+  }
+}
 
 export function setNetwork(next: NetworkMode): void {
   current = next.mode === 'normal' ? null : next;
   try {
-    if (current) sessionStorage.setItem(KEY, JSON.stringify(current));
+    if (current) sessionStorage.setItem(KEY, JSON.stringify({ ...current, walk: owner } satisfies Kept));
     else sessionStorage.removeItem(KEY);
   } catch {
     // storage blocked: the mode holds until this page goes
   }
 }
 
-/** The mode now: what this page set, else what an earlier page of the same walk set. */
+/** The mode now: what this page set, else what an earlier page of the SAME walk set. No walk, no shaping. */
 export function network(): NetworkMode {
   if (current) return current;
+  if (!owner) return { mode: 'normal' };
   try {
-    const kept = sessionStorage.getItem(KEY);
-    if (kept) return (current = JSON.parse(kept) as NetworkMode);
+    const kept = JSON.parse(sessionStorage.getItem(KEY) ?? 'null') as Kept | null;
+    if (kept && kept.walk === owner && kept.mode !== 'normal') {
+      const { walk: _walk, ...mode } = kept;
+      return (current = mode as NetworkMode);
+    }
   } catch {
     // nothing kept
   }
