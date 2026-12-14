@@ -47,6 +47,8 @@ const REPAIRABLE = [...ACTIONS, 'wait_for'];
 const JUDGED = ['text', 'not_text', 'toast', 'not_console_errors'];
 
 const LIVE = ['queued', 'running', 'paused', 'guided'];
+/** How long a `says` step waits before reading again while the server's judge has not answered. */
+const SAYS_RECHECK_MS = 4000;
 
 /**
  * ONE walk loop per tab, shared by every mounted copy of the runtime (a layout swap during impersonation can mount two
@@ -358,7 +360,14 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
         // The server corrected this step in place and handed it back (owner 2026-12-01: "wasn't it able to correct
         // in-place?"): what this tab remembered is the OLD line's outcome. Forget it, so the corrected line is taken,
         // not the old miss re-sent.
-        if (LIVE.includes(current.status) && current.cursor === idx) forget(walkId, idx);
+        if (LIVE.includes(current.status) && current.cursor === idx) {
+          forget(walkId, idx);
+          // A `says` the server is still judging comes back un-recorded too: read it again shortly, never in a tight
+          // loop (the judge is a queued model call; the server records its verdict, or a timeout, once it is in).
+          if (step.verb === 'expect' && (step.args as Record<string, unknown>).what === 'says') {
+            await new Promise((resolve) => setTimeout(resolve, SAYS_RECHECK_MS));
+          }
+        }
         if (adapter.screenshot && !demo) {
           const keep = adapter.screenshot.bind(adapter);
           // A picture is evidence, never a reason to fail the walk. With autoplay on it is fire and forget; with it off

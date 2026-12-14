@@ -226,6 +226,47 @@ export function readFirstPerson(root: ParentNode | null): Reading {
   };
 }
 
+/** The most text a `says` step sends to be judged; the server's judge reads at most this much too. */
+export const SAYS_TEXT_MAX = 20000;
+
+/**
+ * `expect says` in a browser walk: the text to judge, read here and judged on the server (WalkMeaningCheck), because
+ * the judge is a model call and never runs in the page. The server alone decides the verdict, negation included.
+ *
+ * Read from the `in` scope the walk gives; else the assistant's open panel (a region or dialog named Porter), so an
+ * answer is never judged by a brief card elsewhere on the page that states the same figures; else any assistant
+ * chrome; else the page. `from response:` / `from saved:` steps read the server's own record, so nothing is sent.
+ *
+ * ⚠ Before this (Portify byo.money, 2026-12-14) a browser `says` was handed to the server with no text, the server
+ * could judge only an API answer, and every such walk ended "partial" with its meaning never checked.
+ */
+export function readSays(args: Record<string, unknown>, scope: ParentNode | null): WalkOutcome {
+  if (typeof args.from === 'string' && args.from !== '') {
+    return { status: 'not_checked', evidence: { why: 'The server judges "says" from its own record.' } };
+  }
+  if (args.within || args.within_target) {
+    if (!scope) {
+      return { status: 'failed', evidence: { within: String(args.within ?? '') }, error: `There is no banner, card or section with "${String(args.within ?? '')}" on ${location.pathname}.` };
+    }
+    return saysText(spokenText(scope as Element), 'section');
+  }
+  const live = (sel: string) => Array.from(document.querySelectorAll(sel)).filter((s) => !s.closest('[data-walk-overlay]'));
+  const panel = live('[role=region][aria-label*="Porter" i], [role=dialog][aria-label*="Porter" i]');
+  if (panel.length > 0) return saysText(panel.map(spokenText).join('\n\n'), 'assistant');
+  const chrome = live('[data-porter-chrome]');
+  if (chrome.length > 0) return saysText(chrome.map(spokenText).join('\n\n'), 'assistant');
+  const main = document.querySelector('main') ?? document.body;
+  return saysText(spokenText(main), 'page');
+}
+
+function saysText(text: string, read: 'section' | 'assistant' | 'page'): WalkOutcome {
+  const trimmed = text.replace(/\n{3,}/g, '\n\n').trim();
+  if (trimmed === '') {
+    return { status: 'failed', evidence: { read }, error: 'There is no text to judge: the place it reads is empty.' };
+  }
+  return { status: 'not_checked', evidence: { why: 'The server judges "says".', read, says_text: trimmed.slice(0, SAYS_TEXT_MAX) } };
+}
+
 /** `expect a11y`: the basic faults a screen-reader or keyboard user meets first. Each names its element. */
 export function readA11y(root: ParentNode | null): Reading {
   const scope = root ?? document;

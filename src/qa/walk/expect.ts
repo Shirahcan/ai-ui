@@ -12,7 +12,7 @@
  *    every text it showed and how long it showed.
  */
 import { missing } from './actions';
-import { pageHealthy, quick, readA11y, readCount, readFirstPerson, readFocus, readMoney, readOrder, readReachable, stable } from './checks';
+import { pageHealthy, quick, readA11y, readCount, readFirstPerson, readFocus, readMoney, readOrder, readReachable, readSays, stable } from './checks';
 import { consoleErrors } from './capture';
 import { duration, since as journalSince, type JournalEntry } from './journal';
 import { loadingSeen } from './settle';
@@ -327,6 +327,8 @@ export async function expectTab(args: Record<string, unknown>, ctx: ExpectContex
   const what = String(args.what);
   const negated = Boolean(args.negated);
   if (what === 'value') return checkValue(args, ctx);
+  // Read here, judged on the server, which applies `not` itself (a meaning check is never an inverted pass).
+  if (what === 'says') return readSays(args, args.within || args.within_target ? scopeOf(args) : null);
   if (STATE.includes(what)) {
     const r = readState(what, args);
     if (r.holds === null) return r.unreadable ?? { status: 'failed', evidence: r.evidence, error: 'This could not be read.' };

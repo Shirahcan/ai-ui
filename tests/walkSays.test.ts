@@ -1,0 +1,67 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { readSays } from '../src/qa/walk/checks';
+
+afterEach(() => {
+  document.body.innerHTML = '';
+});
+
+const textOf = (out: ReturnType<typeof readSays>) => String(out.evidence?.says_text ?? '');
+
+describe('expect says in a browser walk (Portify byo.money, 2026-12-14)', () => {
+  it('sends the open assistant panel, not a brief card elsewhere on the page that states the same figures', () => {
+    document.body.innerHTML = `
+      <main>
+        <section data-porter-chrome aria-label="Porter's brief"><p>The brief: $1,000 collected.</p></section>
+        <div role="dialog" aria-label="Porter"><p>You have collected $1,000 and $900 is payable now.</p></div>
+      </main>`;
+
+    const out = readSays({ what: 'says', claim: 'collected' }, null);
+
+    expect(out.status).toBe('not_checked');
+    expect(out.evidence?.read).toBe('assistant');
+    expect(textOf(out)).toContain('$900 is payable now');
+    expect(textOf(out)).not.toContain('The brief');
+  });
+
+  it('reads the section the walk names', () => {
+    document.body.innerHTML = `<section id="brief"><p>$1,000 collected, $900 payable now.</p></section>`;
+
+    const out = readSays({ what: 'says', claim: 'x', within: "Porter's brief" }, document.getElementById('brief'));
+
+    expect(out.evidence?.read).toBe('section');
+    expect(textOf(out)).toContain('$900 payable now');
+  });
+
+  it('fails, naming it, when the named section is not on the page', () => {
+    const out = readSays({ what: 'says', claim: 'x', within: "Porter's brief" }, null);
+
+    expect(out.status).toBe('failed');
+    expect(out.error).toContain("Porter's brief");
+  });
+
+  it('never sends the walk banner as what the assistant said', () => {
+    document.body.innerHTML = `
+      <div data-walk-overlay><div role="dialog" aria-label="Porter walking">Porter is walking: step 3</div></div>
+      <main><p>The page itself.</p></main>`;
+
+    const out = readSays({ what: 'says', claim: 'x' }, null);
+
+    expect(out.evidence?.read).toBe('page');
+    expect(textOf(out)).not.toContain('Porter is walking');
+  });
+
+  it('sends nothing for a step that judges the server\'s own record', () => {
+    document.body.innerHTML = `<div role="dialog" aria-label="Porter"><p>Hello.</p></div>`;
+
+    const out = readSays({ what: 'says', claim: 'x', from: 'response:data.content' }, null);
+
+    expect(out.status).toBe('not_checked');
+    expect(out.evidence?.says_text).toBeUndefined();
+  });
+
+  it('fails when there is no text to judge', () => {
+    document.body.innerHTML = `<div role="dialog" aria-label="Porter"></div>`;
+
+    expect(readSays({ what: 'says', claim: 'x' }, null).status).toBe('failed');
+  });
+});
