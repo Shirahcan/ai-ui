@@ -283,10 +283,13 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
           setJournalStep(idx);
           // No step reads or acts on a page that is still starting up (plan walk-sync-journal 02): after a goto, a
           // reload, a switch of person or a click that navigated, the app says when this address is ready.
+          // Where a step's time goes (Portify 2026-12-15 benchmark): the waits before it, the step itself, the settle after.
+          const began = Date.now();
           const ready = await pageReady();
           // A page that has just loaded has settled for nobody yet: its own data requests belong to no step, so the
           // first step on it waits for every one of them (plan walk-sync-journal 04a: checks read the page ONCE).
           const fresh = ready.how !== 'timeout' && !pageSettled() ? await settle(null) : null;
+          const beforeMs = Date.now() - began;
           // A demo shows what it is about to act on: the ring moves there, a moment, then the click or the typing.
           const aimed = step.args.target;
           if (demo && ACTIONS.includes(step.verb) && Array.isArray(aimed) && aimed.length === 2) {
@@ -294,12 +297,14 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
             await new Promise((r) => setTimeout(r, SHOW_ACTION_MS));
           }
           if (startsWindow(step)) lastAction.current = Date.now();
+          const acted = Date.now();
           let ran: WalkOutcome = ready.how === 'timeout'
             ? { status: 'failed', evidence: { page: ready.path, waited_ms: ready.waited_ms, because: ready.because ?? [] },
                 error: `The page ${ready.path} never finished loading (waited ${Math.round(ready.waited_ms / 1000)} s${becauseText(ready)}), so this step was not taken.` }
             : fresh && !fresh.settled
               ? { status: 'failed', evidence: { page: location.pathname, waiting_on: fresh.waiting_on ?? [] }, error: notSettled(fresh) }
               : await runTabStep(step, { adapter, walk: current, since: lastAction.current });
+          ran = { ...ran, evidence: { ...ran.evidence, before_ms: beforeMs, act_ms: Date.now() - acted } };
           if (ready.how === 'app' && ran.status !== 'failed') ran = { ...ran, evidence: { ...ran.evidence, page_ready_ms: ready.waited_ms } };
           // ⚠ Taken the moment it is done, before the page settles: a click can carry the browser to another page (Pay
           // Now -> the checkout), and this page may unload before the record below is written. The next page then

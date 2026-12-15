@@ -161,6 +161,9 @@ async function takeTabStep(step: WalkStep, ctx: StepContext): Promise<WalkOutcom
           markSent(sentKey);
           ctx.adapter.navigate(path);
         }
+        // How long the move itself takes, apart from the waits around it (Portify 2026-12-15 benchmark: a goto's step
+        // took 11 s at the median while the page's own ready and settle took 1.5 s, and nothing said where the rest went).
+        const sent = Date.now();
         const arrived = await new Promise<boolean>((resolve) => {
           const end = Date.now() + 20000;
           const tick = () => (window.location.pathname === path.split('?')[0] ? resolve(true) : Date.now() > end ? resolve(false) : setTimeout(tick, 150));
@@ -172,10 +175,13 @@ async function takeTabStep(step: WalkStep, ctx: StepContext): Promise<WalkOutcom
         }
         // Arrived is not loaded (plan walk-sync-journal 02): an in-app move is done when the app says the page is
         // ready. A full load ends this page first; the next step then waits for ready on the new one.
+        const arrivedMs = Date.now() - sent;
         const ready = await pageReady();
+        // `arrived_ms`: the address changed; `loaded_ms`: the new page said it is ready. Named apart from the runtime's
+        // own `page_ready_ms` (the PREVIOUS page's ready, taken before every step), which used to overwrite this one.
         return ready.how === 'timeout'
-          ? { status: 'failed', evidence: { opened: path, waited_ms: ready.waited_ms, because: ready.because ?? [] }, error: `${path} opened but never finished loading (waited ${Math.round(ready.waited_ms / 1000)} s${becauseText(ready)}).` }
-          : { status: 'passed', evidence: { opened: path, ...(ready.how === 'app' ? { page_ready_ms: ready.waited_ms } : {}) } };
+          ? { status: 'failed', evidence: { opened: path, arrived_ms: arrivedMs, waited_ms: ready.waited_ms, because: ready.because ?? [] }, error: `${path} opened but never finished loading (waited ${Math.round(ready.waited_ms / 1000)} s${becauseText(ready)}).` }
+          : { status: 'passed', evidence: { opened: path, arrived_ms: arrivedMs, ...(ready.how === 'app' ? { loaded_ms: ready.waited_ms } : {}) } };
       }
       case 'click': {
         // `in "<words>"` / `in <role> "<name>"` (qa-kit 0.59.0): the container is found afresh on every look.
