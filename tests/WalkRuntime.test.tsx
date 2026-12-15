@@ -215,7 +215,8 @@ describe('WalkRuntime polling', () => {
     const live = vi.fn(async () => ({ walk: null, writing: null }));
     const second = { live, record: vi.fn(), stop: vi.fn(), specimen: vi.fn(), navigate: vi.fn(), whoAmI: () => null, actAs: vi.fn() } as unknown as WalkAdapter;
     const realNow = Date.now;
-    render(<WalkRuntime adapter={second} pollMs={50} idlePollMs={50} />);
+    // A long idle pace on purpose: a copy waiting on another's loop looks again at the walking pace, not the idle one.
+    render(<WalkRuntime adapter={second} pollMs={50} idlePollMs={60_000} />);
     await new Promise((r) => setTimeout(r, 150));
     expect(live).not.toHaveBeenCalled();
     // ...and takes the walk over once that holder has held it longer than any step can take (never a lock forever).

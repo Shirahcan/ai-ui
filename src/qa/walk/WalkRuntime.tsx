@@ -146,6 +146,8 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
   const alive = useRef(true);
   // Whether the last ask found something running (a tab walk, or Porter writing one): then ask often.
   const active = useRef(false);
+  // The last tick found another copy holding the walk loop: poll at the walking pace until it lets go.
+  const waitingOnLoop = useRef(false);
   // A demo (plan porter-walkthrough-demos 06a): the step it could not take ("walkId:idx") and why; Back's place.
   const demoMissed = useRef<string | null>(null);
   const [missing, setMissing] = useState<string | null>(null);
@@ -184,7 +186,14 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
   const tick = useCallback(async () => {
     // Held by a copy still mounted (this one included): wait. Held by one that unmounted mid-step: let it finish the
     // step, and take over only once it has held the loop longer than a step can take.
-    if (tabBusy && (liveCopies.has(tabBusy) || Date.now() - tabBusySince < TAKE_OVER_AFTER_MS)) return;
+    if (tabBusy && tabBusy !== me.current && (liveCopies.has(tabBusy) || Date.now() - tabBusySince < TAKE_OVER_AFTER_MS)) {
+      // Another copy holds the loop (the shell's, finishing the step that brought this page up): look again soon, not
+      // at the idle pace (2 minutes with live updates on), or the walk sits with no bar while nothing is happening.
+      waitingOnLoop.current = true;
+      return;
+    }
+    if (tabBusy === me.current) return;
+    waitingOnLoop.current = false;
     tabBusy = me.current;
     tabBusySince = Date.now();
     try {
@@ -298,7 +307,10 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
           // journey's "Pay Now", the checkout loaded, and the step ran again there, pressing the CHECKOUT's "Pay now"
           // with its default outcome; the journey came back "Confirming your payment" and the next check failed).
           // Overwritten by the full outcome below whenever the page stays.
-          if (ACTIONS.includes(step.verb) && ran.status === 'passed') {
+          // A `goto` too (2026-12-14, Portify /wa/<token>): a page outside the app shell takes the walk over with its own
+          // runtime, and without this it ran the goto AGAIN there, loading the page a second time and losing what the
+          // first load showed (`expect loading` failed on a page that had shown its spinner).
+          if ((ACTIONS.includes(step.verb) || step.verb === 'goto') && ran.status === 'passed') {
             remember(walkId, idx, { ...ran, evidence: { ...ran.evidence, page_left: true } });
           }
           // An action is done when the page has TAKEN it (plan walk-sync-journal 03): its requests answered, the app
@@ -442,7 +454,7 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
       await tick();
       // A nudge can overlap a running loop: only ever one timer pending.
       clearTimeout(timer);
-      if (alive.current) timer = setTimeout(loop, active.current ? pollMs : idlePollMs);
+      if (alive.current) timer = setTimeout(loop, active.current || waitingOnLoop.current ? pollMs : idlePollMs);
     };
     // A walk just started here, or the tab came back into view: ask now.
     const now = () => void loop();
