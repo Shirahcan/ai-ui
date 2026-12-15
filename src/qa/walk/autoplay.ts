@@ -27,7 +27,7 @@ const MOMENTARY = ['toast', 'request', 'not_console_errors'];
 const KEY = 'qa-walk:autoplay';
 
 /** Steps that only read, wait or keep a value: the page does nothing because of them. */
-const READS = ['expect', 'wait_for', 'save', 'look', 'watch', 'console', 'say'];
+const READS = ['expect', 'if', 'wait_for', 'save', 'look', 'watch', 'console', 'say'];
 
 /**
  * Whether this step starts a new "since" window for `expect request|toast|...` (Portify 2026-12-05). Only a step that
@@ -47,7 +47,8 @@ export function flows(steps: WalkStep[], idx: number): boolean {
   // The opening stretch: the server making the test data (a `call` included) and the start page. Mirrors the guided
   // run's setup (Portify GuidedRun::setupOf).
   if (steps.slice(0, idx + 1).every((s) => SETUP.includes(s.verb) || onServer(s))) return true;
-  if (step.verb === 'wait_for') return true;
+  // An `if` (qa-kit 0.60.0) only decides which steps come next: nothing for a person to watch.
+  if (step.verb === 'wait_for' || step.verb === 'if') return true;
   if (step.verb !== 'expect') return false;
   // By the check it really runs: `expect not console_errors` is `not_console_errors` (a bare `what` missed it once
   // walks moved to the one negation, so with autoplay off the console check waited for Next).

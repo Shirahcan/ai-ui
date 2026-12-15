@@ -237,6 +237,18 @@ async function takeTabStep(step: WalkStep, ctx: StepContext): Promise<WalkOutcom
       }
       case 'expect':
         return await expectTab(args, { walkId: ctx.walk.id, since: ctx.since, saved: ctx.walk.saved });
+      case 'if': {
+        // qa-kit 0.60.0 (owner 2026-12-15): the same check as `expect`, read once, never failing the walk. The server
+        // takes the branch from `condition` (QaWalk::record), so every engine branches the same way.
+        if (String(args.what) === 'says') {
+          return { status: 'failed', evidence: {}, error: 'An if cannot wait on a judged meaning check (says): use text, visible or another page check.' };
+        }
+        const out = await expectTab(args, { walkId: ctx.walk.id, since: ctx.since, saved: ctx.walk.saved });
+        return {
+          status: 'passed',
+          evidence: { ...out.evidence, condition: out.status === 'passed', ...(out.status !== 'passed' && out.error ? { did_not_hold: out.error } : {}) },
+        };
+      }
       // Read verbs (v1.86.0, Porter work sessions): they change nothing.
       case 'look':
         return look(args);
