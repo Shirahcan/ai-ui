@@ -44,18 +44,38 @@ describe('goto the page the tab is already on', () => {
     expect(stay.evidence?.reloaded).toBeUndefined();
   });
 
-  it('fails once, naming where the app went, when a goto it already sent lands elsewhere (Portify 2026-12-09: an hour-long redirect loop)', async () => {
+  it('fails once, naming where the app went, when a goto it already sent twice lands elsewhere (Portify 2026-12-09: an hour-long redirect loop)', async () => {
     let navigated = 0;
     const adapter = { navigate: () => { navigated += 1; } } as unknown as WalkAdapter;
     const billing = [step(1, 'goto', { path: '/consultant/settings/billing' })];
-    // The runtime on the page the app redirected to takes the same step again: this goto already sent the browser.
-    window.sessionStorage.setItem('qa-walk-goto:w:0', '1');
+    // The runtime on the page the app redirected to takes the same step again: this goto already sent the browser twice.
+    window.sessionStorage.setItem('qa-walk-goto:w:0', '2');
     const out = await runTabStep(billing[0]!, { adapter, walk: walkAt(billing, 0), since: 0 });
     expect(out.status).toBe('failed');
     expect(out.evidence).toMatchObject({ wanted: '/consultant/settings/billing', at: '/', redirected: true });
     expect(out.error).toContain('the app sent the browser to / instead');
     expect(navigated).toBe(0);
     expect(window.sessionStorage.getItem('qa-walk-goto:w:0')).toBeNull();
+  });
+
+  it('sends a goto again when a landing an earlier step started overtook its first send (Portify 2026-12-15: as {case}.consultant landed on the dashboard)', async () => {
+    let navigated = 0;
+    const adapter = {
+      navigate: (p: string) => {
+        navigated += 1;
+        window.history.pushState({}, '', p);
+      },
+    } as unknown as WalkAdapter;
+    const open = [step(1, 'goto', { path: '/consultant/cases/c1' })];
+    // Sent once, then the account switch's own load put the browser on the dashboard.
+    window.history.pushState({}, '', '/consultant/dashboard');
+    window.sessionStorage.setItem('qa-walk-goto:w:0', '1');
+    const out = await runTabStep(open[0]!, { adapter, walk: walkAt(open, 0), since: 0 });
+    expect(navigated).toBe(1);
+    expect(out.status).toBe('passed');
+    expect(out.evidence).toMatchObject({ opened: '/consultant/cases/c1' });
+    expect(window.sessionStorage.getItem('qa-walk-goto:w:0')).toBeNull();
+    window.history.pushState({}, '', '/');
   });
 
   it('forgets a sent goto once the browser is on its page', async () => {

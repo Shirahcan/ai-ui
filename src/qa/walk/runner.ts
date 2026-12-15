@@ -64,18 +64,26 @@ export function changedBehindThePage(walk: Walk): boolean {
   return false;
 }
 
-/** A goto this tab already sent the browser on, kept across the page load a redirect causes. */
-function sentOnce(key: string): boolean {
+/**
+ * How many times this goto already sent the browser on, kept across the page loads a redirect causes. A goto may send
+ * it TWICE before it fails: the first send can be overtaken by a landing an earlier step started (Portify 2026-12-15:
+ * `as {case}.consultant` switched the account, the switch's own load landed on /consultant/dashboard just after the
+ * goto navigated, and the goto failed as "redirected" on a page the consultant could open). A real redirect sends the
+ * browser off the page every time, so it still fails, one load later.
+ */
+const GOTO_SENDS = 2;
+
+function timesSent(key: string): number {
   try {
-    return window.sessionStorage.getItem(key) !== null;
+    return Number(window.sessionStorage.getItem(key) ?? 0) || 0;
   } catch {
-    return false;
+    return 0;
   }
 }
 
 function markSent(key: string): void {
   try {
-    window.sessionStorage.setItem(key, '1');
+    window.sessionStorage.setItem(key, String(timesSent(key) + 1));
   } catch {
     // No storage (a locked-down browser): the 20 s wait below still ends a redirect that keeps the runtime alive.
   }
@@ -143,10 +151,10 @@ async function takeTabStep(step: WalkStep, ctx: StepContext): Promise<WalkOutcom
         // ⚠ THE APP MAY SEND THE BROWSER ELSEWHERE (Portify 2026-12-09: a BYO consultant whose setup is unfinished opening
         // /consultant/settings/billing lands on /consultant/onboarding). When that redirect reloads the shell, the runtime
         // on the new page takes this same goto again, navigates again, is redirected again: the walk looped for an hour.
-        // The first attempt is marked for this walk step, so a second arrival off the page fails ONCE, naming where the
-        // app went, instead of navigating forever.
+        // Each attempt is counted for this walk step, so an arrival off the page after GOTO_SENDS of them fails ONCE,
+        // naming where the app went, instead of navigating forever.
         if (window.location.pathname !== wantPath) {
-          if (sentOnce(sentKey)) {
+          if (timesSent(sentKey) >= GOTO_SENDS) {
             forgetSent(sentKey);
             return { status: 'failed', evidence: { wanted: path, at: window.location.pathname, redirected: true }, error: redirectedText(path) };
           }
