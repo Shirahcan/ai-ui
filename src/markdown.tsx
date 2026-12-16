@@ -1,3 +1,4 @@
+import type React from 'react';
 import type { Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { remarkEmphasiseFigures } from './emphasiseFigures';
@@ -133,6 +134,28 @@ const FALLBACK: Required<MarkdownTheme> = {
  */
 export const assistantRemarkPlugins = [remarkGfm, remarkEmphasiseFigures];
 
+/**
+ * The product's in-app navigation (1.150.0, Portify owner 2026-12-16: "some links do a full page load instead of via
+ * the router"). An assistant's answer links to the product's own pages (a case, a check, a flow), and a plain `<a>`
+ * reloaded the whole app for each. A product registers its router once (Next: `router.push`); a same-origin path in an
+ * answer then moves through it. Unset, links behave as before.
+ */
+let navigator: ((path: string) => void) | null = null;
+
+export function setAssistantNavigator(navigate: ((path: string) => void) | null): void {
+  navigator = navigate;
+}
+
+/** A path inside this app ("/admin/qa/flows?flow=x"), not another site, a mail link or an in-page anchor. */
+export function isInAppPath(url: string): boolean {
+  return url.startsWith('/') && !url.startsWith('//');
+}
+
+/** A plain left click with no modifier: the only click an in-app link takes over (others open a new tab as usual). */
+function plainClick(e: React.MouseEvent<HTMLAnchorElement>): boolean {
+  return e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.defaultPrevented;
+}
+
 export function assistantMarkdownComponents(theme: MarkdownTheme = {}): Components {
   const t = { ...FALLBACK, ...theme };
 
@@ -152,6 +175,12 @@ export function assistantMarkdownComponents(theme: MarkdownTheme = {}): Componen
           href={url}
           target={isExternal ? '_blank' : undefined}
           rel={isExternal ? 'noopener noreferrer' : undefined}
+          onClick={(e) => {
+            if (navigator && isInAppPath(url) && plainClick(e)) {
+              e.preventDefault();
+              navigator(url);
+            }
+          }}
           className={t.link}
         >
           {children}
