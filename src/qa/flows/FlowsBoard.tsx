@@ -36,6 +36,9 @@ export interface FlowMenuItem {
 
 type Filter = 'mini' | 'journey' | 'mine';
 
+/** Flows whose checks name no suite yet, last on the board (the register's own "Not yet sorted"). */
+const UNSORTED = { key: 'suite:unsorted', title: 'Not yet sorted' };
+
 export function flowMenuItems(flow: FlowSummary, kind: FlowRunnerKind, adapter: FlowsAdapter, onOpen: (key: string) => void): FlowMenuItem[] {
   const closed = kind === 'tester' && !flow.state.open;
   const why = flow.state.paused ? 'Paused' : closed ? flowStateLabel(flow.state).label : undefined;
@@ -56,7 +59,24 @@ export function FlowsBoard({ flows, kind, adapter, onOpen, renderMenu }: FlowsBo
   const shown = flows.filter((f) => (filter === 'mine' ? f.claim?.mine === true : filter === 'journey' ? f.kind === 'journey' : f.kind !== 'journey'));
   // A tester sees their audiences first; everything else stays reachable below.
   const ordered = [...shown].sort((a, b) => Number(b.for_me) - Number(a.for_me));
-  const groups = Array.from(new Set(ordered.map((f) => f.audience))).map((audience) => ({ audience, flows: ordered.filter((f) => f.audience === audience) }));
+  // By the register's suites when the host says them (owner 2026-12-16: "flows and demos should use similar register's
+  // suites/groups on the left panel"), A to Z with "Not yet sorted" last; an older host groups by audience as before.
+  const bySuite = flows.some((f) => f.suite);
+  const groupOf = (f: FlowSummary): { key: string; title: string } =>
+    bySuite ? f.suite ?? UNSORTED : { key: f.audience, title: AUDIENCE_LABEL[f.audience] ?? f.audience };
+  const groups = Array.from(new Map(ordered.map((f) => [groupOf(f).key, groupOf(f)])).values())
+    .sort((a, b) => (bySuite ? Number(a.key === UNSORTED.key) - Number(b.key === UNSORTED.key) || a.title.localeCompare(b.title) : 0))
+    .map((g) => ({ ...g, flows: ordered.filter((f) => groupOf(f).key === g.key) }));
+  // Folded like the register's suites; one group (or a search for "mine") opens by itself.
+  const [opened, setOpened] = React.useState<Set<string>>(() => new Set());
+  const isOpen = (key: string) => groups.length === 1 || filter === 'mine' || opened.has(key);
+  const toggle = (key: string) =>
+    setOpened((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
   const filters: { key: Filter; label: string }[] = [
     { key: 'mini', label: 'Mini flows' },
     { key: 'journey', label: 'Journeys' },
@@ -89,11 +109,23 @@ export function FlowsBoard({ flows, kind, adapter, onOpen, renderMenu }: FlowsBo
       ) : null}
 
       {groups.map((g) => (
-        <section key={g.audience} aria-label={AUDIENCE_LABEL[g.audience] ?? g.audience}>
-          <h2 className="px-2 text-xs font-bold text-slate-500">
-            {AUDIENCE_LABEL[g.audience] ?? g.audience} <span className="font-normal">({g.flows.length})</span>
+        <section key={g.key} aria-label={g.title}>
+          <h2>
+            <button
+              type="button"
+              aria-expanded={isOpen(g.key)}
+              onClick={() => toggle(g.key)}
+              className="flex w-full items-center gap-2 rounded-2xl px-3 py-2 text-left outline-none hover:bg-white/80 focus-visible:ring-2 focus-visible:ring-[#4361EE]/40"
+            >
+              <span aria-hidden className={`w-3 shrink-0 text-xs text-slate-400 transition-transform ${isOpen(g.key) ? 'rotate-90' : ''}`}>▸</span>
+              <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-800">{g.title}</span>
+              <span className="shrink-0 text-xs tabular-nums text-slate-500">
+                {g.flows.length} {g.flows.length === 1 ? 'flow' : 'flows'}
+              </span>
+            </button>
           </h2>
-          <ul className="divide-y divide-slate-100">
+          {isOpen(g.key) ? (
+          <ul className="ml-5 divide-y divide-slate-100">
             {g.flows.map((f) => {
               const state = flowStateLabel(f.state);
 
@@ -105,6 +137,8 @@ export function FlowsBoard({ flows, kind, adapter, onOpen, renderMenu }: FlowsBo
                       <span className={`${pill} ${TONE[state.tone]}`}>{state.label}</span>
                       {f.claim?.mine ? <span className={`${pill} bg-[#4361EE]/10 text-[#4361EE]`}>Yours</span> : null}
                       {f.claim && !f.claim.mine ? <span className={`${pill} bg-slate-900/5 text-slate-600`}>Claimed</span> : null}
+                      {/* Grouped by suite, a row says whose story it is (the audience grouping said it in its heading). */}
+                      {bySuite ? <span className={`${pill} bg-slate-900/5 text-slate-600`}>For {(AUDIENCE_LABEL[f.audience] ?? f.audience).toLowerCase()}</span> : null}
                     </span>
                     {f.story ? <span className="mt-0.5 block text-sm text-slate-500">{f.story}</span> : null}
                     <span className="mt-1 block text-xs text-slate-500">
@@ -118,6 +152,7 @@ export function FlowsBoard({ flows, kind, adapter, onOpen, renderMenu }: FlowsBo
               );
             })}
           </ul>
+          ) : null}
         </section>
       ))}
     </div>

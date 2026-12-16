@@ -33,6 +33,8 @@ export interface FlowSummary {
   /** The tester takes this flow's audience (an author sees every flow as theirs). */
   for_me: boolean;
   claim: { mine: boolean; expires_at?: string | null } | null;
+  /** The register suite the flow sits in (1.149.0): the board groups by it as the register does. Absent: by audience. */
+  suite?: { key: string; title: string } | null;
 }
 
 export interface FlowSceneCheck {
