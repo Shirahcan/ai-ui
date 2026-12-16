@@ -22,6 +22,7 @@ export { FlowVerdictForm } from './walk/FlowVerdict';
 export type { FlowVerdictFormProps } from './walk/FlowVerdict';
 export type { FlowDetail, FlowMode, FlowRunRow, FlowRunnerKind, FlowScene, FlowSceneCheck, FlowsAdapter, FlowSize, FlowState, FlowSummary } from './flows/types';
 export { WalkRuntime, WALK_NUDGE_EVENT } from './walk/WalkRuntime';
+export { claimWalkHere, walkTabId } from './walk/tabLease';
 export { AssistRuntime } from './walk/AssistRuntime';
 export type { AssistRuntimeProps } from './walk/AssistRuntime';
 export type { AssistAdapter, AssistOutcome, AssistRun, AssistRunStatus, AssistStep, AssistSummary } from './walk/assist';

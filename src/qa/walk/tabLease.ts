@@ -1,0 +1,101 @@
+/**
+ * Which TAB drives a tab walk (owner 2026-12-16: "2 tabs are currently running the same walk ... it's not supposed to run
+ * on your browser"). The server binds a walk to a BROWSER (its walk-device id, shared by every tab, because an
+ * impersonation is the whole browser's), so every tab of that browser signed in as the tester used to take the same
+ * steps: each click twice, each request doubled, phone runs stepped at desktop width by a wide sibling tab.
+ *
+ * Now one tab holds the walk: the tab that started it (`claimWalkHere`, called where Play / Run is pressed), else the
+ * first to pick it up. It renews its hold on every tick; any other tab of the browser stays idle while the hold is
+ * fresh, and takes over only once the holder has gone quiet (closed, crashed) for longer than a step can take.
+ *
+ * The tab's id lives in sessionStorage, so it survives the full page loads a walk makes in that tab (switching person),
+ * while a second tab has its own.
+ */
+
+const TAB_KEY = 'qa-walk-tab';
+const LEASE = (walkId: string) => `qa-walk-driver:${walkId}`;
+/** The last claim by a Play press in this browser, for the walk the start returns a moment later. */
+const PENDING = 'qa-walk-driver:pending';
+/** Longer than any one step takes (settle waits 60 s at most), so a busy holder never loses the walk mid-step. */
+export const LEASE_STALE_MS = 90_000;
+
+let fallbackTab: string | null = null;
+
+/** This tab's id for walks, kept for the tab's life (full loads included). */
+export function walkTabId(): string {
+  try {
+    const kept = window.sessionStorage.getItem(TAB_KEY);
+    if (kept) return kept;
+    const made = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    window.sessionStorage.setItem(TAB_KEY, made);
+    return made;
+  } catch {
+    fallbackTab ??= `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    return fallbackTab;
+  }
+}
+
+interface Lease {
+  tab: string;
+  at: number;
+}
+
+function read(key: string): Lease | null {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return null;
+    const lease = JSON.parse(raw) as Lease;
+    return typeof lease?.tab === 'string' && typeof lease?.at === 'number' ? lease : null;
+  } catch {
+    return null;
+  }
+}
+
+function write(key: string, lease: Lease): void {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(lease));
+  } catch {
+    // Storage blocked: every tab then drives, as before; nothing better is possible without it.
+  }
+}
+
+/**
+ * Called where a walk is started in this tab (Play, Run, Walk it myself): the walk the server returns next is this tab's,
+ * whichever tab happens to ask the server first.
+ */
+export function claimWalkHere(): void {
+  write(PENDING, { tab: walkTabId(), at: Date.now() });
+}
+
+/**
+ * May this tab take `walkId`'s steps? True when it holds the walk, or nobody fresh does (then it takes it). A Play press
+ * in another tab within the stale window wins a walk nobody holds yet.
+ */
+export function driveWalkHere(walkId: string, now: number = Date.now()): boolean {
+  const me = walkTabId();
+  const held = read(LEASE(walkId));
+  if (held && held.tab !== me && now - held.at < LEASE_STALE_MS) return false;
+  if (!held) {
+    const pending = read(PENDING);
+    if (pending && pending.tab !== me && now - pending.at < LEASE_STALE_MS) return false;
+  }
+  write(LEASE(walkId), { tab: me, at: now });
+  return true;
+}
+
+/** The walk ended: nobody holds it now (and the next start is claimed afresh). */
+export function releaseWalk(walkId: string): void {
+  try {
+    const held = read(LEASE(walkId));
+    if (held?.tab === walkTabId()) window.localStorage.removeItem(LEASE(walkId));
+    const pending = read(PENDING);
+    if (pending?.tab === walkTabId()) window.localStorage.removeItem(PENDING);
+  } catch {
+    // Nothing held.
+  }
+}
+
+/** Take the walk into this tab now ("Run it here"), over a holder that is still alive. */
+export function takeWalkHere(walkId: string): void {
+  write(LEASE(walkId), { tab: walkTabId(), at: Date.now() });
+}

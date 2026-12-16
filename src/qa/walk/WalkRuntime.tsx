@@ -19,6 +19,7 @@ import { captionCount, captionsUpTo, demoWaits, highlight, scenarioAt } from './
 import { hush, narrate, readingMs, soundBlocked, spokenText, type Narration } from './narrate';
 import { onServer } from './types';
 import { currentViewport, stepViewports, takenHere } from './viewport';
+import { driveWalkHere, releaseWalk, takeWalkHere } from './tabLease';
 import type { Walk, WalkAdapter, WalkOutcome, WalkTarget, WalkWriting } from './types';
 
 /** In a demo, how long the ring sits on what Porter is about to click or type into before it does (so it is seen). */
@@ -182,6 +183,9 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
   const lookBackRef = useRef<number | null>(null);
   // This copy's claim on the tab's one walk loop (tabBusy).
   const me = useRef<symbol>(Symbol('walk-runtime'));
+  // The live walk is driven by another tab of this browser (tabLease): this tab shows a note and takes nothing.
+  const [drivenElsewhere, setDrivenElsewhere] = useState(false);
+  const liveWalkId = useRef<string | null>(null);
 
   const tick = useCallback(async () => {
     // Held by a copy still mounted (this one included): wait. Held by one that unmounted mid-step: let it finish the
@@ -206,14 +210,25 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
         const ended = liveTabWalk.current;
         liveTabWalk.current = null;
         forgetWalk(ended);
+        releaseWalk(ended);
         // A batch's next walk already in this tab switches people itself: leave only when nothing follows.
         if (!w || w.engine !== 'tab' || !LIVE.includes(w.status)) await adapter.leave?.();
       }
       if (!w || w.engine !== 'tab') {
         setPhase((p) => (p === 'ended' ? p : live.writing ? 'writing' : 'idle'));
         if (w === null) setWalk((prev) => (prev && LIVE.includes(prev.status) ? null : prev));
+        setDrivenElsewhere(false);
         return;
       }
+      // Another tab of this browser drives this walk (owner 2026-12-16): this tab takes no step, switches no person, and
+      // says so, so two tabs never click the same thing twice.
+      if (LIVE.includes(w.status) && !driveWalkHere(w.id)) {
+        liveWalkId.current = w.id;
+        setDrivenElsewhere(true);
+        waitingOnLoop.current = true;
+        return;
+      }
+      setDrivenElsewhere(false);
       setWalk(w);
       setHidden(false);
       liveTabWalk.current = w.id;
@@ -661,6 +676,28 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
     return () => window.removeEventListener('keydown', onKey);
   }, [isDemo, hidden]);
 
+  if (drivenElsewhere && typeof document !== 'undefined') {
+    // Another tab of this browser drives the live walk: say so, and let the tester move it here on purpose.
+    return createPortal(
+      <div role="status" className="fixed bottom-4 left-4 z-[70] flex items-center gap-3 rounded-full border border-white bg-white/90 px-4 py-2 text-xs text-slate-600 shadow-lg backdrop-blur-xl">
+        <span>A walk is running in another tab of this browser.</span>
+        <button
+          type="button"
+          onClick={() => {
+            if (!liveWalkId.current) return;
+            takeWalkHere(liveWalkId.current);
+            setDrivenElsewhere(false);
+            window.dispatchEvent(new Event(WALK_NUDGE_EVENT));
+          }}
+          className="whitespace-nowrap rounded-full px-3 py-1 font-medium text-[#4361EE] outline-none hover:bg-[#4361EE]/10 focus-visible:ring-2 focus-visible:ring-[#4361EE]/40"
+        >
+          Run it here
+        </button>
+      </div>,
+      document.body,
+    );
+  }
+
   if (hidden || (phase === 'idle' && !walk && !writing) || typeof document === 'undefined') return null;
 
   const title = (key: string) => adapter.titleOf?.(key) ?? key;
@@ -672,6 +709,7 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
     setNote(findingId ? 'A finding was filed with your words.' : null);
     liveTabWalk.current = null;
     forgetWalk(ended.id);
+    releaseWalk(ended.id);
     void adapter.leave?.();
   };
   const step = walk ? walk.steps[walk.cursor] : undefined;
