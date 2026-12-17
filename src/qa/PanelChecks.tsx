@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { AtomicStrip } from './AtomicStrip';
 import { GeneratedBadge } from '../work/GeneratedBadge';
 import { BehaviourCheck, walkEnding } from './BehaviourCheck';
-import { checkState, isAtomicChild, shareFor, type RegisterNode, type RegisterPhase } from './types';
+import { checkState, isAtomicChild, isPersonPhase, shareFor, type RegisterNode, type RegisterPhase } from './types';
 
 type Child = RegisterNode['children'][number];
 
@@ -197,21 +197,27 @@ export function CheckRow({ check, phase }: { check: Child; phase: RegisterPhase 
   const dev = check.tested === true;
   const state = checkState(phase, dev, check.ux_tested ?? null, check.overseer_tested ?? null);
   const mine = state.mine;
+  // A walked page check (role, loading, empty, error) says how its last walk ENDED, as a behaviour check does
+  // (2026-12-17, tester Lanre: "after doing them... rather than pass or fail it still says not tested yet"). This row
+  // read only the pass, so a failed or stopped page walk left it at "Not tested yet".
+  const ended = check.excluded || isPersonPhase(phase) ? null : walkEnding(check.last_walk, dev);
   const word = check.excluded
     ? 'Not tested here'
-    : phase === 'dev' && !dev && check.runnable === false
-      ? 'Porter cannot run this yet'
-      : state.word;
+    : ended
+      ? ended.word
+      : phase === 'dev' && !dev && check.runnable === false
+        ? 'Porter cannot run this yet'
+        : state.word;
 
   return (
     <>
-      <span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-full ${check.excluded ? 'bg-slate-300' : mine ? 'bg-[#4361EE]' : 'border border-slate-300 bg-white'}`} />
+      <span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-full ${check.excluded ? 'bg-slate-300' : ended ? ended.dot : mine ? 'bg-[#4361EE]' : 'border border-slate-300 bg-white'}`} />
       <span className="min-w-0 flex-1">
         <span className="block text-sm text-slate-700">{check.title}</span>
         {check.source === 'generated' ? <span className="mt-0.5 block"><GeneratedBadge state={check.review_state} /></span> : null}
         {check.description && <span className="block text-xs leading-relaxed text-slate-500">{check.description}</span>}
       </span>
-      <span className="shrink-0 text-xs text-slate-500">{word}</span>
+      <span className={`shrink-0 text-xs ${ended ? ended.tone : 'text-slate-500'}`} title={ended?.why ?? undefined}>{word}</span>
     </>
   );
 }

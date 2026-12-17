@@ -1,0 +1,52 @@
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { CheckRow, type RegisterNode } from '../src/qa';
+
+type Child = RegisterNode['children'][number];
+
+/**
+ * 2026-12-17, tester Lanre: "after doing them... rather than pass or fail it still says not tested yet". A walked page
+ * check (role, loading, empty, error) is a plain row, and the row read only the pass: a failed or stopped page walk
+ * left it at "Not tested yet". It now says how the last walk ended, as a behaviour check does.
+ */
+const pageCheck = (over: Partial<Child>): Child => ({
+  key: 'page:/affiliate/apply#state:error', title: 'Shows an error it can recover from', excluded: null, level: 'atomic',
+  kind: 'page_state', tested: false, ux_tested: null, runnable: true, ...over,
+} as Child);
+
+function rowFor(check: Child, phase: 'dev' | 'ux' = 'dev'): void {
+  render(<ul><li><CheckRow check={check} phase={phase} /></li></ul>);
+}
+
+describe('CheckRow and the last walk', () => {
+  it('says a failed page walk failed, at which step', () => {
+    rowFor(pageCheck({ last_walk: { status: 'failed', step: 4, steps: 9, at: null, why: 'Expected text not found' } }));
+
+    expect(screen.getByText('Failed at step 4 of 9')).toBeTruthy();
+    expect(screen.queryByText('Not tested yet')).toBeNull();
+  });
+
+  it('says a stopped page walk stopped', () => {
+    rowFor(pageCheck({ last_walk: { status: 'stopped', step: 2, steps: 7, at: null, why: null } }));
+
+    expect(screen.getByText('Stopped at step 2 of 7')).toBeTruthy();
+  });
+
+  it('keeps a pass a pass, and says a later failure is news', () => {
+    rowFor(pageCheck({ tested: true, last_walk: { status: 'failed', step: 3, steps: 5, at: null, why: null } }));
+
+    expect(screen.getByText('Passed before; last walk failed at step 3 of 5')).toBeTruthy();
+  });
+
+  it('reads "Not tested yet" only when no walk ended', () => {
+    rowFor(pageCheck({ last_walk: null }));
+
+    expect(screen.getByText('Not tested yet')).toBeTruthy();
+  });
+
+  it('shows a UI/UX tester their own phase, not the developers\' walk', () => {
+    rowFor(pageCheck({ tested: true, ux_tested: false, last_walk: { status: 'failed', step: 1, steps: 4, at: null, why: null } }), 'ux');
+
+    expect(screen.getByText('Ready to try')).toBeTruthy();
+  });
+});
