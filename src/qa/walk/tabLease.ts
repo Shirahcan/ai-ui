@@ -83,6 +83,20 @@ export function driveWalkHere(walkId: string, now: number = Date.now()): boolean
   return true;
 }
 
+/** How often a holding tab renews its claim, well inside {@link LEASE_STALE_MS}. */
+export const LEASE_RENEW_MS = 15_000;
+
+/**
+ * Renew this tab's claim on `walkId` if it holds it (2026-12-17, Portify: the holder renewed only when it polled, and a
+ * live walk's poll can be 120 s, or a long server step longer, so an idle second tab of the same browser read the hold
+ * as stale after 90 s and took the next steps: screenshots alternated between two window sizes and a typed reason
+ * vanished). The runtime calls this on a timer while it holds a live walk, so only a closed or crashed tab goes quiet.
+ */
+export function renewWalk(walkId: string, now: number = Date.now()): void {
+  const held = read(LEASE(walkId));
+  if (held && held.tab === walkTabId()) write(LEASE(walkId), { tab: held.tab, at: now });
+}
+
 /** The walk ended: nobody holds it now (and the next start is claimed afresh). */
 export function releaseWalk(walkId: string): void {
   try {

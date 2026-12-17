@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { LEASE_STALE_MS, claimWalkHere, driveWalkHere, releaseWalk, takeWalkHere, walkTabId } from '../src/qa/walk/tabLease';
+import { LEASE_STALE_MS, claimWalkHere, driveWalkHere, releaseWalk, renewWalk, takeWalkHere, walkTabId } from '../src/qa/walk/tabLease';
 
 /** Another tab of the same browser: same localStorage, its own sessionStorage tab id. */
 function asOtherTab<T>(fn: () => T): T {
@@ -33,6 +33,16 @@ describe('walk tab lease (owner 2026-12-16: one tab drives a walk)', () => {
     expect(driveWalkHere('w1', 1000)).toBe(true);
     expect(asOtherTab(() => driveWalkHere('w1', 1000 + LEASE_STALE_MS + 1))).toBe(true);
     expect(driveWalkHere('w1', 1000 + LEASE_STALE_MS + 2)).toBe(false);
+  });
+
+  it('a holder that keeps renewing keeps the walk through a long step, and renewing never steals it', () => {
+    // 2026-12-17: the holder renewed only when it polled (120 s apart), so a second tab took steps after 90 s.
+    expect(driveWalkHere('w1', 1000)).toBe(true);
+    renewWalk('w1', 1000 + LEASE_STALE_MS - 10);
+    expect(asOtherTab(() => driveWalkHere('w1', 1000 + LEASE_STALE_MS + 1))).toBe(false);
+    // Another tab renewing a walk it does not hold changes nothing.
+    asOtherTab(() => renewWalk('w1', 1000 + 3 * LEASE_STALE_MS));
+    expect(asOtherTab(() => driveWalkHere('w1', 1000 + 2 * LEASE_STALE_MS))).toBe(true);
   });
 
   it('gives a walk nobody holds yet to the tab that pressed Play', () => {

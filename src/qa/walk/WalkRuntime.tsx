@@ -19,7 +19,7 @@ import { captionCount, captionsUpTo, demoWaits, highlight, scenarioAt } from './
 import { hush, narrate, readingMs, soundBlocked, spokenText, type Narration } from './narrate';
 import { onServer } from './types';
 import { currentViewport, stepViewports, takenHere } from './viewport';
-import { driveWalkHere, releaseWalk, takeWalkHere } from './tabLease';
+import { driveWalkHere, LEASE_RENEW_MS, releaseWalk, renewWalk, takeWalkHere } from './tabLease';
 import type { Walk, WalkAdapter, WalkOutcome, WalkTarget, WalkWriting } from './types';
 
 /** In a demo, how long the ring sits on what Porter is about to click or type into before it does (so it is seen). */
@@ -144,6 +144,15 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
   const lastAction = useRef(0);
   // The tab walk this tab was taking, so its end is noticed even when the server ended it.
   const liveTabWalk = useRef<string | null>(null);
+  // The hold on that walk is renewed on its own beat, not only when the runtime asks the server (a live walk's ask can
+  // be 120 s apart, and a long step longer): otherwise a second tab of this browser read the hold as stale and took
+  // steps too (2026-12-17). A tab that is closed or has crashed stops renewing, and only then is the walk taken over.
+  useEffect(() => {
+    const beat = window.setInterval(() => {
+      if (liveTabWalk.current) renewWalk(liveTabWalk.current);
+    }, LEASE_RENEW_MS);
+    return () => window.clearInterval(beat);
+  }, []);
   const alive = useRef(true);
   // Whether the last ask found something running (a tab walk, or Porter writing one): then ask often.
   const active = useRef(false);
