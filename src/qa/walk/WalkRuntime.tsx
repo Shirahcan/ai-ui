@@ -19,7 +19,7 @@ import { captionCount, captionsUpTo, demoWaits, highlight, scenarioAt } from './
 import { hush, narrate, readingMs, soundBlocked, spokenText, type Narration } from './narrate';
 import { onServer } from './types';
 import { currentViewport, stepViewports, takenHere } from './viewport';
-import { driveWalkHere, LEASE_RENEW_MS, releaseWalk, renewWalk, takeWalkHere } from './tabLease';
+import { driveWalkHere, LEASE_RENEW_MS, releaseWalk, renewWalk, tabAlive, takeWalkHere } from './tabLease';
 import type { Walk, WalkAdapter, WalkOutcome, WalkTarget, WalkWriting } from './types';
 
 /** In a demo, how long the ring sits on what Porter is about to click or type into before it does (so it is seen). */
@@ -148,9 +148,14 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
   // be 120 s apart, and a long step longer): otherwise a second tab of this browser read the hold as stale and took
   // steps too (2026-12-17). A tab that is closed or has crashed stops renewing, and only then is the walk taken over.
   useEffect(() => {
+    // This tab is open: its claims (a Play press, a held walk) stand while it beats, whatever the server is doing.
+    tabAlive();
     const beat = window.setInterval(() => {
+      tabAlive();
       if (liveTabWalk.current) renewWalk(liveTabWalk.current);
     }, LEASE_RENEW_MS);
+    // No "pagehide" release: a walk's own person switch is a full page load in this same tab, and must not free its claim.
+    // A closed tab's beat simply ages out (TAB_GONE_MS).
     return () => window.clearInterval(beat);
   }, []);
   const alive = useRef(true);

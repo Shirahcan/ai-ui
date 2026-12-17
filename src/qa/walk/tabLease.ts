@@ -67,18 +67,39 @@ export function claimWalkHere(): void {
   write(PENDING, { tab: walkTabId(), at: Date.now() });
 }
 
+/** Every open tab says it is alive on this beat; a tab that stops (closed, crashed) is gone after {@link TAB_GONE_MS}. */
+const ALIVE = (tab: string) => `qa-walk-tab-alive:${tab}`;
+export const TAB_GONE_MS = 45_000;
+
 /**
- * May this tab take `walkId`'s steps? True when it holds the walk, or nobody fresh does (then it takes it). A Play press
- * in another tab within the stale window wins a walk nobody holds yet.
+ * This tab is open (called on the runtime's beat, whether or not it is driving). A claim belongs to a TAB, and a tab that
+ * is still open keeps its claim however long the walk's server steps take (2026-12-17, the test box: a walk started in
+ * one tab ran ~100 s of server steps before its first browser step; the start's claim aged past the stale window, and
+ * an idle second tab of the same browser took the `as` step and switched person under it).
+ */
+export function tabAlive(now: number = Date.now()): void {
+  write(ALIVE(walkTabId()), { tab: walkTabId(), at: now });
+}
+
+function stillOpen(tab: string, now: number): boolean {
+  const beat = read(ALIVE(tab));
+  return beat !== null && now - beat.at < TAB_GONE_MS;
+}
+
+/** A claim by another tab that still counts: recent, or its tab is still open. */
+function claimedElsewhere(lease: Lease | null, me: string, now: number): boolean {
+  return lease !== null && lease.tab !== me && (now - lease.at < LEASE_STALE_MS || stillOpen(lease.tab, now));
+}
+
+/**
+ * May this tab take `walkId`'s steps? True when it holds the walk, or nobody else does (then it takes it). A Play press
+ * in another tab wins a walk nobody holds yet, for as long as that tab stays open.
  */
 export function driveWalkHere(walkId: string, now: number = Date.now()): boolean {
   const me = walkTabId();
   const held = read(LEASE(walkId));
-  if (held && held.tab !== me && now - held.at < LEASE_STALE_MS) return false;
-  if (!held) {
-    const pending = read(PENDING);
-    if (pending && pending.tab !== me && now - pending.at < LEASE_STALE_MS) return false;
-  }
+  if (claimedElsewhere(held, me, now)) return false;
+  if (!held && claimedElsewhere(read(PENDING), me, now)) return false;
   write(LEASE(walkId), { tab: me, at: now });
   return true;
 }

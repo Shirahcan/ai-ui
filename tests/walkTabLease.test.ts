@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { LEASE_STALE_MS, claimWalkHere, driveWalkHere, releaseWalk, renewWalk, takeWalkHere, walkTabId } from '../src/qa/walk/tabLease';
+import { LEASE_STALE_MS, TAB_GONE_MS, claimWalkHere, driveWalkHere, releaseWalk, renewWalk, tabAlive, takeWalkHere, walkTabId } from '../src/qa/walk/tabLease';
 
 /** Another tab of the same browser: same localStorage, its own sessionStorage tab id. */
 function asOtherTab<T>(fn: () => T): T {
@@ -49,6 +49,25 @@ describe('walk tab lease (owner 2026-12-16: one tab drives a walk)', () => {
     asOtherTab(() => claimWalkHere());
     expect(driveWalkHere('w2')).toBe(false);
     expect(asOtherTab(() => driveWalkHere('w2'))).toBe(true);
+  });
+
+  it('a Play press holds the walk while its tab stays open, however long the server steps take', () => {
+    // 2026-12-17, the test box: the start's claim aged past 90 s during ~100 s of server steps, and an idle second tab
+    // took the `as` step and switched person under the tab that pressed Play.
+    asOtherTab(() => tabAlive(1000));
+    vi.spyOn(Date, 'now').mockReturnValue(1000);
+    asOtherTab(() => claimWalkHere());
+    vi.restoreAllMocks();
+    asOtherTab(() => tabAlive(1000 + LEASE_STALE_MS));
+    expect(driveWalkHere('w4', 1000 + LEASE_STALE_MS + 15_000)).toBe(false);
+    // Once that tab is closed (it stops beating), the walk is free.
+    expect(driveWalkHere('w4', 1000 + LEASE_STALE_MS + TAB_GONE_MS + 1)).toBe(true);
+  });
+
+  it('a holder whose tab is still open keeps the walk even when a renewal was missed', () => {
+    expect(driveWalkHere('w5', 1000)).toBe(true);
+    tabAlive(1000 + LEASE_STALE_MS);
+    expect(asOtherTab(() => driveWalkHere('w5', 1000 + LEASE_STALE_MS + 5))).toBe(false);
   });
 
   it('moves the walk on "Run it here", and frees it when it ends', () => {
