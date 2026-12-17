@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { installCapture, forgetWalk } from './capture';
+import { installCapture, forgetWalk, earlyCaptureWalk, confirmEarlyCapture } from './capture';
 import { setJournalStep } from './journal';
 import { becauseText, pageReady } from './pageLoad';
 import { notSettled, pageSettled, settle } from './settle';
@@ -205,6 +205,13 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
       active.current = live.writing?.state === 'writing' || (live.walk !== null && LIVE.includes(live.walk.status));
       setWriting(live.writing);
       const w = live.walk;
+      // A walk the capture took up as the page loaded (a kept slow / offline mode): kept only if it is still live in
+      // this tab; otherwise forgotten now, so a stale mode never holds the tab offline.
+      const early = earlyCaptureWalk();
+      if (early) {
+        if (w && w.id === early && w.engine === 'tab' && LIVE.includes(w.status) && driveWalkHere(w.id)) confirmEarlyCapture();
+        else forgetWalk(early);
+      }
       if (liveTabWalk.current && (!w || w.id !== liveTabWalk.current)) {
         // The walk this tab was taking ended elsewhere (the server's step failed, a stop): leave it the same way.
         const ended = liveTabWalk.current;

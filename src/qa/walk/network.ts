@@ -12,7 +12,26 @@ let current: NetworkMode | null = null;
 /** The walk this tab is taking now ({@link networkOwner}); a kept mode applies only to the walk that set it. */
 let owner: string | null = null;
 
-type Kept = NetworkMode & { walk?: string | null };
+type Kept = NetworkMode & { walk?: string | null; at?: number };
+
+/** How long a kept mode may shape a page load before the runtime has confirmed its walk is still live. */
+export const KEPT_EARLY_MS = 30 * 60 * 1000;
+
+/**
+ * The walk a page load should shape from its FIRST request (2026-12-17, Portify: after a full page load the runtime
+ * adopted the walk only after its own read, so the page's first requests went out on a normal connection and an
+ * `offline` / `slow` page check never saw its error or loading state). A kept slow or offline mode set recently, else
+ * null. The runtime forgets it at once if that walk is not live in this tab ({@link forgetNetwork}).
+ */
+export function keptShapedWalk(now: number = Date.now()): string | null {
+  try {
+    const kept = JSON.parse(sessionStorage.getItem(KEY) ?? 'null') as Kept | null;
+    if (!kept || kept.mode === 'normal' || !kept.walk || typeof kept.at !== 'number') return null;
+    return now - kept.at < KEPT_EARLY_MS ? kept.walk : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * ⚠ The mode belongs to ONE walk (2026-12-14, Portify): an `offline` walk stopped from elsewhere never ran its
@@ -35,7 +54,7 @@ export function networkOwner(walk: string | null): void {
 export function setNetwork(next: NetworkMode): void {
   current = next.mode === 'normal' ? null : next;
   try {
-    if (current) sessionStorage.setItem(KEY, JSON.stringify({ ...current, walk: owner } satisfies Kept));
+    if (current) sessionStorage.setItem(KEY, JSON.stringify({ ...current, walk: owner, at: Date.now() } satisfies Kept));
     else sessionStorage.removeItem(KEY);
   } catch {
     // storage blocked: the mode holds until this page goes

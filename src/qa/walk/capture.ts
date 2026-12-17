@@ -5,7 +5,7 @@
  * reload an impersonation does.
  */
 import { begin, closeJournal, end, openJournal, update } from './journal';
-import { delay, forgetNetwork, isAppNavigation, network, networkOwner, offlineError } from './network';
+import { delay, forgetNetwork, isAppNavigation, keptShapedWalk, network, networkOwner, offlineError } from './network';
 import { watchShifts } from './checks';
 import { recordLoad } from './pageLoad';
 import { watchCode } from './settle';
@@ -349,8 +349,36 @@ export function forgetWalk(id: string): void {
   }
   closeJournal(id);
   forgetNetwork();
+  if (early === id) early = null;
   if (walkId === id) {
     walkId = null;
     networkOwner(null);
+  }
+}
+
+/**
+ * ⚠ SHAPED FROM THE FIRST REQUEST AFTER A PAGE LOAD (2026-12-17, Portify: a walk went `network offline`, then a link
+ * that loads a whole page; the runtime installed the capture only after reading its walk, so the page's own first
+ * requests went out normally and the page check never saw its error state). A recent slow or offline mode kept for a
+ * walk installs the capture as this module loads, before any page code runs. The runtime confirms the walk on its first
+ * read and forgets it at once if it is not live here ({@link earlyCaptureWalk}), so a stale mode never holds a tab.
+ */
+let early: string | null = null;
+
+/** The walk the capture was installed for as the page loaded, until the runtime has confirmed or forgotten it. */
+export function earlyCaptureWalk(): string | null {
+  return early;
+}
+
+/** The runtime has confirmed the early walk is live here: nothing more to settle. */
+export function confirmEarlyCapture(): void {
+  early = null;
+}
+
+if (typeof window !== 'undefined') {
+  const kept = keptShapedWalk();
+  if (kept) {
+    early = kept;
+    installCapture(kept);
   }
 }
