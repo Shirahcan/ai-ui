@@ -200,6 +200,20 @@ describe('settle and lazily mounted work', () => {
     expect(stuck.waiting_on?.some((w) => /^the tab was frozen for [1-9]\d* s \(a long task on the page\)$/.test(w))).toBe(true);
   });
 
+  it('gives the page its own quiet beat after a request slower than the bound answers (2026-12-18)', async () => {
+    const { journal, settle } = await fresh('w-slow-answer');
+    const msg = document.getElementById('msg')!;
+    const req = journal.begin('request', { data: { method: 'POST', path: '/api/channels/linkedin_post' } });
+    // The model call answers after the plain bound has passed, and the page then draws the answer for a moment.
+    setTimeout(() => {
+      journal.end(req, Date.now(), { data: { status: 200 } });
+      let n = 0;
+      const drawing = setInterval(() => { msg.textContent = `LinkedIn post ${n++}`; if (n > 5) clearInterval(drawing); }, 30);
+    }, 700);
+    const done = await settle.settle(4, { quietMs: 100, bound: 500, boundWhileSending: 3000 });
+    expect(done.settled).toBe(true);
+  });
+
   it('in a hidden tab, counts the late checks as time, so a step never waits forever (2026-12-17)', async () => {
     const { journal, settle } = await fresh('w-hidden');
     Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });

@@ -219,6 +219,7 @@ export function settle(step: number | null, options: SettleOptions = {}): Promis
   // step waited forever in a tab the tester had switched away from (2026-12-17: a demo's "Draft with Porter" click
   // never finished, its draft long done). Hidden time counts as time; the next tick that comes settles it or fails it.
   let lastTick = started;
+  let lastBusy = started;
   let frozen = 0;
   let longestFreeze = 0;
   const hidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
@@ -247,7 +248,15 @@ export function settle(step: number | null, options: SettleOptions = {}): Promis
         finish({ settled: true, waited_ms: now - started });
         return;
       }
-      if (now - started - frozen >= (sending.length > 0 || code.length > 0 ? boundSending : bound)) {
+      // The page gets its own bound to go quiet AFTER the last request answers. Measured from the step's start, a request
+      // that took longer than the bound failed the step the instant it answered, blamed on the page redrawing its answer
+      // (2026-12-18: "Draft with Porter" answered at ~35 s and the step failed with "the page keeps changing").
+      if (sending.length > 0 || code.length > 0) {
+        lastBusy = now;
+      }
+      const busySpan = Math.max(0, lastBusy - started);
+      const limit = sending.length > 0 || code.length > 0 ? boundSending : Math.max(bound, Math.min(boundSending, busySpan) + bound);
+      if (now - started - frozen >= limit) {
         const waiting: string[] = sending.map(describe);
         if (longestFreeze > 0) waiting.push(`the tab was frozen for ${Math.round(longestFreeze / 1000)} s (a long task on the page)`);
         if (!idle) waiting.push('the app is still loading or saving');
