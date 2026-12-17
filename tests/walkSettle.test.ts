@@ -199,6 +199,25 @@ describe('settle and lazily mounted work', () => {
     // At least the 1.2 s held; a loaded test machine can stretch it, so the figure is read, not pinned.
     expect(stuck.waiting_on?.some((w) => /^the tab was frozen for [1-9]\d* s \(a long task on the page\)$/.test(w))).toBe(true);
   });
+
+  it('in a hidden tab, counts the late checks as time, so a step never waits forever (2026-12-17)', async () => {
+    const { journal, settle } = await fresh('w-hidden');
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    try {
+      journal.begin('request', { data: { method: 'POST', path: '/api/draft' } }); // never answers
+      // Chrome throttles a background tab: each check comes more than a second late. Held here by a busy loop.
+      const throttle = setInterval(() => {
+        const until = Date.now() + 1100;
+        while (Date.now() < until) { /* throttled */ }
+      }, 10);
+      const stuck = await settle.settle(4, { quietMs: 50, bound: 300, boundWhileSending: 1500 });
+      clearInterval(throttle);
+      expect(stuck.settled).toBe(false);
+      expect(stuck.waiting_on?.some((w) => /frozen/.test(w))).toBe(false);
+    } finally {
+      Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+    }
+  });
 });
 
 describe('wait_for delay (qa-kit 0.44.0)', () => {

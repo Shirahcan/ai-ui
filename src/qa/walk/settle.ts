@@ -214,9 +214,14 @@ export function settle(step: number | null, options: SettleOptions = {}): Promis
   // Time the tab could not run this check at all (a long task froze it: a heavy render, a capture). It is not time the
   // page had to settle, so it never counts against the bound; it is named if the wait fails (2026-12-12: a ~55 s freeze
   // spent the whole bound in one gap, and the step failed blaming the list's redraw that the freeze had delayed).
+  // A gap while the tab is HIDDEN is not a freeze: Chrome throttles a background tab's timers (to about once a minute
+  // after five minutes hidden), so every check comes late. Counting that as frozen made the bound unreachable, and a
+  // step waited forever in a tab the tester had switched away from (2026-12-17: a demo's "Draft with Porter" click
+  // never finished, its draft long done). Hidden time counts as time; the next tick that comes settles it or fails it.
   let lastTick = started;
   let frozen = 0;
   let longestFreeze = 0;
+  const hidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
 
   return new Promise((resolve) => {
     const finish = (result: Settled) => {
@@ -229,7 +234,7 @@ export function settle(step: number | null, options: SettleOptions = {}): Promis
       const now = Date.now();
       const gap = now - lastTick;
       lastTick = now;
-      if (gap > FREEZE_MS) {
+      if (gap > FREEZE_MS && !hidden()) {
         frozen += gap;
         longestFreeze = Math.max(longestFreeze, gap);
       }
