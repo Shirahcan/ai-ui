@@ -82,6 +82,25 @@ describe('where the ring sits (owner 2026-12-18: anchored to its target, a frame
     expect(anchoredRingCss('--qa-hl-7')).toContain('position-anchor:--qa-hl-7');
     expect(anchoredRingCss('--qa-hl-7')).toContain('top:calc(anchor(top) - 6px)');
   });
+
+  it('never writes into a rich text editor: words being edited anchor on the box that holds the editor (2026-12-19)', () => {
+    const real = globalThis.CSS;
+    (globalThis as { CSS?: unknown }).CSS = { supports: () => true };
+    try {
+      document.body.innerHTML = '<main><div id="box"><div contenteditable="true" role="textbox"><p>This month brought a new plan</p></div></div></main>';
+      const p = document.querySelector('p') as HTMLElement;
+      p.getBoundingClientRect = () => ({ left: 10, top: 40, width: 100, height: 30, right: 110, bottom: 70, x: 10, y: 40, toJSON: () => ({}) }) as DOMRect;
+      p.scrollIntoView = () => undefined;
+      const clear = highlight(['text', 'This month brought a new plan']);
+      expect(p.style.getPropertyValue('anchor-name')).toBe('');
+      expect((document.querySelector('[contenteditable]') as HTMLElement).style.getPropertyValue('anchor-name')).toBe('');
+      expect((document.getElementById('box') as HTMLElement).style.getPropertyValue('anchor-name')).toMatch(/^--qa-hl-\d+$/);
+      clear();
+      expect((document.getElementById('box') as HTMLElement).style.getPropertyValue('anchor-name')).toBe('');
+    } finally {
+      (globalThis as { CSS?: unknown }).CSS = real;
+    }
+  });
 });
 
 describe('highlight all (a block of picks)', () => {

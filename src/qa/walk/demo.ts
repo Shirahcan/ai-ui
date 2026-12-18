@@ -187,6 +187,18 @@ export function anchoredRingCss(name: string): string {
 
 let anchorSeq = 0;
 
+/**
+ * The element that carries a ring's anchor name: the target itself, or, for words inside an editable region, the
+ * element holding that region. A rich text editor (ProseMirror, TipTap) owns every node inside it and redraws any it
+ * did not change itself, so an anchor name set on its paragraph was wiped, set again on the new paragraph, and wiped
+ * again, about 50 times a second: the page never went still and the step failed "the page keeps changing"
+ * (2026-12-19, the newsletter designer's in-place paragraph editor).
+ */
+export function anchorHost(e: HTMLElement): HTMLElement {
+  const editing = e.closest('[contenteditable]:not([contenteditable="false"])');
+  return editing?.parentElement ?? e;
+}
+
 export function highlight(target: WalkTarget | null, kind: HighlightKind = 'ring', scope?: () => ParentNode | null): () => void {
   if (!target || typeof document === 'undefined') return () => undefined;
   ensureKeyframes();
@@ -203,8 +215,10 @@ export function highlight(target: WalkTarget | null, kind: HighlightKind = 'ring
     else held.el.style.removeProperty('anchor-name');
     held = null;
   };
-  const anchorTo = (e: Element) => {
-    if (!(e instanceof HTMLElement) || held?.el === e) return;
+  const anchorTo = (target: Element) => {
+    if (!(target instanceof HTMLElement)) return;
+    const e = anchorHost(target);
+    if (held?.el === e) return;
     letGo();
     const own = e.style.getPropertyValue('anchor-name');
     e.style.setProperty('anchor-name', own ? `${own}, ${name}` : name);

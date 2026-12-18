@@ -15,7 +15,7 @@ function story(at: number): Walk {
   return {
     id: 'w-story', unit_key: 'flow:client.upload-your-passport', engine: 'tab', status: 'guided', cursor: at === 0 ? 5 : 8,
     steps: [], acting_as: 'ana@example.com', error: null, saved: {}, finding_id: null, results: [], started_at: null, ended_at: null,
-    guided: { title: 'Upload your passport', where: [], do: scenes[at].do, expect: scenes[at].see, files: [], scenes, scene_index: at },
+    guided: { title: 'Upload your passport', where: [], do: scenes[at]!.do, expect: scenes[at]!.see, files: [], scenes, scene_index: at },
   };
 }
 
