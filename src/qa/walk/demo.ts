@@ -165,16 +165,56 @@ export function highlightManyFor(items: HighlightItem[], kind: HighlightKind = '
   });
 }
 
+/**
+ * Whether this browser positions an element relative to another (CSS anchor positioning: Chrome and Edge 125+, Safari
+ * 26). Then the ring is declared ON its target and the browser keeps it there through scrolling and reflow; elsewhere
+ * the ring's position is copied from the target every frame (owner 2026-12-18: anchoring first, the loop as fallback).
+ */
+export function anchorsSupported(): boolean {
+  try {
+    return typeof CSS !== 'undefined' && typeof CSS.supports === 'function'
+      && CSS.supports('anchor-name', '--qa-hl') && CSS.supports('top', 'anchor(top)') && CSS.supports('position-anchor', '--qa-hl');
+  } catch {
+    return false;
+  }
+}
+
+/** The ring's placement against the anchor named `name`: 6 px outside each edge of the target, hidden when it is. */
+export function anchoredRingCss(name: string): string {
+  return `position-anchor:${name};top:calc(anchor(top) - 6px);left:calc(anchor(left) - 6px);`
+    + 'right:calc(anchor(right) - 6px);bottom:calc(anchor(bottom) - 6px);width:auto;height:auto;position-visibility:anchors-visible;';
+}
+
+let anchorSeq = 0;
+
 export function highlight(target: WalkTarget | null, kind: HighlightKind = 'ring', scope?: () => ParentNode | null): () => void {
   if (!target || typeof document === 'undefined') return () => undefined;
   ensureKeyframes();
   // Found lazily and found AGAIN when it leaves the page (2026-12-04: the ring missed a modal's text box, which was
   // not on the page yet when the ring was drawn): a dialog that opens or re-renders gets its element ringed.
   let el: Element | null = null;
+  const anchored = anchorsSupported();
+  const name = `--qa-hl-${++anchorSeq}`;
+  // The element carrying this ring's anchor name, and the anchor names it had of its own (put back when it is let go).
+  let held: { el: HTMLElement; own: string } | null = null;
+  const letGo = () => {
+    if (!held) return;
+    if (held.own) held.el.style.setProperty('anchor-name', held.own);
+    else held.el.style.removeProperty('anchor-name');
+    held = null;
+  };
+  const anchorTo = (e: Element) => {
+    if (!(e instanceof HTMLElement) || held?.el === e) return;
+    letGo();
+    const own = e.style.getPropertyValue('anchor-name');
+    e.style.setProperty('anchor-name', own ? `${own}, ${name}` : name);
+    held = { el: e, own };
+  };
   const ring = document.createElement('div');
   ring.setAttribute('data-demo-highlight', '');
   ring.setAttribute('data-highlight-kind', kind);
-  ring.style.cssText = RING_CSS + ';' + KIND_CSS[kind];
+  if (anchored) ring.setAttribute('data-highlight-anchored', '');
+  ring.style.cssText = RING_CSS + ';' + KIND_CSS[kind] + (anchored ? anchoredRingCss(name) : '');
   const place = () => {
     // A dialog that opened on top wins: the same name behind its overlay is not what a person is looking at.
     const dialogs = document.querySelectorAll('[role="dialog"], [role="alertdialog"]');
@@ -196,6 +236,7 @@ export function highlight(target: WalkTarget | null, kind: HighlightKind = 'ring
     const root = scope ? scope() : null;
     if (scope && !root) {
       el = null;
+      letGo();
       ring.style.display = 'none';
       return;
     }
@@ -206,10 +247,12 @@ export function highlight(target: WalkTarget | null, kind: HighlightKind = 'ring
       const found = candidate && !covered(candidate) ? candidate : null;
       if (!found) {
         el = null;
+        letGo();
         ring.style.display = 'none';
         return;
       }
       el = found;
+      if (anchored) anchorTo(el);
       try {
         el.scrollIntoView({ block: 'center', behavior: 'smooth' });
       } catch {
@@ -222,6 +265,8 @@ export function highlight(target: WalkTarget | null, kind: HighlightKind = 'ring
       return;
     }
     ring.style.display = '';
+    // Anchored, the browser places it; otherwise its position is copied from the element (every frame, below).
+    if (anchored) return;
     ring.style.left = `${r.left - 6}px`;
     ring.style.top = `${r.top - 6}px`;
     ring.style.width = `${r.width + 12}px`;
@@ -229,18 +274,19 @@ export function highlight(target: WalkTarget | null, kind: HighlightKind = 'ring
   };
   document.body.appendChild(ring);
   place();
+  // The checks above (found, covered by a modal, re-drawn by the app) run on these; only the fallback places by hand.
   window.addEventListener('scroll', place, true);
   window.addEventListener('resize', place);
   const timer = window.setInterval(place, 250);
-  // Every frame too (owner 2026-12-18, autoplay): a walk moves on while the page is still smooth-scrolling to the last
-  // ring and its lists are still loading in, so a ring placed only on a scroll event or a 250 ms tick sat 30 to 100 px
-  // off its element. Placed each frame, it stays on it through a scroll and any reflow.
+  // The fallback, where the browser cannot anchor (owner 2026-12-18, autoplay): a walk moves on while the page is still
+  // smooth-scrolling and its lists are still loading in, so a ring placed only on a scroll event or a 250 ms tick sat
+  // 30 to 100 px off its element. Placed each frame, it stays on it.
   let loop = 0;
   const follow = () => {
     place();
     loop = window.requestAnimationFrame(follow);
   };
-  if (typeof window.requestAnimationFrame === 'function') loop = window.requestAnimationFrame(follow);
+  if (!anchored && typeof window.requestAnimationFrame === 'function') loop = window.requestAnimationFrame(follow);
   // A modal that opens adds nodes: re-check on the next frame, so the ring leaves a button it covers at once instead of
   // up to a tick later (owner 2026-12-04). Child lists only: the ring's own style changes are attributes, never a loop.
   let frame = 0;
@@ -261,6 +307,7 @@ export function highlight(target: WalkTarget | null, kind: HighlightKind = 'ring
     window.clearInterval(timer);
     window.removeEventListener('scroll', place, true);
     window.removeEventListener('resize', place);
+    letGo();
     ring.remove();
   };
 }

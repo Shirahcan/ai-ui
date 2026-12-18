@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { captionCount, captionOf, demoWaits, highlight, highlightMany, highlightFor } from '../src/qa/walk/demo';
+import { anchoredRingCss, captionCount, captionOf, demoWaits, highlight, highlightMany, highlightFor } from '../src/qa/walk/demo';
 import { highlightItems, runTabStep } from '../src/qa/walk/runner';
 import type { Walk, WalkAdapter, WalkStep } from '../src/qa/walk/types';
 
@@ -44,6 +44,43 @@ describe('highlight kinds and length', () => {
     const missing = await runTabStep(step(2, 'highlight', { target: ['button', 'Nope'] }), ctx);
     expect(missing.status).toBe('failed');
     expect(missing.error).toContain('Nope');
+  });
+});
+
+describe('where the ring sits (owner 2026-12-18: anchored to its target, a frame loop as the fallback)', () => {
+  it('without anchor positioning, the ring copies its element\'s place', () => {
+    document.body.innerHTML = '<main><button>Pay now</button></main>';
+    const btn = document.querySelector('button') as HTMLElement;
+    btn.getBoundingClientRect = () => ({ left: 10, top: 40, width: 100, height: 30, right: 110, bottom: 70, x: 10, y: 40, toJSON: () => ({}) }) as DOMRect;
+    btn.scrollIntoView = () => undefined;
+    const clear = highlight(['button', 'Pay now']);
+    const ring = rings()[0] as HTMLElement;
+    expect(ring.hasAttribute('data-highlight-anchored')).toBe(false);
+    expect([ring.style.left, ring.style.top, ring.style.width]).toEqual(['4px', '34px', '112px']);
+    clear();
+  });
+
+  it('with anchor positioning, the ring is declared on its target and never placed by hand', () => {
+    const real = globalThis.CSS;
+    (globalThis as { CSS?: unknown }).CSS = { supports: () => true };
+    try {
+      document.body.innerHTML = '<main><button>Pay now</button></main>';
+      const btn = document.querySelector('button') as HTMLElement;
+      btn.getBoundingClientRect = () => ({ left: 10, top: 40, width: 100, height: 30, right: 110, bottom: 70, x: 10, y: 40, toJSON: () => ({}) }) as DOMRect;
+      btn.scrollIntoView = () => undefined;
+      const clear = highlight(['button', 'Pay now'], 'breathe');
+      const ring = rings()[0] as HTMLElement;
+      expect(ring.hasAttribute('data-highlight-anchored')).toBe(true);
+      // Its edges are the anchor's (no pixel copied from the element).
+      expect(ring.style.left).toContain('anchor(left)');
+      expect(ring.style.left).not.toContain('4px');
+      clear();
+      expect(rings()).toHaveLength(0);
+    } finally {
+      (globalThis as { CSS?: unknown }).CSS = real;
+    }
+    expect(anchoredRingCss('--qa-hl-7')).toContain('position-anchor:--qa-hl-7');
+    expect(anchoredRingCss('--qa-hl-7')).toContain('top:calc(anchor(top) - 6px)');
   });
 });
 
