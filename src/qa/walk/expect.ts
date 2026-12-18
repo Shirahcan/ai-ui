@@ -21,6 +21,33 @@ import { walkExpressions, WalkExpressionError, workOut } from './types';
 import type { WalkOutcome, WalkTarget } from './types';
 
 /** The page's words, never the walk's own overlay (it shows the step being checked, words and all). */
+/**
+ * What the page's forms show that would stop them sending: a field marked invalid, an alert, or the red text a form
+ * puts under a field it refused, plus the text fields left empty. Read when a request the walk expected never went.
+ */
+export function formTrouble(): { form_says?: string[]; invalid_fields?: string[]; empty_fields?: string[] } {
+  const says = new Set<string>();
+  const invalid: string[] = [];
+  const empty: string[] = [];
+  const nameOfField = (el: Element): string =>
+    el.getAttribute('aria-label') ?? (el.id ? Array.from(document.querySelectorAll('label')).find((l) => l.htmlFor === el.id)?.textContent?.trim() : null) ?? el.getAttribute('name') ?? el.tagName.toLowerCase();
+  for (const form of Array.from(document.querySelectorAll('form'))) {
+    form.querySelectorAll('[role="alert"], [class*="text-red-"], [class*="text-destructive"]').forEach((el) => {
+      const t = (el.textContent ?? '').trim();
+      if (t && t.length <= 200) says.add(t);
+    });
+    form.querySelectorAll('[aria-invalid="true"]').forEach((el) => invalid.push(nameOfField(el)));
+    form.querySelectorAll('input:not([type]), input[type="text"], input[type="email"], input[type="password"], input[type="tel"], textarea').forEach((el) => {
+      if ((el as HTMLInputElement).value === '' && !(el as HTMLInputElement).disabled) empty.push(nameOfField(el));
+    });
+  }
+  return {
+    ...(says.size ? { form_says: [...says].slice(0, 8) } : {}),
+    ...(invalid.length ? { invalid_fields: invalid.slice(0, 8) } : {}),
+    ...(empty.length ? { empty_fields: empty.slice(0, 8) } : {}),
+  };
+}
+
 function pageText(): string {
   const parts = Array.from(document.body?.children ?? [])
     .filter((el) => !el.hasAttribute('data-walk-overlay'))
@@ -396,8 +423,11 @@ function checkEvent(args: Record<string, unknown>, ctx: ExpectContext): WalkOutc
       if (args.times === 0) return { status: 'passed', evidence: { looked_for: `${method} …${path}`, sent_times: 0 } };
       const last = hits[hits.length - 1];
       if (!last) {
-        return { status: 'failed', evidence: { looked_for: `${method} …${path}`, sent: sent.filter((r) => r.data?.method !== 'GET').map(sentAs) },
-          error: `The page sent no ${method} …${path}.` };
+        // Why a form sent nothing is usually on it (2026-12-18: the sign-up walk failed "sent no POST" one run in two,
+        // and nothing on record said the form had refused a field). What the forms show now goes with the failure.
+        const trouble = formTrouble();
+        return { status: 'failed', evidence: { looked_for: `${method} …${path}`, sent: sent.filter((r) => r.data?.method !== 'GET').map(sentAs), ...trouble },
+          error: `The page sent no ${method} …${path}.` + (trouble.form_says?.length ? ` The form says: ${trouble.form_says.join(' / ')}.` : '') };
       }
       // The action already settled, and settle waits on every request its step sent: one still open is a real fault.
       if (last.ended === undefined) {
