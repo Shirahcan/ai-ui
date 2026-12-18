@@ -330,7 +330,10 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
         // Autoplay OFF: the tester presses Next before each step a person would watch; setup, the server's steps and
         // time-sensitive checks still run straight on ({@link flows}).
         // A flow started as "Walk it myself" always waits, whatever the autoplay switch says (Portify flows 05c).
-        const stepByStep = !autoplayRef.current || current.flow?.mode === 'walk';
+        // Walked by hand scene by scene (Portify owner 2026-12-18): the steps are only each scene's set-up, which never
+        // waits; the tester walks the scene itself on the card.
+        const handWalked = (current.guided?.scenes?.length ?? 0) > 0;
+        const stepByStep = !handWalked && (!autoplayRef.current || current.flow?.mode === 'walk');
         if (!demo && stepByStep && !flows(current.steps, idx) && released.current !== `${walkId}:${idx}`) {
           setPhase('waiting');
           return;
@@ -910,17 +913,19 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
       strip={stripText}
     >
       {walk && walk.status === 'guided' && phase !== 'ended' ? (
-        <GuidedCard walk={walk} adapter={adapter} title={title(walk.unit_key)} onEnded={guidedEnded} />
+        // Keyed by scene: each scene of a hand-walked flow starts with a clean checklist and verdict.
+        <GuidedCard key={`${walk.id}:${walk.guided?.scene_index ?? 0}`} walk={walk} adapter={adapter} title={title(walk.unit_key)} onEnded={guidedEnded} />
       ) : walk ? (
         <>
-          <p className="font-semibold text-slate-900">{walk.guided ? (phase === 'ended' ? 'Your test' : 'Setting up your test') : 'Porter is walking'}: {title(walk.unit_key)}</p>
+          <p className="font-semibold text-slate-900">{walk.guided?.scenes?.length ? (phase === 'ended' ? 'Your story' : `Setting up scene ${(walk.guided.scene_index ?? 0) + 1} of ${walk.guided.scenes.length}`) : walk.guided ? (phase === 'ended' ? 'Your test' : 'Setting up your test') : 'Porter is walking'}: {title(walk.unit_key)}</p>
           {phase === 'ended' ? (
             <>
               <p className={`mt-2 ${walk.status === 'passed' ? 'text-emerald-700' : walk.status === 'failed' ? 'text-red-700' : 'text-slate-600'}`}>
                 {(walk.guided ? GUIDED_ENDED[walk.status] : undefined) ?? ENDED[walk.status] ?? walk.status}
                 {walk.status === 'failed' && (failedResult?.error ?? walk.error) ? ` ${failedResult?.error ?? walk.error}` : ''}
               </p>
-              {walk.flow && (walk.status === 'passed' || walk.status === 'failed') ? <FlowVerdict key={walk.id} walk={walk} flow={walk.flow} adapter={adapter} /> : null}
+              {/* A hand-walked story was judged scene by scene on its card: nothing more to ask. */}
+              {walk.flow && !walk.guided?.scenes?.length && (walk.status === 'passed' || walk.status === 'failed') ? <FlowVerdict key={walk.id} walk={walk} flow={walk.flow} adapter={adapter} /> : null}
             </>
           ) : (
             <>
@@ -943,7 +948,10 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
               <p className="mt-2 text-xs text-slate-500">
                 {phase === 'waiting' ? 'Look at the page, then press Next.' : phase === 'repairing' ? 'That step named something this page does not have. Repairing it from what the page offers…' : phase === 'server' ? 'The server is taking this step…' : phase === 'switching' ? `Switching to ${walk.acting_as}…` : phase === 'paused' ? 'Paused.' : 'Working in this tab…'}
               </p>
-              {walk.flow?.mode === 'walk' ? (
+              {walk.guided?.scenes?.length ? (
+                // The set-up runs by itself; the scene's card opens when it is ready.
+                <p className="mt-2 text-xs text-slate-700">Getting the scene ready for you. Its checklist opens here when it is.</p>
+              ) : walk.flow?.mode === 'walk' ? (
                 // "Walk it myself" always waits for Next, so the autoplay switch would only say something untrue.
                 <p className="mt-2 text-xs text-slate-700">You are walking it yourself: each step waits for Next.</p>
               ) : (

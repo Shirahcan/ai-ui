@@ -42,6 +42,32 @@ export interface WalkGuide {
    */
   prepared?: 'pending' | 'ready' | 'failed';
   prepared_why?: string;
+  /**
+   * A flow walked by hand, scene by scene (Portify owner 2026-12-18). The run sets each scene up and waits; the card's
+   * `do`, `expect`, `items`, `people` and `files` are the CURRENT scene's, and `scene_index` says which one it is.
+   */
+  scenes?: GuideScene[];
+  scene_index?: number;
+  story?: string;
+}
+
+/** One scene of a flow walked by hand: the flow file's words for it, and the hand-over line that starts it. */
+export interface GuideScene {
+  id: string;
+  title: string;
+  as?: string | null;
+  where?: string | null;
+  do: string[];
+  see: string[];
+  ux: string[];
+  handover?: string | null;
+}
+
+/** The tester's verdict on one scene of a flow walked by hand: a failed or blocked one says what went wrong. */
+export interface GuidedSceneBody {
+  verdict: 'passed' | 'failed' | 'blocked';
+  note?: string | null;
+  ux: Record<string, string>;
 }
 
 /** How a server item went (Portify owner 2026-12-10): each line, passed, failed, or not run after a failure. */
@@ -251,6 +277,16 @@ export interface WalkAdapter {
   guidedServerItem?(walkId: string, item: number): Promise<GuideServerResult>;
   /** A guided run: the mail the run's people received, newest first. Opened with {@link demoEmail}. */
   guidedEmails?(walkId: string): Promise<DemoEmail[]>;
+  /**
+   * A flow walked by hand (Portify owner 2026-12-18): the tester's verdict on this scene, then the next scene is set up
+   * (from its prelude when this one failed or was blocked). Resolves the walk, running the next scene's set-up.
+   */
+  guidedNextScene?(walkId: string, body: GuidedSceneBody): Promise<Walk>;
+  /**
+   * A flow walked by hand ends: the last scene's verdict and the story's (`abandon` stops it at any scene). Resolves the
+   * ended walk and the findings its failed scenes filed.
+   */
+  finishGuidedFlow?(walkId: string, body: { story: 'passed' | 'failed' | 'abandon'; story_note?: string | null } & Partial<GuidedSceneBody>): Promise<{ walk: Walk; finding_ids: string[] }>;
   /**
    * A tester's note, added from the walk card at any moment, even mid-walk (testing meeting 2026-12-02). Not tied to a
    * check. Without it the card shows no "Add note".

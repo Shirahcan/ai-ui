@@ -4,6 +4,7 @@ import { NoteComposer } from './NoteComposer';
 import { GuidedPeople } from './GuidedPeople';
 import { GuidedSteps } from './GuidedSteps';
 import { GuidedExtras } from './GuidedExtras';
+import { GuidedSceneHeader, GuidedSceneVerdict } from './GuidedScene';
 import { useGuidedServerItems } from './useGuidedServerItems';
 import { noteJump, samePerson } from './guided';
 import { fill } from './types';
@@ -110,6 +111,10 @@ export function GuidedCard({ walk, adapter, title, onEnded }: {
   const people = guide.people ?? [];
   const items = guide.items ?? [];
   const me = adapter.whoAmI();
+  // A flow walked by hand (Portify owner 2026-12-18): the card is the current scene's, with a verdict per scene.
+  const scenes = guide.scenes ?? [];
+  const story = scenes.length > 0;
+  const at = guide.scene_index ?? 0;
 
   // Every change to the tester's place is kept on the run, so a reload (a person switch) does not lose it.
   const persist = async (nextDone: number[], nextSeen: number[], jump: string | null) => {
@@ -243,10 +248,14 @@ export function GuidedCard({ walk, adapter, title, onEnded }: {
     // Fills the overlay, which is bounded and does not scroll for this card: the body below is the ONE scroller.
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="shrink-0">
-        <p className="font-semibold text-slate-900">Your test: {title}</p>
-        <p className="mt-1 text-xs text-slate-500">
-          Set up and ready{walk.acting_as ? `, you are ${walk.acting_as}` : ''}. Test it, then say how it went.
-        </p>
+        <p className="font-semibold text-slate-900">{story ? 'Your story' : 'Your test'}: {story ? guide.title : title}</p>
+        {story ? (
+          <GuidedSceneHeader scenes={scenes} at={at} actingAs={walk.acting_as} />
+        ) : (
+          <p className="mt-1 text-xs text-slate-500">
+            Set up and ready{walk.acting_as ? `, you are ${walk.acting_as}` : ''}. Test it, then say how it went.
+          </p>
+        )}
       </div>
 
       <div className="mt-3 min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
@@ -331,7 +340,9 @@ export function GuidedCard({ walk, adapter, title, onEnded }: {
 
         <GuidedExtras walkId={walk.id} adapter={adapter} records={guide.records ?? []} onNote={setNote} />
 
-        <section aria-label="Your verdict">
+        {story ? <GuidedSceneVerdict walk={walk} adapter={adapter} scenes={scenes} at={at} onEnded={onEnded} onNote={setNote} /> : null}
+
+        {story ? null : <section aria-label="Your verdict">
           <p className="text-xs font-semibold text-slate-800">How did it go?</p>
           <div className="mt-1 flex flex-wrap gap-2">
             {pill('passed', 'Passed', 'bg-emerald-600 text-white')}
@@ -368,12 +379,12 @@ export function GuidedCard({ walk, adapter, title, onEnded }: {
               </button>
             )
           ) : null}
-        </section>
+        </section>}
         {note ? <p className="text-xs text-red-700">{note}</p> : null}
       </div>
 
       {adapter.addNote ? <NoteComposer walkId={walk.id} onSave={adapter.addNote.bind(adapter)} /> : null}
-      <div className="mt-3 flex shrink-0 flex-wrap gap-2">
+      {story ? null : <div className="mt-3 flex shrink-0 flex-wrap gap-2">
         <button
           type="button"
           disabled={!canFinish}
@@ -405,7 +416,7 @@ export function GuidedCard({ walk, adapter, title, onEnded }: {
             Abandon
           </button>
         )}
-      </div>
+      </div>}
     </div>
   );
 }
