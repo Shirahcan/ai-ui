@@ -303,7 +303,8 @@ const ERROR_SCREENS = ['something went wrong', 'application error', 'unhandled r
 
 /**
  * `expect page_healthy` (EVENT + STATE): no console error since the walk started, no request answered 500+ since the
- * walk started, no 4xx since the step before, and no error screen now.
+ * walk started, no 4xx since the step before, no error message shown that the walk did not expect, and no error
+ * screen now.
  */
 export function pageHealthy(walkId: string, since: number): WalkOutcome {
   const faults: string[] = [];
@@ -317,6 +318,13 @@ export function pageHealthy(walkId: string, since: number): WalkOutcome {
     return s >= 400 && s < 500;
   });
   if (refused.length) faults.push(`refused request(s) since the step before: ${refused.slice(0, 3).map(asked).join(', ')}`);
+  // An error message the person saw (a Porter notice, an error toast) is a fault the console and status codes can miss:
+  // a demo passed while Porter said "Action could not complete" (2026-12-18). One the walk checked with `expect toast`
+  // is meant (a refusal it shows on purpose) and does not count.
+  const shownErrors = journalSince(0, 'flash').filter((f) => f.tone === 'error' && f.data?.expected !== true);
+  if (shownErrors.length) {
+    faults.push(`an error message showed: ${shownErrors.slice(0, 2).map((f) => `"${(f.text ?? []).join(' / ').slice(0, 160)}"`).join(', ')}`);
+  }
   const text = norm(Array.from(document.body?.children ?? []).filter((el) => !el.hasAttribute('data-walk-overlay')).map((el) => (el as HTMLElement).innerText ?? el.textContent ?? '').join(' '));
   const screen = ERROR_SCREENS.find((w) => text.includes(w));
   if (screen) faults.push(`the page shows "${screen}"`);

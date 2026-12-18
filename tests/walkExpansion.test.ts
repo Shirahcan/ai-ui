@@ -130,6 +130,19 @@ describe('the page is healthy, quick and steady (qa-kit 0.51.0)', () => {
     expect(out.error).toContain('GET /api/boom -> 500');
   });
 
+  it('an error message the person saw fails page_healthy, unless the walk checked it with expect toast (2026-12-18)', async () => {
+    installCapture('w-notice');
+    const { tapFlash } = await import('../src/qa/walk/taps');
+    tapFlash('dk-1', { source: 'porter', tone: 'error', text: 'Action could not complete: The canvas could not draw this design.' });
+    const out = await expectTab({ what: 'page_healthy' }, ctx('w-notice', 0));
+    expect(out.status).toBe('failed');
+    expect(out.error).toContain('an error message showed: "Action could not complete');
+
+    // A refusal the walk shows on purpose: `expect toast` marks it expected, and the page is healthy again.
+    expect((await expectTab({ what: 'toast', words: 'Action could not complete' }, ctx('w-notice', 0))).status).toBe('passed');
+    expect((await expectTab({ what: 'page_healthy' }, ctx('w-notice', 0))).status).toBe('passed');
+  });
+
   it('a request slower than the limit fails quick, naming it', async () => {
     installCapture('w-quick');
     const since = Date.now();

@@ -14,7 +14,7 @@
 import { missing } from './actions';
 import { pageHealthy, quick, readA11y, readCount, readFirstPerson, readFocus, readMoney, readOrder, readReachable, readSays, stable } from './checks';
 import { consoleErrors } from './capture';
-import { duration, since as journalSince, type JournalEntry } from './journal';
+import { duration, since as journalSince, update as journalUpdate, type JournalEntry } from './journal';
 import { loadingSeen } from './settle';
 import { find as findTarget, nearby, norm } from './targets';
 import { walkExpressions, WalkExpressionError, workOut } from './types';
@@ -359,6 +359,8 @@ function checkEvent(args: Record<string, unknown>, ctx: ExpectContext): WalkOutc
       // Any text the message showed counts, so "Saving..." that became "Saved" is found by either.
       const hit = flashes.find((f) => (f.text ?? []).some((t) => norm(t).includes(norm(words))));
       if (hit) {
+        // A message the walk checked on purpose (a refusal it means to show) is not a fault for `expect page_healthy`.
+        journalUpdate(hit.id, { data: { expected: true } });
         return { status: 'passed', evidence: { toast: words, showed: hit.text ?? [], shown_ms: duration(hit), ...(hit.tone ? { tone: hit.tone } : {}) } };
       }
       const shown = [...new Set(flashes.map(shownAs).filter(Boolean))];

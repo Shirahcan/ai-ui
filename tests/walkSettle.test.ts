@@ -188,13 +188,18 @@ describe('settle and lazily mounted work', () => {
     expect(done.settled).toBe(true);
 
     const { settle: again } = await fresh('w-frozen-fails');
-    const ticking = setInterval(() => (msg.textContent = String(Date.now())), 20);
+    // The page stays busy by a region it marks busy, not by a timer: on a loaded machine (the full suite) a 20 ms
+    // redraw timer was starved, the page went quiet and the step settled, failing this test for the wrong reason.
+    const busy = shown(document.createElement('div'));
+    busy.setAttribute('aria-busy', 'true');
+    busy.textContent = 'Loading';
+    document.querySelector('main')!.appendChild(busy);
     setTimeout(() => {
       const until = Date.now() + 1200;
       while (Date.now() < until) { /* frozen */ }
     }, 20);
     const stuck = await again.settle(4, { quietMs: 100, bound: 400 });
-    clearInterval(ticking);
+    busy.remove();
     expect(stuck.settled).toBe(false);
     // At least the 1.2 s held; a loaded test machine can stretch it, so the figure is read, not pinned.
     expect(stuck.waiting_on?.some((w) => /^the tab was frozen for [1-9]\d* s \(a long task on the page\)$/.test(w))).toBe(true);
