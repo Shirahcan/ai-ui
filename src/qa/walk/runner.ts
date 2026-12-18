@@ -11,6 +11,7 @@ import { setNetwork } from './network';
 import { find as findTarget } from './targets';
 import { becauseText, pageReady } from './pageLoad';
 import { consoleNow, look, watchClick } from './read';
+import { HIGHLIGHT_KINDS, highlightFor, highlightManyFor, type HighlightItem, type HighlightKind } from './demo';
 import { forgetLoadingSeen } from './settle';
 import { fill, WalkExpressionError } from './types';
 import type { Walk, WalkAdapter, WalkOutcome, WalkStep, WalkTarget } from './types';
@@ -101,6 +102,24 @@ function forgetSent(key: string): void {
 function redirectedText(path: string): string {
   const at = window.location.pathname;
   return `Could not open ${path}: the app sent the browser to ${at} instead. The person the walk is acting as may not be allowed there yet (for example, their setup is not finished).`;
+}
+
+/**
+ * The picks of a `highlight all` block (qa-kit 0.67.0) as ring items: each target with the scope its own `in` names
+ * (words of a banner, card or section, or a role and name), looked up afresh on every placement.
+ */
+export function highlightItems(picks: unknown): HighlightItem[] {
+  if (!Array.isArray(picks)) return [];
+  return picks.flatMap((p) => {
+    const pick = (p ?? {}) as { target?: unknown; within?: unknown; within_target?: unknown };
+    if (!Array.isArray(pick.target) || pick.target.length !== 2) return [];
+    const target: WalkTarget = [String(pick.target[0]), String(pick.target[1])];
+    const inside: WalkTarget | null = Array.isArray(pick.within_target) && pick.within_target.length === 2 ? [String(pick.within_target[0]), String(pick.within_target[1])] : null;
+    const scope = typeof pick.within === 'string'
+      ? () => region(String(pick.within))
+      : inside ? () => findTarget(inside[0], inside[1]) : undefined;
+    return [{ target, ...(scope ? { scope } : {}) }];
+  });
 }
 
 /** The steps that put a person's input on the page: the 500ms after each is theirs for `expect stable`. */
@@ -273,6 +292,34 @@ async function takeTabStep(step: WalkStep, ctx: StepContext): Promise<WalkOutcom
       case 'say':
         // A demo's caption: the runtime shows it; as a step it only marks the place (a test run skips it).
         return { status: 'passed', evidence: { said: String(step.args.caption ?? '') } };
+      case 'highlight': {
+        // qa-kit 0.66.0 (owner 2026-12-18): point at one element (any role) for a while; changes nothing.
+        const inside = args.within_target as WalkTarget | undefined;
+        const scope = typeof args.within === 'string' ? region(String(args.within)) : Array.isArray(inside) ? findTarget(inside[0], inside[1]) : document;
+        if (args.all !== true && (!scope || !target || !findTarget(target[0], target[1], scope))) {
+          return { status: 'failed', evidence: { looked_for: `${target[0]} "${target[1]}"` }, error: `There is no ${target[0]} "${target[1]}" on the page to highlight.` };
+        }
+        const kind = HIGHLIGHT_KINDS.includes(args.kind as HighlightKind) ? (args.kind as HighlightKind) : 'ring';
+        const ms = typeof args.ms === 'number' ? args.ms : 1500;
+        if (args.all === true) {
+          // `highlight all` (qa-kit 0.67.0): every pick at once, each in its own scope; fails only when none is there.
+          const { found, missing } = await highlightManyFor(highlightItems(args.targets), kind, ms);
+          const said = (ts: WalkTarget[]) => ts.map((t) => `${t[0]} "${t[1]}"`);
+          return found.length > 0
+            ? { status: 'passed', evidence: { highlighted: said(found), ...(missing.length ? { not_on_the_page: said(missing) } : {}), kind, ms } }
+            : { status: 'failed', evidence: { looked_for: said(missing) }, error: `None of ${said(missing).join(', ')} is on the page to highlight.` };
+        }
+        await highlightFor(target, kind, ms);
+        return { status: 'passed', evidence: { highlighted: `${target[0]} "${target[1]}"`, kind, ms } };
+      }
+      case 'while': {
+        // qa-kit 0.66.0: the runtime started the op before this step (the narration, the ring); its steps run now.
+        const op = (step.args as { op?: { verb?: string } }).op;
+        return { status: 'passed', evidence: { alongside: String(op?.verb ?? '') } };
+      }
+      case 'end':
+        // `end while` (the only end the tab takes): the runtime waited for the op before this step.
+        return { status: 'passed', evidence: { ended: String(args.what ?? '') } };
       case 'reload':
         // Recorded first, then the runtime loads the page again (2026-12-04): another party's change now shows.
         return { status: 'passed', evidence: { reloaded: window.location.pathname } };

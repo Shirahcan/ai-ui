@@ -17,11 +17,19 @@ export interface DemoCaption {
    * instalments, by a sponsor): which of the demo's scenarios this opens. The caption is then the scenario's name.
    */
   scenario?: { index: number; total: number };
+  /** A `while say` (qa-kit 0.66.0): its steps play WHILE it is read, so the demo moves on at once instead of after it. */
+  alongside?: boolean;
 }
 
-/** Whether a step stops for Next in a demo: a caption, or the start of a scenario. */
+/** The `say` a `while say` runs alongside its steps (qa-kit 0.66.0), or null. */
+export function whileSay(step: WalkStep | undefined): Record<string, unknown> | null {
+  const op = step?.verb === 'while' ? (step.args as { op?: { verb?: string; args?: Record<string, unknown> } }).op : undefined;
+  return op?.verb === 'say' ? op.args ?? {} : null;
+}
+
+/** Whether a step stops for Next in a demo: a caption (a `while say` too), or the start of a scenario. */
 function isStop(step: WalkStep | undefined): boolean {
-  return step?.verb === 'say' || step?.verb === 'scenario';
+  return step?.verb === 'say' || step?.verb === 'scenario' || whileSay(step) !== null;
 }
 
 /** The caption a `say` (or `scenario`) step carries, or null for any other step. Pass `steps` to number a scenario. */
@@ -38,10 +46,11 @@ export function captionOf(step: WalkStep | undefined, idx: number, steps?: WalkS
       scenario: { index: at >= 0 ? at + 1 : 1, total: Math.max(all.length, 1) },
     };
   }
-  if (!step || step.verb !== 'say') return null;
-  const a = step.args as { caption?: unknown; detail?: unknown; target?: unknown };
+  const said = step?.verb === 'say' ? (step.args as Record<string, unknown>) : whileSay(step);
+  if (!said) return null;
+  const a = said as { caption?: unknown; detail?: unknown; target?: unknown };
   const target = Array.isArray(a.target) && a.target.length === 2 ? (a.target as WalkTarget) : null;
-  return { idx, caption: String(a.caption ?? ''), detail: a.detail ? String(a.detail) : null, target };
+  return { idx, caption: String(a.caption ?? ''), detail: a.detail ? String(a.detail) : null, target, ...(step?.verb === 'while' ? { alongside: true } : {}) };
 }
 
 /** Every caption up to and including `cursor`, oldest first: what Back steps through (it never undoes a step). */
@@ -79,14 +88,92 @@ export function scenarioAt(steps: WalkStep[], idx: number): DemoCaption | null {
 /** The demo's own layers (the bar, its panels, the ring, a guest's click shield): never what "covers" an element. */
 const DEMO_CHROME = '[data-walk-overlay], [data-porter-chrome], [data-demo-highlight], [data-demo-bar], [data-guest-demo-shield]';
 
-export function highlight(target: WalkTarget | null): () => void {
+/** How a highlight draws attention (qa-kit 0.66.0, owner 2026-12-18). */
+export type HighlightKind = 'ring' | 'flash' | 'breathe' | 'spotlight';
+export const HIGHLIGHT_KINDS: readonly HighlightKind[] = ['ring', 'flash', 'breathe', 'spotlight'];
+
+const RING_CSS = 'position:fixed;pointer-events:none;z-index:2147482000;border:3px solid #4361EE;border-radius:12px;box-shadow:0 0 0 6px rgba(67,97,238,0.18);transition:all .2s ease;display:none';
+const KIND_CSS: Record<HighlightKind, string> = {
+  ring: '',
+  // Three quick blinks, then steady.
+  flash: 'animation:qa-hl-flash .32s ease-in-out 3;',
+  // A slow pulse for as long as it shows.
+  breathe: 'animation:qa-hl-breathe 1.6s ease-in-out infinite;',
+  // The page dims around the element.
+  spotlight: 'box-shadow:0 0 0 6px rgba(67,97,238,0.25),0 0 0 9999px rgba(15,23,42,0.55);',
+};
+
+/** The keyframes the kinds use, added to the page once. */
+function ensureKeyframes(): void {
+  if (document.getElementById('qa-hl-keyframes')) return;
+  const style = document.createElement('style');
+  style.id = 'qa-hl-keyframes';
+  style.textContent = '@keyframes qa-hl-flash{0%,100%{opacity:1}50%{opacity:0}}'
+    + '@keyframes qa-hl-breathe{0%,100%{box-shadow:0 0 0 4px rgba(67,97,238,0.15)}50%{box-shadow:0 0 0 14px rgba(67,97,238,0.35)}}'
+    + '@media (prefers-reduced-motion: reduce){[data-demo-highlight]{animation:none!important}}';
+  document.head.appendChild(style);
+}
+
+/**
+ * Highlight `target` for `ms` milliseconds in `kind` (the `highlight` step, and the moment before every action):
+ * resolves once it has shown and been cleared. `found` says whether the element was ever on the page to show.
+ */
+export function highlightFor(target: WalkTarget, kind: HighlightKind = 'ring', ms = 1500): Promise<{ found: boolean }> {
+  if (typeof document === 'undefined') return Promise.resolve({ found: false });
+  const found = find(target[0], target[1]) !== null;
+  const clear = highlight(target, kind);
+  return new Promise((resolve) => {
+    window.setTimeout(() => {
+      clear();
+      resolve({ found });
+    }, ms);
+  });
+}
+
+/** One element of a `highlight all` block (qa-kit 0.67.0): its target, and where to look for it (its `in`). */
+export interface HighlightItem {
+  target: WalkTarget;
+  scope?: () => ParentNode | null;
+}
+
+/**
+ * `highlight all` (qa-kit 0.67.0, owner 2026-12-18): a ring on every pick at once, each found in its own scope and
+ * re-placed as the page changes. A spotlight dims the page once, around the first pick, so several never black it
+ * out. Returns the clean-up.
+ */
+export function highlightMany(items: HighlightItem[], kind: HighlightKind = 'ring'): () => void {
+  const clears = items.map((item, i) => highlight(item.target, kind === 'spotlight' && i > 0 ? 'ring' : kind, item.scope));
+  return () => clears.forEach((clear) => clear());
+}
+
+/** `highlight all` for `ms`; resolves with the picks that were on the page and those that were not. */
+export function highlightManyFor(items: HighlightItem[], kind: HighlightKind = 'ring', ms = 1500): Promise<{ found: WalkTarget[]; missing: WalkTarget[] }> {
+  if (typeof document === 'undefined') return Promise.resolve({ found: [], missing: items.map((i) => i.target) });
+  const found: WalkTarget[] = [];
+  const missing: WalkTarget[] = [];
+  for (const item of items) {
+    const root = item.scope ? item.scope() : document;
+    (root && find(item.target[0], item.target[1], root) ? found : missing).push(item.target);
+  }
+  const clear = highlightMany(items, kind);
+  return new Promise((resolve) => {
+    window.setTimeout(() => {
+      clear();
+      resolve({ found, missing });
+    }, ms);
+  });
+}
+
+export function highlight(target: WalkTarget | null, kind: HighlightKind = 'ring', scope?: () => ParentNode | null): () => void {
   if (!target || typeof document === 'undefined') return () => undefined;
+  ensureKeyframes();
   // Found lazily and found AGAIN when it leaves the page (2026-12-04: the ring missed a modal's text box, which was
   // not on the page yet when the ring was drawn): a dialog that opens or re-renders gets its element ringed.
   let el: Element | null = null;
   const ring = document.createElement('div');
   ring.setAttribute('data-demo-highlight', '');
-  ring.style.cssText = 'position:fixed;pointer-events:none;z-index:2147482000;border:3px solid #4361EE;border-radius:12px;box-shadow:0 0 0 6px rgba(67,97,238,0.18);transition:all .2s ease;display:none';
+  ring.setAttribute('data-highlight-kind', kind);
+  ring.style.cssText = RING_CSS + ';' + KIND_CSS[kind];
   const place = () => {
     // A dialog that opened on top wins: the same name behind its overlay is not what a person is looking at.
     const dialogs = document.querySelectorAll('[role="dialog"], [role="alertdialog"]');
@@ -104,10 +191,17 @@ export function highlight(target: WalkTarget | null): () => void {
       const top = document.elementsFromPoint(x, y).find((h) => !h.closest(DEMO_CHROME));
       return top !== undefined && top !== e && !e.contains(top);
     };
-    if (el && dialog && !dialog.contains(el) && find(target[0], target[1], dialog)) el = null;
+    // A pick's own `in` (qa-kit 0.67.0) is where it is looked for; otherwise an open dialog first, then the page.
+    const root = scope ? scope() : null;
+    if (scope && !root) {
+      el = null;
+      ring.style.display = 'none';
+      return;
+    }
+    if (!root && el && dialog && !dialog.contains(el) && find(target[0], target[1], dialog)) el = null;
     if (el && covered(el)) el = null;
     if (!el || !el.isConnected) {
-      const candidate = (dialog ? find(target[0], target[1], dialog) : null) ?? find(target[0], target[1]);
+      const candidate = root ? find(target[0], target[1], root) : (dialog ? find(target[0], target[1], dialog) : null) ?? find(target[0], target[1]);
       const found = candidate && !covered(candidate) ? candidate : null;
       if (!found) {
         el = null;

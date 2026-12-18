@@ -4,7 +4,7 @@ import { installCapture, forgetWalk, earlyCaptureWalk, confirmEarlyCapture } fro
 import { setJournalStep } from './journal';
 import { becauseText, pageReady } from './pageLoad';
 import { notSettled, pageSettled, settle } from './settle';
-import { runTabStep } from './runner';
+import { highlightItems, runTabStep } from './runner';
 import { effectiveWhat } from './expect';
 import { invalidFields, pageControls, pageForJudge, screenWords, type ScreenWords } from './screen';
 import { shoot } from './shot';
@@ -15,7 +15,7 @@ import { FlowSceneHeader, FlowVerdict } from './FlowVerdict';
 import { NoteComposer } from './NoteComposer';
 import { DemoBar } from './DemoBar';
 import { DemoEmails } from './DemoEmails';
-import { captionCount, captionsUpTo, demoWaits, highlight, scenarioAt } from './demo';
+import { captionCount, captionsUpTo, demoWaits, highlight, highlightFor, highlightManyFor, HIGHLIGHT_KINDS, scenarioAt, type HighlightKind } from './demo';
 import { hush, narrate, readingMs, soundBlocked, spokenText, type Narration } from './narrate';
 import { onServer } from './types';
 import { currentViewport, stepViewports, takenHere } from './viewport';
@@ -24,6 +24,10 @@ import type { Walk, WalkAdapter, WalkOutcome, WalkTarget, WalkWriting } from './
 
 /** In a demo, how long the ring sits on what Porter is about to click or type into before it does (so it is seen). */
 const SHOW_ACTION_MS = 700;
+/** Outside a demo, the moment the ring sits on an action's target before it is taken (owner 2026-12-18). */
+const QUICK_RING_MS = 300;
+/** The longest `end while` waits for its op (a narration that never ends must not hold the walk). */
+const ALONGSIDE_MAX_MS = 60_000;
 
 export interface WalkRuntimeProps {
   adapter: WalkAdapter;
@@ -193,6 +197,9 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
   // In a demo, what Porter is clicking or typing into right now: the ring follows it (2026-12-04).
   const [acting, setActing] = useState<WalkTarget | null>(null);
   const spokenFor = useRef<string | null>(null);
+  // The op a `while` started (its narration or its ring), which its `end while` waits for (qa-kit 0.66.0). A page load
+  // inside the block loses it, and `end while` then simply goes on.
+  const alongside = useRef<{ walkId: string; done: Promise<void> } | null>(null);
   const nextRef = useRef<() => void>(() => undefined);
   const lookBackRef = useRef<number | null>(null);
   // This copy's claim on the tab's one walk loop (tabBusy).
@@ -326,11 +333,38 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
           // first step on it waits for every one of them (plan walk-sync-journal 04a: checks read the page ONCE).
           const fresh = ready.how !== 'timeout' && !pageSettled() ? await settle(null) : null;
           const beforeMs = Date.now() - began;
-          // A demo shows what it is about to act on: the ring moves there, a moment, then the click or the typing.
+          // Every run shows what it is about to act on (owner 2026-12-18; a demo since 2026-12-04): the ring moves there,
+          // a moment, then the click or the typing. A demo at its own pace; any other run briefly, so a tester watching
+          // sees what is clicked. `no-highlight` on the step turns it off.
           const aimed = step.args.target;
-          if (demo && ACTIONS.includes(step.verb) && Array.isArray(aimed) && aimed.length === 2) {
-            setActing([String(aimed[0]), String(aimed[1])]);
-            await new Promise((r) => setTimeout(r, SHOW_ACTION_MS));
+          if (ACTIONS.includes(step.verb) && Array.isArray(aimed) && aimed.length === 2 && step.args.no_highlight !== true) {
+            if (demo) {
+              setActing([String(aimed[0]), String(aimed[1])]);
+              await new Promise((r) => setTimeout(r, SHOW_ACTION_MS));
+            } else {
+              await highlightFor([String(aimed[0]), String(aimed[1])], 'ring', QUICK_RING_MS);
+            }
+          }
+          // `while` (qa-kit 0.66.0): its op starts now and runs alongside the steps up to `end while`, which waits for it.
+          // A demo's `while say` is read where its caption shows (below); a `while highlight` rings here, on every run.
+          if (step.verb === 'while') {
+            const op = (step.args as { op?: { verb?: string; args?: Record<string, unknown> } }).op;
+            const t = op?.args?.target;
+            const kind = HIGHLIGHT_KINDS.includes(op?.args?.kind as HighlightKind) ? (op?.args?.kind as HighlightKind) : 'ring';
+            const ms = typeof op?.args?.ms === 'number' ? op.args.ms : 1500;
+            if (op?.verb === 'highlight' && op.args?.all === true) {
+              // `while highlight all` (qa-kit 0.67.0): every pick, each in its own scope.
+              alongside.current = { walkId, done: highlightManyFor(highlightItems(op.args.targets), kind, ms).then(() => undefined) };
+            } else if (op?.verb === 'highlight' && Array.isArray(t) && t.length === 2) {
+              alongside.current = { walkId, done: highlightFor([String(t[0]), String(t[1])], kind, ms).then(() => undefined) };
+            }
+          }
+          if (step.verb === 'end' && step.args.what === 'while') {
+            const running = alongside.current;
+            alongside.current = null;
+            if (running && running.walkId === walkId) {
+              await Promise.race([running.done, new Promise((r) => setTimeout(r, ALONGSIDE_MAX_MS))]);
+            }
           }
           if (startsWindow(step)) lastAction.current = Date.now();
           const acted = Date.now();
@@ -550,10 +584,23 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
     let timer: ReturnType<typeof setTimeout> | undefined;
     // Whatever the last caption was still saying (Next pressed mid-sentence) gives way to this one.
     hush();
-    void narrate(text, how, (e) => {
+    const reading = narrate(text, how, (e) => {
       if (soundBlocked(e)) setSoundOff(true);
       else setNote(e instanceof Error ? e.message : String(e));
-    }).then((heard) => {
+    });
+    // A `while say` (qa-kit 0.66.0): its steps play WHILE it is read (owner 2026-12-18: the narration matches the action),
+    // so the demo moves on at once; `end while` waits for the reading, or its reading time when nothing is heard.
+    if (shown.alongside) {
+      alongside.current = {
+        walkId: walk.id,
+        done: reading.then((heard) => (heard ? undefined : new Promise<void>((r) => setTimeout(r, Math.max(0, readingMs(text) / speed - (Date.now() - started)))))),
+      };
+      if (auto) nextRef.current();
+      return () => {
+        cancelled = true;
+      };
+    }
+    void reading.then((heard) => {
       if (cancelled || !auto) return;
       const wait = heard ? 900 / speed : Math.max(0, readingMs(text) / speed - (Date.now() - started));
       timer = setTimeout(() => {
