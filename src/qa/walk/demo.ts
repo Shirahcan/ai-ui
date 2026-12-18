@@ -92,9 +92,10 @@ const DEMO_CHROME = '[data-walk-overlay], [data-porter-chrome], [data-demo-highl
 export type HighlightKind = 'ring' | 'flash' | 'breathe' | 'spotlight';
 export const HIGHLIGHT_KINDS: readonly HighlightKind[] = ['ring', 'flash', 'breathe', 'spotlight'];
 
-const RING_CSS = 'position:fixed;pointer-events:none;z-index:2147482000;border:3px solid #4361EE;border-radius:12px;box-shadow:0 0 0 6px rgba(67,97,238,0.18);transition:all .2s ease;display:none';
+const RING_CSS = 'position:fixed;pointer-events:none;z-index:2147482000;border:3px solid #4361EE;border-radius:12px;box-shadow:0 0 0 6px rgba(67,97,238,0.18);transition:opacity .2s ease,box-shadow .2s ease;display:none';
 const KIND_CSS: Record<HighlightKind, string> = {
   ring: '',
+  // (The ring's POSITION never animates: it is placed every frame, and a slide made it trail a scroll, owner 2026-12-18.)
   // Three quick blinks, then steady.
   flash: 'animation:qa-hl-flash .32s ease-in-out 3;',
   // A slow pulse for as long as it shows.
@@ -231,6 +232,15 @@ export function highlight(target: WalkTarget | null, kind: HighlightKind = 'ring
   window.addEventListener('scroll', place, true);
   window.addEventListener('resize', place);
   const timer = window.setInterval(place, 250);
+  // Every frame too (owner 2026-12-18, autoplay): a walk moves on while the page is still smooth-scrolling to the last
+  // ring and its lists are still loading in, so a ring placed only on a scroll event or a 250 ms tick sat 30 to 100 px
+  // off its element. Placed each frame, it stays on it through a scroll and any reflow.
+  let loop = 0;
+  const follow = () => {
+    place();
+    loop = window.requestAnimationFrame(follow);
+  };
+  if (typeof window.requestAnimationFrame === 'function') loop = window.requestAnimationFrame(follow);
   // A modal that opens adds nodes: re-check on the next frame, so the ring leaves a button it covers at once instead of
   // up to a tick later (owner 2026-12-04). Child lists only: the ring's own style changes are attributes, never a loop.
   let frame = 0;
@@ -247,6 +257,7 @@ export function highlight(target: WalkTarget | null, kind: HighlightKind = 'ring
   return () => {
     watch?.disconnect();
     if (frame) window.cancelAnimationFrame(frame);
+    if (loop) window.cancelAnimationFrame(loop);
     window.clearInterval(timer);
     window.removeEventListener('scroll', place, true);
     window.removeEventListener('resize', place);
