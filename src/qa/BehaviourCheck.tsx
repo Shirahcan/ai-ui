@@ -53,8 +53,10 @@ export function BehaviourCheck({ title, spec, buildsOn = [], dev, ux, overseer =
   const person = isPersonPhase(phase);
   const state = checkState(phase, dev, ux, overseer);
   const mine = state.mine;
-  const ended = person ? null : walkEnding(lastWalk, dev);
-  const word = person ? state.word : ended?.word ?? (dev ? 'Passed' : 'Not tested yet');
+  // Every view shows how the last walk ended (owner 2026-12-18): a person's view used to keep "Ready to try" under a
+  // walk that had just failed. A counted pass leaves each view its own word.
+  const ended = walkEnding(lastWalk, dev);
+  const word = ended?.word ?? (person ? state.word : dev ? 'Passed' : 'Not tested yet');
 
   return (
     <div className="w-full">
@@ -143,12 +145,18 @@ export function BehaviourCheck({ title, spec, buildsOn = [], dev, ux, overseer =
 }
 
 /**
- * What the last walk says, when it says more than "Passed" / "Not tested yet". A walk that passed adds nothing (the
- * pass already shows); one that ended early names the step, and a check that passed before but failed since says both.
+ * What the last walk says, so a row always matches the last walk (owner 2026-12-18: "the register should match the
+ * last walk"), in every tester's view. A counted pass adds nothing (the pass already shows). A failure is always news:
+ * a failed walk withdraws the pass (WalkVerdictRecorder), so it never reads "Passed". A stop, a block or a partial run
+ * proves nothing either way, so it shows beside an earlier pass. A pass that does not count (the check changed since,
+ * so the pass was for an older version of it) says so, instead of "Not tested yet" under a walk that passed.
  */
 export function walkEnding(last: LastWalk | null | undefined, passed: boolean): { word: string; tone: string; dot: string; why: string | null } | null {
-  if (!last || last.status === 'passed') {
+  if (!last) {
     return null;
+  }
+  if (last.status === 'passed') {
+    return passed ? null : { word: 'Passed an older version: run it again', tone: 'text-slate-600', dot: 'border border-[#4361EE] bg-white', why: null };
   }
   const at = `step ${last.step} of ${last.steps}`;
   const how: Record<string, { word: string; tone: string; dot: string }> = {
@@ -161,10 +169,9 @@ export function walkEnding(last: LastWalk | null | undefined, passed: boolean): 
   if (!h) {
     return null;
   }
-  // A pass stays a pass; a later stop or block only says so when nothing passed yet. A later FAILURE is news either way.
-  if (passed && last.status !== 'failed') {
-    return null;
-  }
+  // A failure withdrew the pass, so it reads as the failure alone. A stop, block or partial run beside an earlier pass
+  // says both: the last walk ended there, and the check had passed.
+  const word = passed && last.status !== 'failed' ? `${h.word}; passed before` : h.word;
 
-  return { ...h, word: passed ? `Passed before; last walk failed at ${at}` : h.word, why: last.why };
+  return { ...h, word, why: last.why };
 }

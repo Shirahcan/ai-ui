@@ -12,13 +12,22 @@ describe('walkEnding', () => {
     expect(walkEnding(last('failed'), false)?.why).toBe('No button "Send"');
   });
 
-  it('adds nothing for a passing walk or a check never walked', () => {
+  it('adds nothing for a counted passing walk or a check never walked', () => {
     expect(walkEnding(last('passed'), true)).toBeNull();
     expect(walkEnding(null, false)).toBeNull();
   });
 
-  it('says a check that passed before has failed since, and never hides a pass behind a stop', () => {
-    expect(walkEnding(last('failed'), true)?.word).toBe('Passed before; last walk failed at step 16 of 23');
-    expect(walkEnding(last('stopped'), true)).toBeNull();
+  // Owner 2026-12-18: "the register should match the last walk".
+  it('reads a failure as a failure, since a failed walk withdraws the pass', () => {
+    expect(walkEnding(last('failed'), true)?.word).toBe('Failed at step 16 of 23');
+  });
+
+  it('shows a stop or block beside an earlier pass instead of hiding it', () => {
+    expect(walkEnding(last('stopped'), true)?.word).toBe('Stopped at step 16 of 23; passed before');
+    expect(walkEnding(last('blocked'), true)?.word).toBe('Blocked at step 16 of 23; passed before');
+  });
+
+  it('never says "Not tested yet" under a walk that passed an older version of the check', () => {
+    expect(walkEnding(last('passed'), false)?.word).toBe('Passed an older version: run it again');
   });
 });

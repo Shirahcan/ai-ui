@@ -63,7 +63,7 @@ export function PanelChecks({ node, phase, onOpen, renderCheckActions, fetchNode
               const ending = walkEnding(e.last_walk, e.tested);
               return (
                 <li key={e.key ?? e.title} className="flex items-center gap-3 py-2">
-                  <span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-full ${e.tested ? 'bg-[#4361EE]' : ending ? ending.dot : 'border border-slate-300 bg-white'}`} />
+                  <span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-full ${ending ? ending.dot : e.tested ? 'bg-[#4361EE]' : 'border border-slate-300 bg-white'}`} />
                   <span className="min-w-0 flex-1">
                     {e.key && onOpen ? (
                       <button type="button" onClick={() => onOpen(e.key as string)} className="rounded-lg text-left text-sm text-slate-700 outline-none hover:text-[#4361EE] focus-visible:ring-2 focus-visible:ring-[#4361EE]/40">
@@ -200,7 +200,8 @@ export function CheckRow({ check, phase }: { check: Child; phase: RegisterPhase 
   // A walked page check (role, loading, empty, error) says how its last walk ENDED, as a behaviour check does
   // (2026-12-17, tester Lanre: "after doing them... rather than pass or fail it still says not tested yet"). This row
   // read only the pass, so a failed or stopped page walk left it at "Not tested yet".
-  const ended = check.excluded || isPersonPhase(phase) ? null : walkEnding(check.last_walk, dev);
+  // Every view, as BehaviourCheck (owner 2026-12-18: the register matches the last walk).
+  const ended = check.excluded ? null : walkEnding(check.last_walk, dev);
   const word = check.excluded
     ? 'Not tested here'
     : ended

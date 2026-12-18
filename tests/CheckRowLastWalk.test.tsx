@@ -32,10 +32,10 @@ describe('CheckRow and the last walk', () => {
     expect(screen.getByText('Stopped at step 2 of 7')).toBeTruthy();
   });
 
-  it('keeps a pass a pass, and says a later failure is news', () => {
+  it('reads a later failure as a failure (a failed walk withdraws the pass)', () => {
     rowFor(pageCheck({ tested: true, last_walk: { status: 'failed', step: 3, steps: 5, at: null, why: null } }));
 
-    expect(screen.getByText('Passed before; last walk failed at step 3 of 5')).toBeTruthy();
+    expect(screen.getByText('Failed at step 3 of 5')).toBeTruthy();
   });
 
   it('reads "Not tested yet" only when no walk ended', () => {
@@ -44,8 +44,15 @@ describe('CheckRow and the last walk', () => {
     expect(screen.getByText('Not tested yet')).toBeTruthy();
   });
 
-  it('shows a UI/UX tester their own phase, not the developers\' walk', () => {
+  // Owner 2026-12-18: "the register should match the last walk", in every tester's view.
+  it('shows a UI/UX tester how the last walk ended too', () => {
     rowFor(pageCheck({ tested: true, ux_tested: false, last_walk: { status: 'failed', step: 1, steps: 4, at: null, why: null } }), 'ux');
+
+    expect(screen.getByText('Failed at step 1 of 4')).toBeTruthy();
+  });
+
+  it('keeps a UI/UX tester\'s own word when the last walk passed', () => {
+    rowFor(pageCheck({ tested: true, ux_tested: false, last_walk: { status: 'passed', step: 4, steps: 4, at: null, why: null } }), 'ux');
 
     expect(screen.getByText('Ready to try')).toBeTruthy();
   });
