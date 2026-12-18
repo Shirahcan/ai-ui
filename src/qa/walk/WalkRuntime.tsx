@@ -16,6 +16,7 @@ import { NoteComposer } from './NoteComposer';
 import { DemoBar } from './DemoBar';
 import { DemoEmails } from './DemoEmails';
 import { captionCount, captionsUpTo, demoWaits, highlight, highlightFor, highlightManyFor, HIGHLIGHT_KINDS, scenarioAt, type HighlightKind } from './demo';
+// highlightFor rings an action's target for a moment; highlightManyFor a while's highlight (one or several, each in its scope).
 import { hush, narrate, readingMs, soundBlocked, spokenText, type Narration } from './narrate';
 import { onServer } from './types';
 import { currentViewport, stepViewports, takenHere } from './viewport';
@@ -352,11 +353,10 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
             const t = op?.args?.target;
             const kind = HIGHLIGHT_KINDS.includes(op?.args?.kind as HighlightKind) ? (op?.args?.kind as HighlightKind) : 'ring';
             const ms = typeof op?.args?.ms === 'number' ? op.args.ms : 1500;
-            if (op?.verb === 'highlight' && op.args?.all === true) {
-              // `while highlight all` (qa-kit 0.67.0): every pick, each in its own scope.
-              alongside.current = { walkId, done: highlightManyFor(highlightItems(op.args.targets), kind, ms).then(() => undefined) };
-            } else if (op?.verb === 'highlight' && Array.isArray(t) && t.length === 2) {
-              alongside.current = { walkId, done: highlightFor([String(t[0]), String(t[1])], kind, ms).then(() => undefined) };
+            if (op?.verb === 'highlight' && (op.args?.all === true || (Array.isArray(t) && t.length === 2))) {
+              // `while highlight all` (qa-kit 0.67.0): every pick, each in its own scope; a single target in its own `in`.
+              const items = highlightItems(op.args?.all === true ? op.args.targets : [op.args]);
+              alongside.current = { walkId, done: highlightManyFor(items, kind, ms).then(() => undefined) };
             }
           }
           if (step.verb === 'end' && step.args.what === 'while') {
