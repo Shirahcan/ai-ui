@@ -27,7 +27,9 @@ describe('walkEnding', () => {
     expect(walkEnding(last('blocked'), true)?.word).toBe('Blocked at step 16 of 23; passed before');
   });
 
-  it('never says "Not tested yet" under a walk that passed an older version of the check', () => {
-    expect(walkEnding(last('passed'), false)?.word).toBe('Passed an older version: run it again');
+  it('never says "Not tested yet" under a walk that passed, and says why the pass does not count', () => {
+    expect(walkEnding({ ...last('passed'), stale_pass: true }, false)?.word).toBe('Passed an older version: run it again');
+    expect(walkEnding({ ...last('passed'), stale_pass: false }, false)?.word).toBe('Passed, but not counted: run it again');
+    expect(walkEnding(last('passed'), false)?.word).toBe('Passed, but not counted: run it again');
   });
 });

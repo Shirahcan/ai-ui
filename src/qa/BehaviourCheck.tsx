@@ -148,15 +148,20 @@ export function BehaviourCheck({ title, spec, buildsOn = [], dev, ux, overseer =
  * What the last walk says, so a row always matches the last walk (owner 2026-12-18: "the register should match the
  * last walk"), in every tester's view. A counted pass adds nothing (the pass already shows). A failure is always news:
  * a failed walk withdraws the pass (WalkVerdictRecorder), so it never reads "Passed". A stop, a block or a partial run
- * proves nothing either way, so it shows beside an earlier pass. A pass that does not count (the check changed since,
- * so the pass was for an older version of it) says so, instead of "Not tested yet" under a walk that passed.
+ * proves nothing either way, so it shows beside an earlier pass. A pass that does not count says why (the check changed
+ * since, or the pass was never recorded), instead of "Not tested yet" under a walk that passed.
  */
 export function walkEnding(last: LastWalk | null | undefined, passed: boolean): { word: string; tone: string; dot: string; why: string | null } | null {
   if (!last) {
     return null;
   }
   if (last.status === 'passed') {
-    return passed ? null : { word: 'Passed an older version: run it again', tone: 'text-slate-600', dot: 'border border-[#4361EE] bg-white', why: null };
+    if (passed) {
+      return null;
+    }
+    const word = last.stale_pass === true ? 'Passed an older version: run it again' : 'Passed, but not counted: run it again';
+
+    return { word, tone: 'text-slate-600', dot: 'border border-[#4361EE] bg-white', why: null };
   }
   const at = `step ${last.step} of ${last.steps}`;
   const how: Record<string, { word: string; tone: string; dot: string }> = {

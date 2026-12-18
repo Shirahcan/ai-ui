@@ -241,6 +241,11 @@ export interface LastWalk {
   steps: number;
   at: string | null;
   why: string | null;
+  /**
+   * For a pass that is not counted (1.156.2): true when the check changed after it passed (its pass went stale), false
+   * when the pass was never recorded. Optional: an older product omits it, and the row then says "not counted".
+   */
+  stale_pass?: boolean;
 }
 
 /**
