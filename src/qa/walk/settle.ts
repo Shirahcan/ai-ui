@@ -21,6 +21,8 @@ declare global {
     __qaAppIdle?: () => boolean;
     /** Why the page has not said it is ready (the app's walk taps), for a wait that ran out. */
     __qaNotReadyBecause?: () => string[];
+    /** Asks the app's taps to look again whether the page at the CURRENT address is ready (page-ready's wait). */
+    __qaRecheckReady?: () => void;
   }
 }
 

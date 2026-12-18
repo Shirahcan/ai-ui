@@ -238,6 +238,11 @@ export function tapApp(options: AppTapOptions): () => void {
   const idle = () => !busy();
   window.__qaAppIdle = idle;
   window.__qaNotReadyBecause = notReadyBecause;
+  // ⚠ The address can change with no event the taps hear: `history.replaceState` (Portify's direct link turns
+  // /marketplace/intake/<ref> into ?session=<token> that way) and a router move that times out. Ready had been
+  // announced for the OLD path, nothing queued a check for the new one, and a page that had drawn in full "never
+  // finished loading" with no reason given (2026-12-18). Page-ready's wait asks again on each of its ticks.
+  window.__qaRecheckReady = queueCheck;
   window.__qaPageReadySupported = true;
   setLoadingSelector(options.loading ?? null);
   const mine = client;
@@ -254,6 +259,7 @@ export function tapApp(options: AppTapOptions): () => void {
     if (client === mine) client = null;
     delete window.__qaAppIdle;
     delete window.__qaNotReadyBecause;
+    delete window.__qaRecheckReady;
     window.__qaPageReadySupported = false;
   };
 }

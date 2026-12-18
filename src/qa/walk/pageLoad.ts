@@ -107,6 +107,8 @@ export function pageReady(bound: number = READY_BOUND_MS): Promise<PageReady> {
       // A page may show its placeholder before it says it is ready: `expect loading` must not miss it.
       loadingSeen();
       if (readyFor(path())) finish('app');
+      // Not ready for THIS address: ask the app to look again (an address it was never told about, see taps.ts).
+      else if (Date.now() - started < bound) window.__qaRecheckReady?.();
       else if (Date.now() - started >= bound) {
         let because: string[] = [];
         try {

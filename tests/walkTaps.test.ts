@@ -147,6 +147,24 @@ describe('app taps', () => {
     window.history.pushState({}, '', '/');
   });
 
+  it('says the page is ready at an address the app was never told about (history.replaceState, 2026-12-18)', async () => {
+    // Portify's direct link turns /marketplace/intake/<ref> into /marketplace/intake?session=<token> with
+    // history.replaceState: ready had been said for the old path, no event followed, and a page drawn in full
+    // "never finished loading" with no reason given.
+    const { taps, page } = await fresh('w-replaced');
+    const fake = fakeClient();
+    window.history.pushState({}, '', '/marketplace/intake/REF1');
+    taps.tapApp({ queryClient: fake.client, sessionReady: () => true });
+    taps.tapRoute('/marketplace/intake/REF1');
+    expect((await page.pageReady(2000)).how).toBe('app');
+
+    window.history.replaceState({}, '', '/marketplace/intake?session=abc'); // no tapRoute, no query event
+    const after = await page.pageReady(2000);
+    expect(after.how).toBe('app');
+    expect(window.__qaPageReady).toBe('/marketplace/intake');
+    window.history.pushState({}, '', '/');
+  });
+
   it('journals each fetch and save from start to end, and each in-app navigation', async () => {
     const { taps, journal } = await fresh('w-journal');
     const fake = fakeClient();
