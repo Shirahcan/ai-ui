@@ -135,11 +135,51 @@ export function pressLikeAPerson(el: HTMLElement): void {
       ? new PointerEvent(type, { ...init, pointerId: 1, pointerType: 'mouse', isPrimary: true })
       : new MouseEvent(type, init);
   el.dispatchEvent(pointer('pointerdown', { ...at, buttons: 1 }));
-  el.dispatchEvent(new MouseEvent('mousedown', { ...at, buttons: 1 }));
+  // A real mousedown moves focus, unless a handler prevents it: the control takes it, or a click on something that
+  // cannot hold focus takes it away. Either way the field that had it blurs, which is when a save-on-blur field saves
+  // (2026-12-18, Lead: a walk typed a title, clicked Done, passed, and the title was never saved).
+  if (el.dispatchEvent(new MouseEvent('mousedown', { ...at, buttons: 1 })) && el.isConnected) moveFocusTo(el);
   el.dispatchEvent(pointer('pointerup', at));
   el.dispatchEvent(new MouseEvent('mouseup', at));
   // Still in the page: a pointerdown handler can remove or replace the element (a menu that re-renders its trigger).
   if (el.isConnected) el.click();
+}
+
+/** What a mouse or Tab can put focus on. */
+const FOCUSABLE = 'a[href], button, input, select, textarea, summary, iframe, [contenteditable=""], [contenteditable="true"], [tabindex]';
+
+function canHoldFocus(el: Element): el is HTMLElement {
+  if (!(el instanceof HTMLElement) || !el.matches(FOCUSABLE)) return false;
+  if ((el as HTMLButtonElement).disabled || el.closest('[inert]')) return false;
+  return !(el instanceof HTMLInputElement && el.type === 'hidden');
+}
+
+/** Focus as a real press gives it: the nearest control that can hold it, or none (the field that had it blurs). */
+export function moveFocusTo(el: HTMLElement): void {
+  let holder: Element | null = el;
+  while (holder && !canHoldFocus(holder)) holder = holder.parentElement;
+  const active = document.activeElement;
+  if (holder instanceof HTMLElement) {
+    if (holder !== active) holder.focus({ preventScroll: true });
+  } else if (active instanceof HTMLElement && active !== document.body) {
+    active.blur();
+  }
+}
+
+/** Not hidden from a person (computed styles, so it holds where layout is not measured, as in jsdom). */
+function shown(e: HTMLElement): boolean {
+  if (e.closest('[hidden], [aria-hidden="true"]')) return false;
+  const s = getComputedStyle(e);
+  return s.display !== 'none' && s.visibility !== 'hidden';
+}
+
+/** The elements Tab visits, in the order it visits them: positive tabindex first (in order), then the page's order. */
+function tabOrder(): HTMLElement[] {
+  const all = Array.from(document.querySelectorAll(FOCUSABLE)).filter(
+    (e): e is HTMLElement => canHoldFocus(e) && e.tabIndex >= 0 && (e === document.activeElement || shown(e)),
+  );
+  const ahead = all.filter((e) => e.tabIndex > 0).sort((a, b) => a.tabIndex - b.tabIndex);
+  return [...ahead, ...all.filter((e) => e.tabIndex === 0)];
 }
 
 export async function type(target: WalkTarget, text: string): Promise<WalkOutcome> {
@@ -279,11 +319,25 @@ export async function drag(from: WalkTarget, to: WalkTarget): Promise<WalkOutcom
 
 export async function press(key: string): Promise<WalkOutcome> {
   const el = (document.activeElement as HTMLElement | null) ?? document.body;
-  const init = { key, code: key.length === 1 ? `Key${key.toUpperCase()}` : key, bubbles: true, cancelable: true };
+  // "Shift+Tab" is the Tab key with Shift held, as a keyboard sends it.
+  const shiftTab = key === 'Shift+Tab';
+  const name = shiftTab ? 'Tab' : key;
+  const init = { key: name, code: name.length === 1 ? `Key${name.toUpperCase()}` : name, shiftKey: shiftTab, bubbles: true, cancelable: true };
   const go = el.dispatchEvent(new KeyboardEvent('keydown', init));
   el.dispatchEvent(new KeyboardEvent('keyup', init));
   // Enter in a form field submits its form, as a browser would for a real key.
   if (go && key === 'Enter' && el instanceof HTMLInputElement && el.form) el.form.requestSubmit();
+  // Tab moves focus to the next control (Shift+Tab, the one before), so the field it leaves blurs and a save-on-blur
+  // field saves (2026-12-18). A focus trap that handles Tab itself prevents the default, and is left to do it.
+  if (go && (key === 'Tab' || key === 'Shift+Tab')) {
+    const order = tabOrder();
+    const at = order.indexOf(el);
+    const next = key === 'Tab' ? order[at + 1] ?? order[0] : order[(at <= 0 ? order.length : at) - 1];
+    if (next && next !== el) next.focus();
+    else if (el !== document.body) el.blur();
+    const now = document.activeElement as HTMLElement | null;
+    return passed({ pressed: key, on: el.tagName.toLowerCase(), focus_now: now && now !== document.body ? nameOf(now).trim() || now.tagName.toLowerCase() : 'nothing' });
+  }
   return passed({ pressed: key, on: el.tagName.toLowerCase() });
 }
 
