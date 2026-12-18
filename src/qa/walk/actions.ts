@@ -76,9 +76,45 @@ export function missing([role, name]: WalkTarget): WalkOutcome {
 const CONTROLS = 'button, a[href], select, [role=button], [role=link], [role=combobox], [role=tab], [role=option], [role=menuitem], [role=radio], [role=checkbox], [role=switch]';
 
 export async function resolve(target: WalkTarget, within?: () => ParentNode | null): Promise<HTMLElement | null> {
-  const el = await waitFind(target[0], target[1], 20000, within);
-  if (el instanceof HTMLElement) el.scrollIntoView?.({ block: 'center', inline: 'nearest' });
+  let el = await waitFind(target[0], target[1], 20000, within);
+  if (el instanceof HTMLElement) {
+    await untilLive(el);
+    // React may replace the server's element while taking over (a mismatch re-renders it): act on the new one.
+    if (!el.isConnected) el = await waitFind(target[0], target[1], 20000, within);
+    if (el instanceof HTMLElement) el.scrollIntoView?.({ block: 'center', inline: 'nearest' });
+  }
   return el as HTMLElement | null;
+}
+
+/** The longest a step waits for React to take over the element it acts on. Past it, the step acts anyway. */
+export const LIVE_WAIT_MS = 8000;
+
+/** Whether a Next.js page served this document (its flight data or its data script), so React will take it over. */
+function isNextPage(): boolean {
+  return typeof (window as unknown as { __next_f?: unknown }).__next_f !== 'undefined' || document.getElementById('__NEXT_DATA__') !== null;
+}
+
+/** Whether React has taken over this element: it, or a container of it, carries React's own fiber key. */
+export function isLive(el: Element): boolean {
+  for (let n: Element | null = el; n; n = n.parentElement) {
+    if (Object.keys(n).some((k) => k.startsWith('__reactFiber$'))) return true;
+  }
+  return false;
+}
+
+/**
+ * ⚠ A server-rendered page shows its form before React has taken it over (2026-12-18: the client sign-up walk failed
+ * about one run in two with "The page sent no POST /api/auth/register"). Text typed into a field in that moment is
+ * wiped when React takes over (the field goes back to its default, so the form refuses "Full name is required"), and a
+ * click does nothing at all. A step therefore waits until the element it acts on is live. Only on a Next page, and never
+ * past {@link LIVE_WAIT_MS}: a page React never takes over is still walked.
+ */
+async function untilLive(el: HTMLElement): Promise<void> {
+  if (!isNextPage() || isLive(el)) return;
+  const until = Date.now() + LIVE_WAIT_MS;
+  while (Date.now() < until && el.isConnected && !isLive(el)) {
+    await new Promise((r) => setTimeout(r, 50));
+  }
 }
 
 export function setNative(el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, value: string): void {
