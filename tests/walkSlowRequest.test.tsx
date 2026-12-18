@@ -38,6 +38,28 @@ describe('a slow request is never called missing (2026-12-01; plan walk-sync-jou
     const out = await expectTab({ what: 'request', method: 'POST', path: '/api/approve', status: 200 }, { walkId: 'w-two', since });
     expect(out.status).toBe('passed');
   });
+
+  it('reads the request whose address ENDS with the one named, never a longer one sent after it (2026-12-18)', async () => {
+    // The onboard dialog's create answers 201, then it draws the email preview at /onboard-client/preview (200).
+    respond = () => Promise.resolve(new Response('{}', { status: 201 }));
+    installCapture('w-suffix');
+    const since = Date.now();
+    await window.fetch('/api/proxy/admin/users/onboard-client', { method: 'POST' });
+    respond = () => Promise.resolve(new Response('{}', { status: 200 }));
+    await window.fetch('/api/proxy/admin/users/onboard-client/preview?x=1', { method: 'POST' });
+    const out = await expectTab({ what: 'request', method: 'POST', path: '/admin/users/onboard-client', status: 201 }, { walkId: 'w-suffix', since });
+    expect(out.status).toBe('passed');
+    expect(out.evidence).toMatchObject({ request: 'POST /api/proxy/admin/users/onboard-client -> 201' });
+  });
+
+  it('still matches a partial address when none ends with it', async () => {
+    respond = () => Promise.resolve(new Response('{}', { status: 200 }));
+    installCapture('w-partial');
+    const since = Date.now();
+    await window.fetch('/api/proxy/v1/messaging/messages/m1/reactions/r1', { method: 'POST' });
+    const out = await expectTab({ what: 'request', method: 'POST', path: '/reactions/', status: 200 }, { walkId: 'w-partial', since });
+    expect(out.status).toBe('passed');
+  });
 });
 
 describe("the walk player's own calls are not the page's (2026-12-06)", () => {

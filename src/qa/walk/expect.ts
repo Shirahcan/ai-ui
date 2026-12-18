@@ -381,7 +381,13 @@ function checkEvent(args: Record<string, unknown>, ctx: ExpectContext): WalkOutc
       const status = Number(args.status);
       // Sent since the last action began: the click's own request, never an earlier one with the same address.
       const sent = journalSince(ctx.since, 'request');
-      const hits = sent.filter((r) => r.data?.method === method && String(r.data?.path ?? '').includes(path));
+      const loose = sent.filter((r) => r.data?.method === method && String(r.data?.path ?? '').includes(path));
+      // A request whose path ENDS with the one named is the one meant: `POST /admin/users/onboard-client` is the create,
+      // never the `/onboard-client/preview` the same dialog sends as it draws the email (2026-12-18, a walk read the
+      // preview's 200 as the create's answer). Only when none ends with it does the old contains-match apply, which
+      // walks use on purpose for a partial address (`/reactions/`, `/intake/`).
+      const ends = loose.filter((r) => (String(r.data?.path ?? '').split(/[?#]/)[0] ?? '').endsWith(path));
+      const hits = ends.length ? ends : loose;
       // times=N (qa-kit 0.51.0): exactly how many went, so a double press that sent two is caught.
       if (typeof args.times === 'number' && hits.length !== args.times) {
         return { status: 'failed', evidence: { looked_for: `${method} …${path}`, sent_times: hits.length, expected_times: args.times, sent: hits.map(sentAs) },
