@@ -110,9 +110,10 @@ describe('WalkRuntime autoplay', () => {
     expect(records).toEqual([0]);
     expect(screen.getByRole('switch', { name: 'Autoplay' }).getAttribute('aria-checked')).toBe('false');
 
-    // Next: the click, then its check straight away (no second Next), then it waits before the next click.
+    // Next: the click, then its check straight away (no second Next), then it waits before the next click. The click
+    // first shows its ring for 700 ms (every run since 2026-12-18), so the wait allows for it.
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
-    await waitFor(() => expect(records).toEqual([0, 1, 2]));
+    await waitFor(() => expect(records).toEqual([0, 1, 2]), { timeout: 3000 });
     await waitFor(() => expect(screen.getByText(/Look at the page, then press Next/)).toBeTruthy());
     await new Promise((r) => setTimeout(r, 120));
     expect(records).toEqual([0, 1, 2]);

@@ -15,18 +15,18 @@ import { FlowSceneHeader, FlowVerdict } from './FlowVerdict';
 import { NoteComposer } from './NoteComposer';
 import { DemoBar } from './DemoBar';
 import { DemoEmails } from './DemoEmails';
-import { captionCount, captionsUpTo, demoWaits, highlight, highlightFor, highlightManyFor, HIGHLIGHT_KINDS, scenarioAt, type HighlightKind } from './demo';
-// highlightFor rings an action's target for a moment; highlightManyFor a while's highlight (one or several, each in its scope).
+import { captionCount, captionsUpTo, demoWaits, highlight, highlightManyFor, HIGHLIGHT_KINDS, scenarioAt, type HighlightKind } from './demo';
 import { hush, narrate, readingMs, soundBlocked, spokenText, type Narration } from './narrate';
 import { onServer } from './types';
 import { currentViewport, stepViewports, takenHere } from './viewport';
 import { driveWalkHere, LEASE_RENEW_MS, releaseWalk, renewWalk, tabAlive, takeWalkHere } from './tabLease';
 import type { Walk, WalkAdapter, WalkOutcome, WalkTarget, WalkWriting } from './types';
 
-/** In a demo, how long the ring sits on what Porter is about to click or type into before it does (so it is seen). */
+/**
+ * How long the ring sits on what a walk is about to click or type into before it does, in every run (a demo since
+ * 2026-12-04, every walk since 2026-12-18); a step's `highlight-for` overrides it (qa-kit 0.68.0).
+ */
 const SHOW_ACTION_MS = 700;
-/** Outside a demo, the moment the ring sits on an action's target before it is taken (owner 2026-12-18). */
-const QUICK_RING_MS = 300;
 /** The longest `end while` waits for its op (a narration that never ends must not hold the walk). */
 const ALONGSIDE_MAX_MS = 60_000;
 
@@ -335,16 +335,20 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
           const fresh = ready.how !== 'timeout' && !pageSettled() ? await settle(null) : null;
           const beforeMs = Date.now() - began;
           // Every run shows what it is about to act on (owner 2026-12-18; a demo since 2026-12-04): the ring moves there,
-          // a moment, then the click or the typing. A demo at its own pace; any other run briefly, so a tester watching
-          // sees what is clicked. `no-highlight` on the step turns it off.
+          // a moment, then the click or the typing, so a tester watching sees what is clicked. `no-highlight` on the step
+          // turns it off. (A demo's ring follows `acting` and moves on with the next step.)
+          // How long it shows first: the step's `highlight-for` (qa-kit 0.68.0), else 700 ms. The ring then STAYS on through
+          // the action until the page has taken it (owner 2026-12-18: a non-technical tester sees what was pressed).
           const aimed = step.args.target;
+          let ringOff: (() => void) | null = null;
           if (ACTIONS.includes(step.verb) && Array.isArray(aimed) && aimed.length === 2 && step.args.no_highlight !== true) {
+            const showMs = typeof step.args.highlight_ms === 'number' ? step.args.highlight_ms : SHOW_ACTION_MS;
             if (demo) {
               setActing([String(aimed[0]), String(aimed[1])]);
-              await new Promise((r) => setTimeout(r, SHOW_ACTION_MS));
             } else {
-              await highlightFor([String(aimed[0]), String(aimed[1])], 'ring', QUICK_RING_MS);
+              ringOff = highlight([String(aimed[0]), String(aimed[1])], 'ring');
             }
+            await new Promise((r) => setTimeout(r, showMs));
           }
           // `while` (qa-kit 0.66.0): its op starts now and runs alongside the steps up to `end while`, which waits for it.
           // A demo's `while say` is read where its caption shows (below); a `while highlight` rings here, on every run.
@@ -398,6 +402,8 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
               ? { ...ran, evidence: { ...ran.evidence, settled_ms: settled.waited_ms } }
               : { status: 'failed', evidence: { ...ran.evidence, waiting_on: settled.waiting_on ?? [] }, error: notSettled(settled) };
           }
+          // The page has taken the action: the ring that stayed on through it goes.
+          ringOff?.();
           // This runtime was taken down while the page took the step (the page moved on, or the shell swapped): the
           // runtime on the next page re-sends what was remembered above. Recording from here too would race it.
           if (!alive.current) return;
