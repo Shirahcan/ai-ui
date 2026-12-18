@@ -15,12 +15,12 @@ import { FlowSceneHeader, FlowVerdict } from './FlowVerdict';
 import { NoteComposer } from './NoteComposer';
 import { DemoBar } from './DemoBar';
 import { DemoEmails } from './DemoEmails';
-import { captionCount, captionsUpTo, demoWaits, highlight, highlightManyFor, HIGHLIGHT_KINDS, scenarioAt, type HighlightKind } from './demo';
+import { captionCount, captionsUpTo, demoWaits, highlight, highlightManyFor, HIGHLIGHT_KINDS, scenarioAt, whileSay, type HighlightKind } from './demo';
 import { hush, narrate, readingMs, soundBlocked, spokenText, type Narration } from './narrate';
 import { onServer } from './types';
 import { currentViewport, stepViewports, takenHere } from './viewport';
 import { driveWalkHere, LEASE_RENEW_MS, releaseWalk, renewWalk, tabAlive, takeWalkHere } from './tabLease';
-import type { Walk, WalkAdapter, WalkOutcome, WalkTarget, WalkWriting } from './types';
+import type { Walk, WalkAdapter, WalkOutcome, WalkStep, WalkTarget, WalkWriting } from './types';
 
 /**
  * How long the ring sits on what a walk is about to click or type into before it does, in every run (a demo since
@@ -193,6 +193,11 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
     }
   });
   const atPace = (how: Narration): Narration => (how.kind === 'browser' ? { ...how, rate: (how.rate ?? 1) * speed } : how);
+  // The same pace for timers that outlive this render (a `while say`'s silent reading time).
+  const speedRef = useRef(speed);
+  useEffect(() => {
+    speedRef.current = speed;
+  }, [speed]);
   // The browser refused sound until the person presses something on the page (autoplay policy): the bar offers it.
   const [soundOff, setSoundOff] = useState(false);
   // In a demo, what Porter is clicking or typing into right now: the ring follows it (2026-12-04).
@@ -201,6 +206,10 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
   // The op a `while` started (its narration or its ring), which its `end while` waits for (qa-kit 0.66.0). A page load
   // inside the block loses it, and `end while` then simply goes on.
   const alongside = useRef<{ walkId: string; done: Promise<void> } | null>(null);
+  const readAlongRef = useRef<(step: WalkStep, walkId: string) => void>(() => undefined);
+  /** A reading that ended, or (nothing heard) its reading time from when it began, at this demo's speed. */
+  const afterReading = (reading: Promise<boolean>, text: string, started: number): Promise<void> =>
+    reading.then((heard) => (heard ? undefined : new Promise<void>((r) => setTimeout(r, Math.max(0, readingMs(text) / speedRef.current - (Date.now() - started))))));
   const nextRef = useRef<() => void>(() => undefined);
   const lookBackRef = useRef<number | null>(null);
   // This copy's claim on the tab's one walk loop (tabBusy).
@@ -304,6 +313,13 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
         if (demo && demoMissed.current === `${walkId}:${idx}`) {
           setPhase('paused');
           return;
+        }
+        // A `while say` with autoplay on (qa-kit 0.66.0) is not a stop: its caption shows, it is read, and its steps play
+        // at the same time, straight through to `end while`, which waits for the reading.
+        if (demo && whileSay(step) && (adapter.demoAutoplay?.() ?? true) && released.current !== `${walkId}:${idx}`) {
+          released.current = `${walkId}:${idx}`;
+          setActing(null);
+          readAlongRef.current(step, walkId);
         }
         // A demo waits only at its captions: Porter then acts through to the next one (the admin presses Next).
         if (demo && demoWaits(step) && released.current !== `${walkId}:${idx}`) {
@@ -594,14 +610,12 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
       if (soundBlocked(e)) setSoundOff(true);
       else setNote(e instanceof Error ? e.message : String(e));
     });
-    // A `while say` (qa-kit 0.66.0): its steps play WHILE it is read (owner 2026-12-18: the narration matches the action),
-    // so the demo moves on at once; `end while` waits for the reading, or its reading time when nothing is heard.
+    // A `while say` (qa-kit 0.66.0) shown as a stop (autoplay OFF: the presenter presses Next): it is read now, and Next
+    // starts its steps WHILE it goes on reading; `end while` waits for the reading. With autoplay ON it is never a stop:
+    // the walk loop reads it and plays its steps at once (see readAlong). It never moves the demo on by itself here: that
+    // call, made from this effect, reached the previous render's Next and the demo sat waiting (2026-12-18, Lead).
     if (shown.alongside) {
-      alongside.current = {
-        walkId: walk.id,
-        done: reading.then((heard) => (heard ? undefined : new Promise<void>((r) => setTimeout(r, Math.max(0, readingMs(text) / speed - (Date.now() - started)))))),
-      };
-      if (auto) nextRef.current();
+      alongside.current = { walkId: walk.id, done: afterReading(reading, text, started) };
       return () => {
         cancelled = true;
       };
@@ -681,6 +695,24 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
 
   useEffect(() => {
     nextRef.current = next;
+  });
+
+  // The reading of a `while say` the walk loop starts itself (a demo with autoplay on): this render's voice, pace and
+  // speed, kept in a ref the loop can reach (qa-kit 0.66.0).
+  useEffect(() => {
+    readAlongRef.current = (step: WalkStep, walkId: string) => {
+      const said = whileSay(step);
+      if (!said || !walk) return;
+      const how: Narration = atPace(adapter.demoNarration?.() ?? (readAloud ? adapter.demoVoice?.(walk) ?? { kind: 'browser' } : { kind: 'off' }));
+      const text = spokenText(String(said.caption ?? ''), said.detail ? String(said.detail) : null);
+      const started = Date.now();
+      hush();
+      const reading = narrate(text, how, (e) => {
+        if (soundBlocked(e)) setSoundOff(true);
+        else setNote(e instanceof Error ? e.message : String(e));
+      });
+      alongside.current = { walkId, done: afterReading(reading, text, started) };
+    };
   });
 
   const toggleReadAloud = () => {

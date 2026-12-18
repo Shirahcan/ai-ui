@@ -85,7 +85,8 @@ describe('WalkRuntime in demo mode', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
     await waitFor(() => expect(screen.getByText(/That is the end of the demo/)).toBeTruthy());
-  });
+    // Its own waits allow 8 s: the click shows its ring for 0.7 s first (since 2026-12-18).
+  }, 15000);
 
   it('a missing target pauses with what it could not find, never repairs, and Skip carries on', async () => {
     const steps = [step(1, 'say', { caption: 'Open the case' }), step(2, 'click', { target: ['button', 'Open case'] }), step(3, 'say', { caption: 'Done' }), step(4, 'expect', { what: 'text', words: 'Pay now' })];
