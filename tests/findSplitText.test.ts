@@ -15,4 +15,10 @@ describe('find text split across inline tags', () => {
     expect(find('text', 'Pay now')?.tagName).toBe('SPAN');
     expect(find('text', 'First part second part')).toBeNull();
   });
+
+  it('a display: contents holder is found as the element around it, where a click can land', () => {
+    // 2026-12-18: a post designer paragraph's words sit in a box-less span, and `click twice text` could not reach them.
+    document.body.innerHTML = '<main><p data-x="para"><span style="display: contents">You found a skilled worker abroad.</span></p></main>';
+    expect((find('text', 'You found a skilled worker') as HTMLElement | null)?.dataset.x).toBe('para');
+  });
 });

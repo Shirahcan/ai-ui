@@ -32,7 +32,22 @@ export function visible(el: Element): boolean {
   const style = window.getComputedStyle(el);
   if (style.visibility === 'hidden' || style.display === 'none') return false;
   // jsdom has no layout; a real browser draws nothing for an element with no boxes.
-  return el.getClientRects().length > 0 || typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent);
+  if (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent)) return true;
+  // `display: contents` (2026-12-18: a post's paragraph words sit in one) has no box of its own but draws its words:
+  // it is shown when they are, measured as a range.
+  if (style.display === 'contents') {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return range.getClientRects().length > 0;
+  }
+  return el.getClientRects().length > 0;
+}
+
+/** The element itself, or for a `display: contents` one the nearest around it with a box, where a click can land. */
+export function boxed(el: Element): Element {
+  let at = el;
+  while (at.parentElement && window.getComputedStyle(at).display === 'contents') at = at.parentElement;
+  return at;
 }
 
 /** The accessible name, in the order a screen reader takes it. */
@@ -106,7 +121,8 @@ export function find(role: string, name: string, root: ParentNode = document): E
   // Words split across inline tags (2026-12-05: `<h1>Support for hiring <span>international talent.</span></h1>` was
   // read whole, but no single leaf holds the phrase): an element with words of its own beside its children, matched on
   // all its words. A wrapper with no words of its own never matches, so a section is not taken for its sentence.
-  return found ?? (role === 'text' ? pick(mixedText(root)) : null);
+  const el = found ?? (role === 'text' ? pick(mixedText(root)) : null);
+  return el ? boxed(el) : null;
 }
 
 /** Elements holding words of their own next to child elements, deepest first. */
