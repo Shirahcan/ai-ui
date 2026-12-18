@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { click } from '../src/qa/walk/actions';
 import { installCapture } from '../src/qa/walk/capture';
 import { amountNear, noteShift, parseMoney, readReachable, shiftFloatingShare, noteInput } from '../src/qa/walk/checks';
 import { expectTab } from '../src/qa/walk/expect';
@@ -229,6 +230,21 @@ describe('the impatient person and the double press (qa-kit 0.51.0)', () => {
     const out = await expectTab({ what: 'request', method: 'POST', path: '/api/pay', status: 200, times: 1 }, ctx('w-twice', since));
     expect(out.status).toBe('failed');
     expect(out.error).toBe('The page sent POST …/api/pay 2 time(s), not 1.');
+  });
+
+  it('click double is a real double-click; click twice is two presses and no double-click', async () => {
+    // 2026-12-18 (owner): the post designer opens a paragraph's words in place on dblclick.
+    document.body.innerHTML = '<main><p>You found a skilled worker abroad.</p></main>';
+    const doubled = vi.fn();
+    const clicks = vi.fn();
+    const p = document.querySelector('p')!;
+    p.addEventListener('dblclick', doubled);
+    p.addEventListener('click', clicks);
+    expect((await click(['text', 'You found a skilled worker'], undefined, true)).status).toBe('passed');
+    expect(doubled).toHaveBeenCalledTimes(1);
+    expect(clicks).toHaveBeenCalledTimes(2);
+    expect((await clickTwice(['text', 'You found a skilled worker'])).status).toBe('passed');
+    expect(doubled).toHaveBeenCalledTimes(1);
   });
 
   it('a page that switches its button off after the first press is the protection working', async () => {

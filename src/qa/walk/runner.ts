@@ -208,7 +208,7 @@ async function takeTabStep(step: WalkStep, ctx: StepContext): Promise<WalkOutcom
         const within = typeof args.within === 'string'
           ? () => region(String(args.within))
           : Array.isArray(inside) ? () => findTarget(inside[0], inside[1]) : undefined;
-        return args.twice ? await clickTwice(target) : await click(target, within);
+        return args.twice ? await clickTwice(target) : await click(target, within, args.double === true);
       }
       case 'type':
         return args.slowly ? await typeSlowly(target, String(args.value)) : await type(target, String(args.value));

@@ -100,7 +100,12 @@ function fieldOf(el: HTMLElement): HTMLElement {
  * case's Messages tab is never taken for the sidebar's Messages link that comes first in reading order. A scoped click
  * that misses never falls back to a same-named twin elsewhere on the page.
  */
-export async function click(target: WalkTarget, within?: () => ParentNode | null): Promise<WalkOutcome> {
+/**
+ * `click double` (qa-kit 0.69.0, owner 2026-12-18) is a real double-click: the two presses a mouse makes, then the
+ * dblclick a browser fires after them (a post designer opens a paragraph's words in place on it). `click twice` is the
+ * impatient double press and sends no dblclick.
+ */
+export async function click(target: WalkTarget, within?: () => ParentNode | null, double = false): Promise<WalkOutcome> {
   let el = await resolve(target, within);
   let as: string | null = null;
   if (!el && !within) {
@@ -117,6 +122,13 @@ export async function click(target: WalkTarget, within?: () => ParentNode | null
     return { status: 'failed', evidence: { target: nameOf(el) }, error: `${target[0]} "${target[1]}" is there but switched off (disabled).` };
   }
   pressLikeAPerson(el);
+  if (double) {
+    if (el.isConnected) pressLikeAPerson(el);
+    if (!el.isConnected) return { status: 'failed', evidence: { target: nameOf(el) }, error: `${target[0]} "${target[1]}" was gone after the first press, so there was nothing to double-click.` };
+    const r = el.getBoundingClientRect();
+    el.dispatchEvent(new MouseEvent('dblclick', { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true, cancelable: true, button: 0, detail: 2 }));
+    return passed({ double_clicked: `${as ?? target[0]} "${nameOf(el).trim()}"` });
+  }
   return passed({ clicked: `${as ?? target[0]} "${nameOf(el).trim()}"`, ...(as ? { named_as: target[0] } : {}) });
 }
 
