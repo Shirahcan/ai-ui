@@ -34,6 +34,20 @@ describe('the walk last action', () => {
   });
 });
 
+describe('the journal this tab has open', () => {
+  // Portify 2026-12-19: a full load took the walk up only after the runtime's read, so the page's mount requests (the
+  // intake GET after a same-page goto) were never recorded. The open journal is kept so the next load records at once.
+  it('is kept across a load, goes when the walk ends, and is not taken up once stale', async () => {
+    const before = await fresh();
+    before.openJournal('walk-1');
+    const after = await fresh();
+    expect(after.keptJournalWalk()).toBe('walk-1');
+    expect(after.keptJournalWalk(Date.now() + after.KEPT_JOURNAL_MS + 1)).toBeNull();
+    after.closeJournal('walk-1');
+    expect(after.keptJournalWalk()).toBeNull();
+  });
+});
+
 describe('the walk journal', () => {
   it('records nothing while no walk is live', async () => {
     const j = await fresh();

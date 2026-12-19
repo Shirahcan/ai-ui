@@ -144,12 +144,39 @@ function trim(): void {
 export function openJournal(forWalk: string): void {
   if (walkId === forWalk) return;
   walkId = forWalk;
+  try {
+    sessionStorage.setItem(OPEN_KEY, JSON.stringify({ walk: forWalk, at: Date.now() }));
+  } catch {
+    // Storage unavailable: the next load records from the runtime's adoption, as before.
+  }
   entries = cutOffByLoad(load(forWalk));
   seq = entries.length;
   if (!pagehideBound && typeof window !== 'undefined') {
     pagehideBound = true;
     // A load is about to replace this page: write what is pending now, not on the next frame.
     window.addEventListener('pagehide', flushJournal);
+  }
+}
+
+const OPEN_KEY = 'qa-walk:journal-open';
+
+/** How long a journal this tab opened may be taken up on a new load before the runtime has confirmed its walk. */
+export const KEPT_JOURNAL_MS = 6 * 60 * 60 * 1000;
+
+/**
+ * The walk whose journal this tab last opened, so a full load records from its FIRST request. Only a kept slow or
+ * offline mode did that before; any other walk was taken up when the runtime had read it, after the page's own mount
+ * requests had gone, so `expect request GET /intake/` after a same-page `goto` found nothing to read (Portify
+ * 2026-12-19: intake.porter_guided#an-expired-link-is-refused, #employer-lands-on-the-prefilled-request-form). The
+ * runtime forgets it at once if that walk is not live in this tab.
+ */
+export function keptJournalWalk(now: number = Date.now()): string | null {
+  try {
+    const kept = JSON.parse(sessionStorage.getItem(OPEN_KEY) ?? 'null') as { walk?: unknown; at?: unknown } | null;
+    if (!kept || typeof kept.walk !== 'string' || kept.walk === '' || typeof kept.at !== 'number') return null;
+    return now - kept.at < KEPT_JOURNAL_MS ? kept.walk : null;
+  } catch {
+    return null;
   }
 }
 
@@ -185,6 +212,7 @@ export function closeJournal(forWalk: string): void {
   try {
     sessionStorage.removeItem(KEY(forWalk));
     sessionStorage.removeItem(ACTION_KEY(forWalk));
+    if (keptJournalWalk(0) === forWalk) sessionStorage.removeItem(OPEN_KEY);
   } catch {
     // Nothing kept to remove.
   }
