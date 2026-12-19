@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { AiConsoleProvider, ConsoleSidebar } from '../src/console';
+import { AiConsoleProvider, ConsoleSidebar, aiConsoleSidebarGroups } from '../src/console';
 import { Kebab } from '../src/console/primitives';
 
 const theme = { surface: '#fff', fg: '#111', muted: '#666', border: '#ddd', accent: '#4361EE', accentFg: '#fff' };
@@ -46,5 +46,17 @@ describe('console overlays', () => {
     const menu = screen.getByRole('menu');
     expect(container.contains(menu)).toBe(false);
     expect(menu.closest('[data-ai-console-portal]')?.getAttribute('style')).toContain('--ai-accent');
+  });
+});
+
+describe('aiConsoleSidebarGroups', () => {
+  const caps = { product: 'portify', is_admin: true, can: { pause_self: true, edit_templates: true, edit_voice: true, edit_shared_templates: true, estate: true } };
+  const vaultKeys = (opts: Parameters<typeof aiConsoleSidebarGroups>[2]) =>
+    (aiConsoleSidebarGroups(caps, (t) => `/${t}`, opts)[1]?.items ?? []).map((i) => i.key);
+
+  it('lists Voice profiles only for a product that opts in (1.162.1: no sidebar could reach it before)', () => {
+    expect(vaultKeys({})).not.toContain('vault.voices');
+    expect(vaultKeys({ vaultVoiceProfiles: true })).toContain('vault.voices');
+    expect(vaultKeys({ vaultContextLimits: true, vaultVoiceProfiles: true }).slice(-2)).toEqual(['vault.limits', 'vault.voices']);
   });
 });
