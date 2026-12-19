@@ -24,7 +24,10 @@ import { readFollowUps, readKind, readMeta, readReadFrom } from '../messages/kin
 import { canReadAloud, speak, stopSpeaking, type StudioVoice } from '../speech/readAloud';
 import type { ComposerMentionsConfig, ComposerSlashCommand } from './ComposerPicker';
 import { downloadConversationText, printConversation, readRenderedTurns } from '../conversationCopy';
-import { CollapseIcon, DownloadIcon, ExpandIcon, MenuIcon, PencilIcon, PlusIcon, PrintIcon } from '../icons';
+import { CollapseIcon, DownloadIcon, ExpandIcon, MenuIcon, PencilIcon, PlusIcon, PrintIcon, SpeakerIcon } from '../icons';
+
+/** This browser's choice to have every new answer read aloud (the chat menu's "Read answers aloud" switch). */
+export const AUTO_READ_KEY = 'aiui.chat.autoReadAloud';
 import { panelLookStyle, themeToVars, type AssistantTheme } from '../theme';
 import type { MarkdownTheme } from '../markdown';
 import type { AttachmentChip, PanelMessage } from '../types';
@@ -432,7 +435,8 @@ export function AssistantChat({
   // The reader's clock: this device's zone, or the one picked with "Show times in" (calendar-ui).
   const { timezone: zone } = useDisplayTimezone();
   const canExport = exportable && messages.some((m) => m.role === 'assistant' && m.text.trim() !== '');
-  const hasMenu = Boolean(threads) || Boolean(actions?.length) || canExport;
+  const readAloudOn = (extras?.readAloud === true || extras?.handsFree === true) && canReadAloud();
+  const hasMenu = Boolean(threads) || Boolean(actions?.length) || canExport || readAloudOn;
   const activeTitle = (conversationTitle ?? threads?.items.find((t) => t.id === threads?.activeId)?.title ?? '').trim();
   const conversationRef = useRef<HTMLDivElement>(null);
   const assistantName = typeof title === 'string' ? title : 'Assistant';
@@ -493,7 +497,6 @@ export function AssistantChat({
    */
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [handsFreeOn, setHandsFreeOn] = useState(false);
-  const readAloudOn = (extras?.readAloud === true || extras?.handsFree === true) && canReadAloud();
   const say = (message: PanelMessage) => {
     if (speakingId === message.id) {
       stopSpeaking();
@@ -503,15 +506,49 @@ export function AssistantChat({
     const started = speak(message.text, { lang: extras?.speechLang, studio: extras?.studioVoice, onEnd: () => setSpeakingId((id) => (id === message.id ? null : id)) });
     setSpeakingId(started ? message.id : null);
   };
-  // Hands-free: a finished answer is read back once, then the microphone reopens.
+  /*
+   * Read answers aloud automatically (1.161, owner 2026-12-19: "users should be able to enable read aloud (auto) from the
+   * chat settings"). A switch in the chat's menu, remembered in this browser. Only an answer that ARRIVED while the panel
+   * was open is read: history loading in, or a conversation picked from the list, is never read out.
+   */
+  const [autoRead, setAutoRead] = useState<boolean>(() => {
+    try {
+      return typeof window !== 'undefined' && window.localStorage.getItem(AUTO_READ_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleAutoRead = () => {
+    const next = !autoRead;
+    try {
+      window.localStorage.setItem(AUTO_READ_KEY, next ? '1' : '0');
+    } catch {
+      // A browser that keeps nothing still has the switch for this visit.
+    }
+    if (!next && speakingId !== null && !handsFreeOn) {
+      stopSpeaking();
+      setSpeakingId(null);
+    }
+    // Turning it on does not read out the answer already on screen.
+    if (next && last) spokenRef.current = last.id;
+    setAutoRead(next);
+  };
+  // Answers seen streaming in this panel: the only ones automatic read aloud may speak.
+  const arrivedRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (last?.role === 'assistant' && last.streaming === true) arrivedRef.current.add(last.id);
+  }, [last]);
+  // Hands-free (or automatic read aloud): a finished answer is read back once; in hands-free the microphone then reopens.
   const spokenRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!handsFreeOn || !last || last.role !== 'assistant' || last.streaming === true || last.text.trim() === '') return;
+    if (!last || last.role !== 'assistant' || last.streaming === true || last.text.trim() === '') return;
+    const auto = autoRead && readAloudOn && arrivedRef.current.has(last.id);
+    if (!handsFreeOn && !auto) return;
     if (spokenRef.current === last.id) return;
     spokenRef.current = last.id;
     const started = speak(last.text, { lang: extras?.speechLang, studio: extras?.studioVoice, onEnd: () => setSpeakingId((id) => (id === last.id ? null : id)) });
     if (started) setSpeakingId(last.id);
-  }, [handsFreeOn, last, extras?.speechLang, extras?.studioVoice]);
+  }, [handsFreeOn, autoRead, readAloudOn, last, extras?.speechLang, extras?.studioVoice]);
   useEffect(() => () => stopSpeaking(), []);
   const toggleHandsFree = () => {
     setHandsFreeOn((on) => {
@@ -927,6 +964,24 @@ export function AssistantChat({
                       <DownloadIcon /> Export conversation as text
                     </button>
                   </>
+                ) : null}
+                {readAloudOn ? (
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={autoRead}
+                    onClick={toggleAutoRead}
+                    title="Read each new answer aloud as soon as it finishes"
+                    className="flex w-full items-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-left text-sm text-[var(--ai-fg)] outline-none transition-colors hover:bg-[var(--ai-accent-soft)] focus-visible:bg-[var(--ai-accent-soft)]"
+                  >
+                    <SpeakerIcon /> <span className="flex-1">Read answers aloud</span>
+                    <span
+                      aria-hidden="true"
+                      className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition-colors ${autoRead ? 'bg-[var(--ai-accent)]' : 'bg-[var(--ai-border)]'}`}
+                    >
+                      <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-[left] ${autoRead ? 'left-[1.125rem]' : 'left-0.5'}`} />
+                    </span>
+                  </button>
                 ) : null}
                 {actions?.map((action) => (
                   <button

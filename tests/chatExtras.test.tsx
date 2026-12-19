@@ -1,7 +1,7 @@
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AssistantChat } from '../src/components/AssistantChat';
+import { AssistantChat, AUTO_READ_KEY } from '../src/components/AssistantChat';
 import { Composer } from '../src/components/Composer';
 import { readReadFrom } from '../src/messages/kinds';
 import { plainForSpeech } from '../src/speech/readAloud';
@@ -104,6 +104,40 @@ describe('AssistantChat extras', () => {
     fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
     expect(onSend).toHaveBeenLastCalledWith('What did the client say about her spouse?', { input: 'edit' });
     expect(screen.getByText('Evil').tagName).toBe('SPAN');
+  });
+
+  it('"Read answers aloud" in the side panel reads each new answer once, never the history (owner 2026-12-19)', () => {
+    window.localStorage.removeItem(AUTO_READ_KEY);
+    const props = { theme: THEME, title: 'Porter', onSend: vi.fn(), extras: { readAloud: true } };
+    const { rerender } = render(<AssistantChat {...props} messages={rows} />);
+
+    fireEvent.click(screen.getByLabelText('Open the menu: new conversation and history'));
+    const toggle = screen.getByRole('switch', { name: /Read answers aloud/ });
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    expect(window.localStorage.getItem(AUTO_READ_KEY)).toBe('1');
+    // Turning it on reads nothing already on screen.
+    expect(window.speechSynthesis.speak).not.toHaveBeenCalled();
+
+    // An answer loaded with the history (never seen streaming) stays silent.
+    rerender(<AssistantChat {...props} messages={[...rows, { id: 'u2', role: 'user', text: 'And?' }, { id: 'old', role: 'assistant', text: 'From the history.' }]} />);
+    expect(window.speechSynthesis.speak).not.toHaveBeenCalled();
+
+    // An answer that streams in and finishes is read once.
+    const asked = [...rows, { id: 'u3', role: 'user' as const, text: 'When?' }];
+    rerender(<AssistantChat {...props} messages={[...asked, { id: 'a3', role: 'assistant', text: 'Friday', streaming: true }]} />);
+    rerender(<AssistantChat {...props} messages={[...asked, { id: 'a3', role: 'assistant', text: 'Friday at noon.' }]} />);
+    expect(window.speechSynthesis.speak).toHaveBeenCalledTimes(1);
+    rerender(<AssistantChat {...props} messages={[...asked, { id: 'a3', role: 'assistant', text: 'Friday at noon.' }]} />);
+    expect(window.speechSynthesis.speak).toHaveBeenCalledTimes(1);
+    window.localStorage.removeItem(AUTO_READ_KEY);
+  });
+
+  it('has no read-aloud switch when the product has not turned read aloud on', () => {
+    render(<AssistantChat theme={THEME} title="Porter" messages={rows} onSend={vi.fn()} threads={{ items: [], onSelect: vi.fn() } as never} />);
+    fireEvent.click(screen.getByLabelText('Open the menu: new conversation and history'));
+    expect(screen.queryByRole('switch', { name: /Read answers aloud/ })).toBeNull();
   });
 });
 
