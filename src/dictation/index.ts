@@ -1,4 +1,11 @@
 export { useDictation } from './useDictation';
+export { useLiveVoiceAvailability } from './useLiveVoiceAvailability';
+export type { LiveVoice } from './useLiveVoiceAvailability';
+export { useVoiceNote } from './useVoiceNote';
+export type { VoiceNote, VoiceNoteState } from './useVoiceNote';
+export { VoiceNoteButton, VoiceNoteStatus } from './VoiceNoteButton';
+export { DEFAULT_VOICE_NOTE_LABELS } from './voiceNote';
+export type { LiveVoiceAvailability, VoiceNoteConfig, VoiceNoteDraftStatus, VoiceNoteLabels } from './voiceNote';
 export type { Dictation } from './useDictation';
 export { DictationButton, DictationStatus } from './DictationButton';
 export type { DictationButtonProps } from './DictationButton';

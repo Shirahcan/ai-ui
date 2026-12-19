@@ -187,7 +187,8 @@ export { readFollowUps, readReadFrom } from './messages/kinds';
 
 // 1.34.0: read aloud, hands-free, "@" / "/" in the box, the keyboard shortcut.
 export { canReadAloud, plainForSpeech, speak, stopSpeaking } from './speech/readAloud';
-export type { SpeakOptions } from './speech/readAloud';
+export type { SpeakOptions, StudioVoice } from './speech/readAloud';
+export { sentencesFor } from './speech/studioVoice';
 export { useHandsFree } from './dictation/useHandsFree';
 export type { HandsFreeState } from './dictation/useHandsFree';
 export { useComposerPicker, ComposerPickerList } from './components/ComposerPicker';
@@ -255,6 +256,23 @@ export type {
   ChunkPolicy,
   Phrase,
   Insertion,
+} from './dictation';
+// 1.159 (Portify plan self-hosted-stt): live availability, and the voice note offered when live is used up.
+export {
+  useLiveVoiceAvailability,
+  useVoiceNote,
+  VoiceNoteButton,
+  VoiceNoteStatus,
+  DEFAULT_VOICE_NOTE_LABELS,
+} from './dictation';
+export type {
+  LiveVoice,
+  VoiceNote,
+  VoiceNoteState,
+  LiveVoiceAvailability,
+  VoiceNoteConfig,
+  VoiceNoteDraftStatus,
+  VoiceNoteLabels,
 } from './dictation';
 
 // The base assistant on any screen (1.42.0, owner 2026-11-08): ONE shell for every assistant and surface;

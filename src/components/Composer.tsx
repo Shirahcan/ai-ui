@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { StopButton } from './StopButton';
 import {
   AttachButton,
@@ -13,6 +13,9 @@ import { DictationButton, DictationStatus } from '../dictation/DictationButton';
 import { insertPhrase } from '../dictation/text';
 import type { DictationConfig } from '../dictation/session';
 import { useHandsFree, type HandsFreeState } from '../dictation/useHandsFree';
+import { useLiveVoiceAvailability } from '../dictation/useLiveVoiceAvailability';
+import { useVoiceNote } from '../dictation/useVoiceNote';
+import { VoiceNoteButton, VoiceNoteStatus } from '../dictation/VoiceNoteButton';
 import type { AssistantInputKind } from '../useAssistantConversation';
 import { HeadsetIcon, StopSquareIcon } from '../icons';
 import { ASSISTANT_GEOMETRY } from '../geometry';
@@ -254,7 +257,7 @@ export function Composer({
   // How the current draft was made; cleared when it is sent. Dictation wins over typing in one draft.
   const originRef = useRef<AssistantInputKind | null>(null);
 
-  const dictation = useDictation(dictationConfig, (phrase) => {
+  const insertDictated = (phrase: string) => {
     originRef.current = 'dictated';
     const el = ref.current;
     const current = valueRef.current;
@@ -269,8 +272,26 @@ export function Composer({
       ref.current?.setSelectionRange(next.caret, next.caret);
       caretRef.current = null;
     });
+  };
+  const dictation = useDictation(dictationConfig, insertDictated);
+
+  /*
+   * 1.159 (self-hosted-stt 03b): when live dictation is used up, a voice note takes the microphone's place and
+   * its words land in the box, unsent, the same as dictation. Hands-free needs live, so it hides with it.
+   */
+  const liveVoice = useLiveVoiceAvailability(dictationConfig);
+  const voiceNote = useVoiceNote(dictationConfig?.voiceNote, insertDictated, {
+    language: dictationConfig?.language?.slice(0, 2),
+    onError: (error) => dictationConfig?.onError?.(error),
   });
-  const showDictationLine = Boolean(dictationConfig) && (dictation.preview !== '' || dictation.message !== null);
+  const offerVoiceNote = Boolean(dictationConfig) && !liveVoice.live && liveVoice.voiceNote;
+  const recheckLive = liveVoice.recheck;
+  useEffect(() => {
+    // A refused phrase may mean the day's allowance just ran out: ask again rather than wait 5 minutes.
+    if (dictation.state === 'error') recheckLive();
+  }, [dictation.state, recheckLive]);
+  const showDictationLine = Boolean(dictationConfig)
+    && (offerVoiceNote || dictation.preview !== '' || dictation.message !== null);
 
   // Where the caret is, for "@" (read on every change, key and click in the box).
   const [caret, setCaret] = useState(0);
@@ -463,9 +484,10 @@ export function Composer({
             <AttachButton config={attachments} onFiles={files.add} disabled={disabled} />
           ) : null}
 
-          {dictationConfig ? <DictationButton dictation={dictation} disabled={disabled} /> : null}
+          {dictationConfig && offerVoiceNote ? <VoiceNoteButton note={voiceNote} disabled={disabled} /> : null}
+          {dictationConfig && !offerVoiceNote ? <DictationButton dictation={dictation} disabled={disabled} /> : null}
 
-          {dictationConfig && handsFree && dictation.supported ? (
+          {dictationConfig && handsFree && dictation.supported && !offerVoiceNote ? (
             <button
               type="button"
               disabled={disabled}
@@ -490,7 +512,8 @@ export function Composer({
           {tools}
 
           <div className={`min-w-0 flex-1 ${hasTools ? 'px-1' : ''}`}>
-            {showDictationLine ? <DictationStatus dictation={dictation} className="truncate text-xs" /> : null}
+            {showDictationLine && offerVoiceNote ? <VoiceNoteStatus note={voiceNote} className="truncate text-xs" /> : null}
+            {showDictationLine && !offerVoiceNote ? <DictationStatus dictation={dictation} className="truncate text-xs" /> : null}
           </div>
 
           {/*

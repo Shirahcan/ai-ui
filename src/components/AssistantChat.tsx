@@ -21,7 +21,7 @@ import { MessageActions } from './MessageActions';
 import { MessageBubble } from './MessageBubble';
 import { ASSISTANT_GEOMETRY } from '../geometry';
 import { readFollowUps, readKind, readMeta, readReadFrom } from '../messages/kinds';
-import { canReadAloud, speak, stopSpeaking } from '../speech/readAloud';
+import { canReadAloud, speak, stopSpeaking, type StudioVoice } from '../speech/readAloud';
 import type { ComposerMentionsConfig, ComposerSlashCommand } from './ComposerPicker';
 import { downloadConversationText, printConversation, readRenderedTurns } from '../conversationCopy';
 import { CollapseIcon, DownloadIcon, ExpandIcon, MenuIcon, PencilIcon, PlusIcon, PrintIcon } from '../icons';
@@ -215,6 +215,11 @@ export interface AssistantChatExtras {
   readAloud?: boolean;
   /** BCP 47 voice language, e.g. `fr-CA`. Defaults to the page's `lang`. */
   speechLang?: string;
+  /**
+   * 1.159: read answers in the platform's own voice (the product's speech route), sentence by sentence; the
+   * browser voice still reads any sentence whose clip is late or fails, and any language it does not speak.
+   */
+  studioVoice?: StudioVoice;
   /** Hands-free conversation (needs `composer.dictation`): talk, it sends, the answer is read back. */
   handsFree?: boolean;
   /** Edit on the person's latest question: it goes back into the box to change and send. */
@@ -495,7 +500,7 @@ export function AssistantChat({
       setSpeakingId(null);
       return;
     }
-    const started = speak(message.text, { lang: extras?.speechLang, onEnd: () => setSpeakingId((id) => (id === message.id ? null : id)) });
+    const started = speak(message.text, { lang: extras?.speechLang, studio: extras?.studioVoice, onEnd: () => setSpeakingId((id) => (id === message.id ? null : id)) });
     setSpeakingId(started ? message.id : null);
   };
   // Hands-free: a finished answer is read back once, then the microphone reopens.
@@ -504,9 +509,9 @@ export function AssistantChat({
     if (!handsFreeOn || !last || last.role !== 'assistant' || last.streaming === true || last.text.trim() === '') return;
     if (spokenRef.current === last.id) return;
     spokenRef.current = last.id;
-    const started = speak(last.text, { lang: extras?.speechLang, onEnd: () => setSpeakingId((id) => (id === last.id ? null : id)) });
+    const started = speak(last.text, { lang: extras?.speechLang, studio: extras?.studioVoice, onEnd: () => setSpeakingId((id) => (id === last.id ? null : id)) });
     if (started) setSpeakingId(last.id);
-  }, [handsFreeOn, last, extras?.speechLang]);
+  }, [handsFreeOn, last, extras?.speechLang, extras?.studioVoice]);
   useEffect(() => () => stopSpeaking(), []);
   const toggleHandsFree = () => {
     setHandsFreeOn((on) => {

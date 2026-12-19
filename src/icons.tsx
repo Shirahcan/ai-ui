@@ -38,6 +38,19 @@ export function MicIcon({ size = 16 }: { size?: number }) {
   );
 }
 
+/** A voice note: a waveform (1.159), so it never reads as the live microphone it replaces. */
+export function VoiceNoteIcon({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" {...svg}>
+      <path d="M3 10v4" />
+      <path d="M7 6v12" />
+      <path d="M11 3v18" />
+      <path d="M15 7v10" />
+      <path d="M19 10v4" />
+    </svg>
+  );
+}
+
 export function StopSquareIcon({ size = 14 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">

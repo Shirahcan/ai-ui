@@ -7,6 +7,10 @@
  * reads a table's pipes. `plainForSpeech` keeps the words and drops the marks.
  */
 
+import { readWithStudioVoice, studioSpeaks, type Reading, type StudioVoice } from './studioVoice';
+
+export type { StudioVoice } from './studioVoice';
+
 export function canReadAloud(): boolean {
   return typeof window !== 'undefined' && 'speechSynthesis' in window && typeof window.SpeechSynthesisUtterance === 'function';
 }
@@ -32,7 +36,14 @@ export interface SpeakOptions {
   /** BCP 47, e.g. `en-CA` or `fr-CA`; the browser picks a matching voice. Defaults to the page's. */
   lang?: string;
   onEnd?: () => void;
+  /**
+   * 1.159: the platform's own voice (Kokoro on the server), sentence by sentence, with the browser voice as the
+   * per-sentence floor. Used only for its languages; any other language is read by the browser as before.
+   */
+  studio?: StudioVoice;
 }
+
+let reading: Reading | null = null;
 
 /** Speak `markdown`, stopping whatever was being read. Returns false when the browser cannot. */
 export function speak(markdown: string, options: SpeakOptions = {}): boolean {
@@ -40,25 +51,45 @@ export function speak(markdown: string, options: SpeakOptions = {}): boolean {
   const text = plainForSpeech(markdown);
   if (text === '') return false;
 
+  stopSpeaking();
+  if (studioSpeaks(options.studio, options.lang)) {
+    reading = readWithStudioVoice(text, options.studio, {
+      lang: options.lang,
+      onEnd: options.onEnd,
+      browserSay: (sentence) => new Promise<void>((resolve) => {
+        browserUtterance(sentence, options.lang, resolve);
+      }),
+    });
+
+    return true;
+  }
+
+  browserUtterance(text, options.lang, options.onEnd);
+
+  return true;
+}
+
+/** One utterance in the browser's own voice; `onEnd` once, on its end or error. */
+function browserUtterance(text: string, lang: string | undefined, onEnd?: () => void): void {
   const synth = window.speechSynthesis;
-  synth.cancel();
   const utterance = new window.SpeechSynthesisUtterance(text);
-  utterance.lang = options.lang ?? (typeof document !== 'undefined' ? document.documentElement.lang : '') ?? '';
+  utterance.lang = lang ?? (typeof document !== 'undefined' ? document.documentElement.lang : '') ?? '';
   const voice = synth.getVoices().find((v) => utterance.lang !== '' && v.lang.toLowerCase().startsWith(utterance.lang.toLowerCase().slice(0, 2)) && v.localService);
   if (voice) utterance.voice = voice;
   let ended = false;
   const finish = () => {
     if (ended) return;
     ended = true;
-    options.onEnd?.();
+    onEnd?.();
   };
   utterance.onend = finish;
   utterance.onerror = finish;
   synth.speak(utterance);
-
-  return true;
 }
 
 export function stopSpeaking(): void {
+  const current = reading;
+  reading = null;
+  current?.stop();
   if (canReadAloud()) window.speechSynthesis.cancel();
 }

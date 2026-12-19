@@ -3,6 +3,7 @@ import { PhraseChunker, type ChunkPolicy, type Phrase } from './chunker';
 import { microphoneSupported, openMicrophone, type Microphone } from './microphone';
 import { onDevicePreviewAvailable, startOnDevicePreview, type OnDevicePreview } from './onDevicePreview';
 import { stitchPiece } from './text';
+import type { LiveVoiceAvailability, VoiceNoteConfig } from './voiceNote';
 
 /**
  * One dictation session: microphone -> phrases -> the product's transcribe call -> words, in order.
@@ -36,6 +37,13 @@ export interface DictationConfig {
   labels?: Partial<DictationLabels>;
   /** Tuning for tests; products leave it alone. */
   policy?: Partial<ChunkPolicy>;
+  /**
+   * 1.159: whether live dictation can be offered now (the product's GET ai/dictation/availability). Absent = always
+   * offered, as before.
+   */
+  availability?: () => Promise<LiveVoiceAvailability>;
+  /** 1.159: the voice note offered in the microphone's place when live dictation is used up. */
+  voiceNote?: VoiceNoteConfig;
 }
 
 export interface DictationLabels {
