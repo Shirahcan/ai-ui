@@ -1,28 +1,49 @@
 /**
- * Read an answer aloud in the platform's own voice (Kokoro on the server), sentence by sentence (1.159, Portify
- * plan self-hosted-stt 04d; owner 2026-12-19: "Porter's live dictation (TTS) should use the new Kokoro infra").
+ * Read an answer aloud in the platform's own voice (Kokoro on the server), streamed by polling (1.160, Portify plan
+ * self-hosted-stt 04d).
  *
- * ⚠ THE BROWSER VOICE IS THE FLOOR, PER SENTENCE. A small box's CPU can take seconds per clip, so each sentence is
- * fetched ahead (the next two while one plays), and a sentence whose clip fails or is late is spoken by the
- * browser instead; the next sentence tries the studio voice again. Reading never stalls on the server.
+ * Owner 2026-12-19: "The entirety of what Porter still speak should be sent to a background job for processing, which
+ * 'streams' back the audio that is being polled on." So the WHOLE answer is sent once (`start`); one server job makes
+ * its sentences' clips in order; this polls (`poll`) and plays clip N the moment it exists.
+ *
+ * ⚠ ONE VOICE PER ANSWER. Two voices in one answer sound broken. If the first clip is not ready within
+ * {@link FIRST_CLIP_WAIT_MS}, the browser reads the WHOLE answer and the server reading is stopped. Once the studio voice
+ * has begun, it keeps the answer; only a clip that is still missing after {@link NEXT_CLIP_WAIT_MS} hands the REST to the
+ * browser (one switch at most, never back and forth).
  */
 
+export interface StudioReadingStatus {
+  status: 'making' | 'done' | 'failed' | 'stopped';
+  /** Sentence indexes whose clip is made. */
+  ready: number[];
+  /** Sentence indexes whose clip could not be made. */
+  failed: number[];
+}
+
 export interface StudioVoice {
-  /** The product's route that turns one sentence into audio (Portify: POST ai/speech/say). */
-  fetchClip: (sentence: string, lang?: string) => Promise<Blob>;
+  /** Sends the whole answer; returns the reading's id and the sentences the server will voice (Portify: POST ai/speech/reading). */
+  start: (text: string, lang?: string) => Promise<{ id: string; sentences: string[] }>;
+  /** Where the reading stands (Portify: GET ai/speech/reading/{id}). */
+  poll: (id: string) => Promise<StudioReadingStatus>;
+  /** One made clip (Portify: GET ai/speech/reading/{id}/clip/{index}). */
+  fetchClip: (id: string, index: number) => Promise<Blob>;
+  /** Stop making clips (Portify: DELETE ai/speech/reading/{id}). Best effort. */
+  stop?: (id: string) => Promise<void> | void;
   /** Two-letter languages the studio voice speaks; any other language uses the browser voice. Default ['en']. */
   languages?: string[];
 }
 
-/** How long to wait for a clip before the browser says that sentence instead. The first is shortest: silence after a click reads as broken. */
-export const FIRST_CLIP_WAIT_MS = 4000;
-export const NEXT_CLIP_WAIT_MS = 8000;
-const PREFETCH = 2;
+/** How long the first clip may take before the browser reads the whole answer: silence after a click reads as broken. */
+export const FIRST_CLIP_WAIT_MS = 3000;
+/** How long a later clip may take before the browser reads the rest. */
+export const NEXT_CLIP_WAIT_MS = 12000;
+export const READING_POLL_MS = 500;
 const MAX_SENTENCE = 240;
 
-/** Sentences of at most ~240 characters, so the first clip is quick and none is too long for a voice server. */
+/** Sentences of at most ~240 characters (the server's Readings::sentencesFor; used when the server never answered). */
 export function sentencesFor(text: string): string[] {
-  const rough = text.replace(/\n+/g, '. ').match(/[^.!?]+[.!?]*["')\]]*\s*/g) ?? [text];
+  // A line break ends a sentence; one already ending in . ! ? keeps its own mark (never "15th!.").
+  const rough = text.replace(/([^.!?\s])[ \t]*\n+/g, '$1. ').replace(/\s*\n+/g, ' ').match(/[^.!?]+[.!?]*["')\]]*\s*/g) ?? [text];
   const out: string[] = [];
   for (const piece of rough.map((s) => s.trim()).filter((s) => s.replace(/[.!?,;:\s]/g, '') !== '')) {
     if (piece.length <= MAX_SENTENCE) {
@@ -50,6 +71,8 @@ export function studioSpeaks(voice: StudioVoice | undefined, lang: string | unde
   return (voice.languages ?? ['en']).includes(two);
 }
 
+const sleep = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
+
 const within = <T,>(promise: Promise<T>, ms: number): Promise<T | null> =>
   new Promise((resolve) => {
     const id = window.setTimeout(() => resolve(null), ms);
@@ -70,17 +93,16 @@ export interface Reading {
 }
 
 /**
- * Speak `text` (already plain) in the studio voice, falling back per sentence to `browserSay`. Calls `onEnd` once,
- * when the last sentence finishes or the reading is stopped.
+ * Speak `text` (already plain) in the studio voice, or wholly in the browser voice when the studio voice is not there
+ * in time. Calls `onEnd` once, when the last sentence finishes or the reading is stopped.
  */
 export function readWithStudioVoice(
   text: string,
   voice: StudioVoice,
   options: { lang?: string; onEnd?: () => void; browserSay: (sentence: string) => Promise<void> },
 ): Reading {
-  const sentences = sentencesFor(text);
-  const clips: Array<Promise<Blob> | undefined> = [];
   let stopped = false;
+  let readingId: string | null = null;
   let audio: HTMLAudioElement | null = null;
   let url: string | null = null;
   let ended = false;
@@ -89,16 +111,18 @@ export function readWithStudioVoice(
     ended = true;
     options.onEnd?.();
   };
-  const clipFor = (i: number) => {
-    const sentence = sentences[i];
-    if (sentence !== undefined && clips[i] === undefined) clips[i] = voice.fetchClip(sentence, options.lang);
-    return clips[i];
-  };
   const release = () => {
     if (url) URL.revokeObjectURL(url);
     url = null;
   };
-
+  const stopServer = () => {
+    if (readingId === null) return;
+    try {
+      void Promise.resolve(voice.stop?.(readingId)).catch(() => undefined);
+    } catch {
+      // Best effort: the server's clips expire on their own.
+    }
+  };
   const play = (blob: Blob) =>
     new Promise<void>((resolve) => {
       release();
@@ -108,17 +132,64 @@ export function readWithStudioVoice(
       audio.onerror = () => resolve();
       audio.play().catch(() => resolve());
     });
+  const browserReads = async (sentences: string[]) => {
+    for (const s of sentences) {
+      if (stopped) return;
+      await options.browserSay(s);
+    }
+  };
+
+  /** Polls until clip `index` is made (true), cannot be (false), or `ms` passes (false). */
+  const waitForClip = async (index: number, ms: number): Promise<boolean> => {
+    const deadline = Date.now() + ms;
+    while (!stopped && Date.now() < deadline) {
+      const s = await within(voice.poll(readingId as string), READING_POLL_MS * 4);
+      if (s) {
+        if (s.ready.includes(index)) return true;
+        if (s.failed.includes(index) || s.status === 'failed' || s.status === 'stopped') return false;
+      }
+      await sleep(READING_POLL_MS);
+    }
+    return false;
+  };
 
   void (async () => {
+    const t0 = Date.now();
+    const started = await within(voice.start(text, options.lang), FIRST_CLIP_WAIT_MS);
+    if (stopped) return;
+    if (!started || started.sentences.length === 0) {
+      // The server never answered in time: one voice for the whole answer, the browser's.
+      await browserReads(sentencesFor(text));
+      finish();
+      return;
+    }
+    readingId = started.id;
+    const sentences = started.sentences;
+    const firstReady = await waitForClip(0, Math.max(0, FIRST_CLIP_WAIT_MS - (Date.now() - t0)));
+    if (stopped) return;
+    if (!firstReady) {
+      stopServer();
+      await browserReads(sentences);
+      finish();
+      return;
+    }
+    let next: Promise<Blob | null> = within(voice.fetchClip(readingId, 0), NEXT_CLIP_WAIT_MS);
     for (let i = 0; i < sentences.length && !stopped; i++) {
-      for (let k = 0; k <= PREFETCH; k++) clipFor(i + k);
-      const blob = await within(clipFor(i) as Promise<Blob>, i === 0 ? FIRST_CLIP_WAIT_MS : NEXT_CLIP_WAIT_MS);
+      const blob = await next;
       if (stopped) break;
-      if (blob && blob.size > 0) {
-        await play(blob);
-      } else {
-        await options.browserSay(sentences[i] ?? '');
+      if (!blob || blob.size === 0) {
+        // The studio voice lost this sentence: the browser reads the rest, so the answer switches voice once only.
+        stopServer();
+        await browserReads(sentences.slice(i));
+        break;
       }
+      // Read ahead: ask for the next clip while this one plays.
+      const after = i + 1;
+      next =
+        after < sentences.length
+          ? waitForClip(after, NEXT_CLIP_WAIT_MS).then((ok) => (ok && readingId ? within(voice.fetchClip(readingId, after), NEXT_CLIP_WAIT_MS) : null))
+          : Promise.resolve(null);
+      await play(blob);
     }
     release();
     finish();
@@ -127,6 +198,7 @@ export function readWithStudioVoice(
   return {
     stop: () => {
       stopped = true;
+      stopServer();
       audio?.pause();
       release();
       finish();
