@@ -50,4 +50,7 @@ export { onRecorderStart, sayThroughRecorder, RECORDER_CHANNEL } from './walk/re
 export type { VoiceKind } from './walk/record';
 export { narrate, hush, spokenText, voices as speechVoices } from './walk/narrate';
 export type { Narration } from './walk/narrate';
+// Kokoro in the creator's browser for "Process narration" (Portify free-voice-narration 02b, 2026-12-19).
+export { KOKORO_BROWSER_MODEL, KOKORO_BROWSER_PROVIDER, KokoroBrowserVoice, isKokoroDownloaded, keepKokoroDownloaded, kokoroBrowserSupport, wavBlob } from './narration/kokoroBrowser';
+export type { KokoroClip, KokoroDevice, KokoroLoadProgress, KokoroSupport } from './narration/kokoroBrowser';
 export type { DemoEmail } from './walk/types';

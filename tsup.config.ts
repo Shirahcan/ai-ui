@@ -7,7 +7,8 @@ export default defineConfig({
   dts: true,
   clean: true,
   sourcemap: true,
-  external: ['react', 'react-dom', 'react-markdown', 'remark-gfm', /^@tiptap\//],
+  // kokoro-js + transformers: optional peers, loaded only by "Process narration" (2026-12-19), never bundled here.
+  external: ['react', 'react-dom', 'react-markdown', 'remark-gfm', /^@tiptap\//, 'kokoro-js', '@huggingface/transformers'],
   // Every export is a client component or a hook: mark the bundle for the
   // Next.js app router, or a product importing it from a server component gets
   // a build error that names this package rather than their own file.
