@@ -53,4 +53,9 @@ export type { Narration } from './walk/narrate';
 // Kokoro in the creator's browser for "Process narration" (Portify free-voice-narration 02b, 2026-12-19).
 export { KOKORO_BROWSER_MODEL, KOKORO_BROWSER_PROVIDER, KokoroBrowserVoice, isKokoroDownloaded, keepKokoroDownloaded, kokoroBrowserSupport, wavBlob } from './narration/kokoroBrowser';
 export type { KokoroClip, KokoroDevice, KokoroLoadProgress, KokoroSupport } from './narration/kokoroBrowser';
+// Read-ahead and the getting-ready screen (Portify free-voice-narration 04, 04b).
+export { createClipSource, bufferReady, estimateMs, READ_AHEAD } from './narration/clipSource';
+export type { ClipSource, CaptionReadiness } from './narration/clipSource';
+export { NarrationReadiness } from './narration/NarrationReadiness';
+export type { NarrationReadinessProps, NarrationReadinessStatus } from './narration/NarrationReadiness';
 export type { DemoEmail } from './walk/types';
