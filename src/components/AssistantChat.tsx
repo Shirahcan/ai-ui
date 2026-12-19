@@ -21,13 +21,15 @@ import { MessageActions } from './MessageActions';
 import { MessageBubble } from './MessageBubble';
 import { ASSISTANT_GEOMETRY } from '../geometry';
 import { readFollowUps, readKind, readMeta, readReadFrom } from '../messages/kinds';
-import { canReadAloud, speak, stopSpeaking, type StudioVoice } from '../speech/readAloud';
+import { canReadAloud, speak, stopSpeaking, type StudioVoice, type StudioVoiceChoice, type StudioVoiceList } from '../speech/readAloud';
 import type { ComposerMentionsConfig, ComposerSlashCommand } from './ComposerPicker';
 import { downloadConversationText, printConversation, readRenderedTurns } from '../conversationCopy';
 import { CollapseIcon, DownloadIcon, ExpandIcon, MenuIcon, PencilIcon, PlusIcon, PrintIcon, SpeakerIcon } from '../icons';
 
 /** This browser's choice to have every new answer read aloud (the chat menu's "Read answers aloud" switch). */
 export const AUTO_READ_KEY = 'aiui.chat.autoReadAloud';
+/** This browser's voice pick for one assistant (1.162): `aiui.chat.voice.<owner>`; absent = the assistant's own voice. */
+export const VOICE_KEY_PREFIX = 'aiui.chat.voice.';
 import { panelLookStyle, themeToVars, type AssistantTheme } from '../theme';
 import type { MarkdownTheme } from '../markdown';
 import type { AttachmentChip, PanelMessage } from '../types';
@@ -357,6 +359,13 @@ const HUMAN_CHECK_NOTICE =
  * ⚠ AN OPTIMISTIC ID IS NOT A MESSAGE YET. Both products prefix one (`tmp-`,
  * `local-`); rating it would post against an id the backend never issued.
  */
+/** "Michael, male, American (default)": the name a person picks by, then what it sounds like. */
+export function voiceOptionLabel(voice: StudioVoiceChoice, isDefault: boolean): string {
+  const sound = [voice.gender && voice.gender !== 'neutral' ? voice.gender : null, voice.accent].filter(Boolean).join(', ');
+
+  return `${voice.label}${sound ? `, ${sound}` : ''}${isDefault ? ' (default)' : ''}`;
+}
+
 function defaultCanRate(message: PanelMessage): boolean {
   return (
     message.role === 'assistant'
@@ -497,13 +506,58 @@ export function AssistantChat({
    */
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [handsFreeOn, setHandsFreeOn] = useState(false);
+  /*
+   * The voice (1.162, owner 2026-12-19: "each assistant has a default that can be overriden"). The product lists the
+   * assistant's own voice and the others; a pick is remembered in this browser per assistant. null = the default.
+   */
+  const studio = extras?.studioVoice;
+  const voiceKey = `${VOICE_KEY_PREFIX}${studio?.owner ?? 'assistant'}`;
+  const [voiceList, setVoiceList] = useState<StudioVoiceList | null>(null);
+  const [pickedVoice, setPickedVoice] = useState<string | null>(() => {
+    try {
+      return typeof window !== 'undefined' ? window.localStorage.getItem(voiceKey) : null;
+    } catch {
+      return null;
+    }
+  });
+  const listVoices = studio?.voices;
+  useEffect(() => {
+    if (!readAloudOn || !listVoices) return;
+    let live = true;
+    listVoices().then(
+      (list) => { if (live) setVoiceList(list); },
+      () => undefined, // No list = no picker; the assistant's own voice still reads.
+    );
+    return () => { live = false; };
+  }, [readAloudOn, listVoices]);
+  // A pick that is no longer offered (an admin switched it off) falls back to the default.
+  const voiceId = pickedVoice !== null && voiceList?.voices.some((v) => v.id === pickedVoice) ? pickedVoice : null;
+  const voiceChoice = voiceList?.voices.find((v) => v.id === (voiceId ?? voiceList.default));
+  const pickVoice = (id: string) => {
+    const next = voiceList && id !== voiceList.default ? id : null;
+    try {
+      if (next === null) window.localStorage.removeItem(voiceKey);
+      else window.localStorage.setItem(voiceKey, next);
+    } catch {
+      // A browser that keeps nothing still has the pick for this visit.
+    }
+    setPickedVoice(next);
+  };
+  const speakWith = (onEnd: () => void) => ({
+    lang: extras?.speechLang,
+    studio,
+    voice: voiceId ?? undefined,
+    gender: voiceChoice?.gender ?? null,
+    accent: voiceChoice?.accent ?? null,
+    onEnd,
+  });
   const say = (message: PanelMessage) => {
     if (speakingId === message.id) {
       stopSpeaking();
       setSpeakingId(null);
       return;
     }
-    const started = speak(message.text, { lang: extras?.speechLang, studio: extras?.studioVoice, onEnd: () => setSpeakingId((id) => (id === message.id ? null : id)) });
+    const started = speak(message.text, speakWith(() => setSpeakingId((id) => (id === message.id ? null : id))));
     setSpeakingId(started ? message.id : null);
   };
   /*
@@ -559,9 +613,16 @@ export function AssistantChat({
     if (spokenRef.current === last.id) return;
     spokenRef.current = last.id;
     turnRef.current = null;
-    const started = speak(last.text, { lang: extras?.speechLang, studio: extras?.studioVoice, onEnd: () => setSpeakingId((id) => (id === last.id ? null : id)) });
+    const started = speak(last.text, {
+      lang: extras?.speechLang,
+      studio,
+      voice: voiceId ?? undefined,
+      gender: voiceChoice?.gender ?? null,
+      accent: voiceChoice?.accent ?? null,
+      onEnd: () => setSpeakingId((id) => (id === last.id ? null : id)),
+    });
     if (started) setSpeakingId(last.id);
-  }, [handsFreeOn, autoRead, readAloudOn, inTurn, last, extras?.speechLang, extras?.studioVoice]);
+  }, [handsFreeOn, autoRead, readAloudOn, inTurn, last, extras?.speechLang, studio, voiceId, voiceChoice]);
   useEffect(() => () => stopSpeaking(), []);
   const toggleHandsFree = () => {
     setHandsFreeOn((on) => {
@@ -995,6 +1056,22 @@ export function AssistantChat({
                       <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-[left] ${autoRead ? 'left-[1.125rem]' : 'left-0.5'}`} />
                     </span>
                   </button>
+                ) : null}
+                {readAloudOn && voiceList && voiceList.voices.length > 1 ? (
+                  <label className="flex w-full flex-col gap-1 px-3 py-2 text-sm text-[var(--ai-fg)]">
+                    <span className="text-xs text-[var(--ai-muted)]">Voice</span>
+                    <select
+                      value={voiceId ?? voiceList.default}
+                      onChange={(e) => pickVoice(e.target.value)}
+                      className="w-full rounded-xl border border-[var(--ai-border)] bg-[var(--ai-surface)] px-3 py-2 text-sm text-[var(--ai-fg)] outline-none focus-visible:border-[var(--ai-accent)]"
+                    >
+                      {voiceList.voices.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {voiceOptionLabel(v, v.id === voiceList.default)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                 ) : null}
                 {actions?.map((action) => (
                   <button

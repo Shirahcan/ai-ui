@@ -7,9 +7,10 @@
  * reads a table's pipes. `plainForSpeech` keeps the words and drops the marks.
  */
 
+import { pickBrowserVoice, type VoiceGender } from './browserVoice';
 import { readWithStudioVoice, studioSpeaks, type Reading, type StudioVoice } from './studioVoice';
 
-export type { StudioVoice } from './studioVoice';
+export type { StudioVoice, StudioVoiceChoice, StudioVoiceList } from './studioVoice';
 
 export function canReadAloud(): boolean {
   return typeof window !== 'undefined' && 'speechSynthesis' in window && typeof window.SpeechSynthesisUtterance === 'function';
@@ -41,6 +42,11 @@ export interface SpeakOptions {
    * per-sentence floor. Used only for its languages; any other language is read by the browser as before.
    */
   studio?: StudioVoice;
+  /** 1.162: the studio voice the person picked (a voice profile id); omitted = the assistant's own. */
+  voice?: string;
+  /** 1.162: what that voice sounds like, so the browser fallback keeps the same gender and accent where it can. */
+  gender?: VoiceGender | null;
+  accent?: string | null;
 }
 
 let reading: Reading | null = null;
@@ -52,29 +58,31 @@ export function speak(markdown: string, options: SpeakOptions = {}): boolean {
   if (text === '') return false;
 
   stopSpeaking();
+  const say = (sentence: string, onEnd?: () => void) => browserUtterance(sentence, options, onEnd);
   if (studioSpeaks(options.studio, options.lang)) {
     reading = readWithStudioVoice(text, options.studio, {
       lang: options.lang,
+      voice: options.voice,
       onEnd: options.onEnd,
       browserSay: (sentence) => new Promise<void>((resolve) => {
-        browserUtterance(sentence, options.lang, resolve);
+        say(sentence, resolve);
       }),
     });
 
     return true;
   }
 
-  browserUtterance(text, options.lang, options.onEnd);
+  say(text, options.onEnd);
 
   return true;
 }
 
-/** One utterance in the browser's own voice; `onEnd` once, on its end or error. */
-function browserUtterance(text: string, lang: string | undefined, onEnd?: () => void): void {
+/** One utterance in the browser's own voice, matching the wished gender and accent where the device can; `onEnd` once. */
+function browserUtterance(text: string, options: SpeakOptions, onEnd?: () => void): void {
   const synth = window.speechSynthesis;
   const utterance = new window.SpeechSynthesisUtterance(text);
-  utterance.lang = lang ?? (typeof document !== 'undefined' ? document.documentElement.lang : '') ?? '';
-  const voice = synth.getVoices().find((v) => utterance.lang !== '' && v.lang.toLowerCase().startsWith(utterance.lang.toLowerCase().slice(0, 2)) && v.localService);
+  utterance.lang = options.lang ?? (typeof document !== 'undefined' ? document.documentElement.lang : '') ?? '';
+  const voice = pickBrowserVoice(synth.getVoices(), { lang: utterance.lang, gender: options.gender, accent: options.accent });
   if (voice) utterance.voice = voice;
   let ended = false;
   const finish = () => {

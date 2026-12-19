@@ -20,9 +20,32 @@ export interface StudioReadingStatus {
   failed: number[];
 }
 
+/** One voice a person may pick (1.162, assistant-voices 03b): a voice profile and what it sounds like. */
+export interface StudioVoiceChoice {
+  id: string;
+  label: string;
+  gender?: 'female' | 'male' | 'neutral' | null;
+  accent?: string | null;
+  language?: string | null;
+  description?: string | null;
+}
+
+/** The assistant's own voice and the others a person may pick (Portify: GET ai/speech/voices). */
+export interface StudioVoiceList {
+  default: string;
+  voices: StudioVoiceChoice[];
+}
+
 export interface StudioVoice {
-  /** Sends the whole answer; returns the reading's id and the sentences the server will voice (Portify: POST ai/speech/reading). */
-  start: (text: string, lang?: string) => Promise<{ id: string; sentences: string[] }>;
+  /**
+   * Sends the whole answer; returns the reading's id and the sentences the server will voice (Portify: POST
+   * ai/speech/reading). `voice` (1.162): the voice the person picked; omitted = the assistant's own.
+   */
+  start: (text: string, lang?: string, voice?: string) => Promise<{ id: string; sentences: string[] }>;
+  /** 1.162: the voices a person may pick in the chat's side panel. Absent = no picker. */
+  voices?: () => Promise<StudioVoiceList>;
+  /** 1.162: whose voice this is (the assistant's key), so a pick is remembered per assistant. Default 'assistant'. */
+  owner?: string;
   /** Where the reading stands (Portify: GET ai/speech/reading/{id}). */
   poll: (id: string) => Promise<StudioReadingStatus>;
   /** One made clip (Portify: GET ai/speech/reading/{id}/clip/{index}). */
@@ -102,7 +125,7 @@ export interface Reading {
 export function readWithStudioVoice(
   text: string,
   voice: StudioVoice,
-  options: { lang?: string; onEnd?: () => void; browserSay: (sentence: string) => Promise<void> },
+  options: { lang?: string; voice?: string; onEnd?: () => void; browserSay: (sentence: string) => Promise<void> },
 ): Reading {
   let stopped = false;
   let readingId: string | null = null;
@@ -158,7 +181,7 @@ export function readWithStudioVoice(
 
   void (async () => {
     const t0 = Date.now();
-    const started = await within(voice.start(text, options.lang), FIRST_CLIP_WAIT_MS);
+    const started = await within(options.voice ? voice.start(text, options.lang, options.voice) : voice.start(text, options.lang), FIRST_CLIP_WAIT_MS);
     if (stopped) return;
     if (!started || started.sentences.length === 0) {
       // The server never answered in time: one voice for the whole answer, the browser's.

@@ -1,7 +1,8 @@
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AssistantChat, AUTO_READ_KEY } from '../src/components/AssistantChat';
+import { AssistantChat, AUTO_READ_KEY, VOICE_KEY_PREFIX, voiceOptionLabel } from '../src/components/AssistantChat';
+import { genderOfVoiceName, pickBrowserVoice } from '../src/speech/browserVoice';
 import { Composer } from '../src/components/Composer';
 import { readReadFrom } from '../src/messages/kinds';
 import { plainForSpeech } from '../src/speech/readAloud';
@@ -147,6 +148,61 @@ describe('AssistantChat extras', () => {
     render(<AssistantChat theme={THEME} title="Porter" messages={rows} onSend={vi.fn()} threads={{ items: [], onSelect: vi.fn() } as never} />);
     fireEvent.click(screen.getByLabelText('Open the menu: new conversation and history'));
     expect(screen.queryByRole('switch', { name: /Read answers aloud/ })).toBeNull();
+  });
+
+  it('offers the assistant\'s voices, remembers a pick per assistant and sends it with the reading (owner 2026-12-19)', async () => {
+    window.localStorage.removeItem(`${VOICE_KEY_PREFIX}porter`);
+    const start = vi.fn(() => new Promise<{ id: string; sentences: string[] }>(() => undefined));
+    const studioVoice = {
+      owner: 'porter',
+      start,
+      poll: vi.fn(),
+      fetchClip: vi.fn(),
+      voices: vi.fn(async () => ({ default: 'voice_michael', voices: [
+        { id: 'voice_michael', label: 'Michael', gender: 'male' as const, accent: 'American' },
+        { id: 'voice_emma', label: 'Emma', gender: 'female' as const, accent: 'British' },
+      ] })),
+    };
+    Object.defineProperty(window, 'Audio', { value: function Audio() {}, configurable: true });
+    render(<AssistantChat theme={THEME} title="Porter" messages={rows} onSend={vi.fn()} extras={{ readAloud: true, studioVoice }} />);
+    fireEvent.click(screen.getByLabelText('Open the menu: new conversation and history'));
+
+    const select = (await screen.findByRole('combobox')) as HTMLSelectElement;
+    expect(select.value).toBe('voice_michael');
+    expect([...select.options].map((o) => o.text)).toEqual(['Michael, male, American (default)', 'Emma, female, British']);
+
+    fireEvent.change(select, { target: { value: 'voice_emma' } });
+    expect(window.localStorage.getItem(`${VOICE_KEY_PREFIX}porter`)).toBe('voice_emma');
+    fireEvent.click(screen.getAllByLabelText('Read this answer aloud')[0] as HTMLElement);
+    expect(start).toHaveBeenCalledWith(expect.any(String), undefined, 'voice_emma');
+
+    // Back to the default: nothing is stored, and the reading names no voice.
+    fireEvent.change(select, { target: { value: 'voice_michael' } });
+    expect(window.localStorage.getItem(`${VOICE_KEY_PREFIX}porter`)).toBeNull();
+  });
+});
+
+describe('the browser voice keeps the picked voice\'s gender and accent', () => {
+  const v = (name: string, lang: string, localService = true) => ({ name, lang, localService }) as SpeechSynthesisVoice;
+  const device = [v('Microsoft David - English (United States)', 'en-US'), v('Microsoft Zira - English (United States)', 'en-US'),
+    v('Google UK English Female', 'en-GB', false), v('Google UK English Male', 'en-GB', false), v('Amélie', 'fr-CA')];
+
+  it('reads a gender from well-known names, and nothing from a name that says none', () => {
+    expect(genderOfVoiceName('Microsoft David - English (United States)')).toBe('male');
+    expect(genderOfVoiceName('Google UK English Female')).toBe('female');
+    expect(genderOfVoiceName('Google US English')).toBeNull();
+  });
+
+  it('picks the same gender, then the accent\'s region, within the language', () => {
+    expect(pickBrowserVoice(device, { lang: 'en-US', gender: 'male' })?.name).toContain('David');
+    expect(pickBrowserVoice(device, { lang: 'en-US', gender: 'female' })?.name).toContain('Zira');
+    expect(pickBrowserVoice(device, { lang: 'en', gender: 'male', accent: 'British' })?.name).toBe('Google UK English Male');
+    expect(pickBrowserVoice(device, { lang: 'fr-CA', gender: 'male' })?.name).toBe('Amélie');
+    expect(pickBrowserVoice(device, { lang: 'de' })).toBeUndefined();
+  });
+
+  it('labels a voice by name, then how it sounds', () => {
+    expect(voiceOptionLabel({ id: 'x', label: 'Neutral', gender: 'neutral', accent: null }, false)).toBe('Neutral');
   });
 });
 

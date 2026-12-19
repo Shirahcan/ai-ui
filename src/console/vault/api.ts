@@ -416,6 +416,11 @@ export interface VaultVoiceProfile {
   key: string;
   label: string;
   voices: Record<string, string>;
+  /** What it sounds like (1.162, assistant-voices 03a): people pick by these. Null when unsaid. */
+  gender?: 'female' | 'male' | 'neutral' | null;
+  accent?: string | null;
+  language?: string | null;
+  description?: string | null;
   enabled: boolean;
   /** False = the shipped default; nobody has saved this profile. */
   configured: boolean;
@@ -429,7 +434,16 @@ export async function getVaultVoiceProfiles(): Promise<{ voice_profiles: VaultVo
   return { voice_profiles: payload.voice_profiles ?? [], providers: payload.providers ?? [] };
 }
 
-export async function setVaultVoiceProfile(payload: { key: string; label: string; voices: Record<string, string>; enabled?: boolean }): Promise<{ voice_profile: VaultVoiceProfile; previous: VaultVoiceProfile | null }> {
+export async function setVaultVoiceProfile(payload: {
+  key: string;
+  label: string;
+  voices: Record<string, string>;
+  enabled?: boolean;
+  gender?: string | null;
+  accent?: string | null;
+  language?: string | null;
+  description?: string | null;
+}): Promise<{ voice_profile: VaultVoiceProfile; previous: VaultVoiceProfile | null }> {
   return vault().request('PUT', 'vault/voice-profiles', { body: payload });
 }
 

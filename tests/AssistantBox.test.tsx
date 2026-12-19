@@ -103,5 +103,43 @@ describe('AiAssistantView', () => {
     await waitFor(() => expect(screen.getByText('the website builder')).toBeTruthy());
     expect(screen.queryByText(/No identity published/)).toBeNull();
     expect(screen.queryByText(/No surfaces registered/)).toBeNull();
+    // Not an admin console: the voice is shown, never picked, and the admin-only profiles are never asked for.
+    expect(screen.getByText("The product's default")).toBeTruthy();
+    expect(fetcher.mock.calls.some(([u]) => String(u).includes('voice-profiles'))).toBe(false);
+  });
+
+  it('says how a profile sounds in the words a person picks by', async () => {
+    const { soundOf } = await import('../src/console/vault/VoiceProfilesPanel');
+    expect(soundOf({ gender: 'female', accent: 'British' })).toBe('Female, British');
+    expect(soundOf({ gender: 'neutral', accent: null })).toBe('');
+    expect(soundOf({})).toBe('');
+  });
+
+  it('an admin picks the assistant\'s speaking voice from the enabled profiles (owner 2026-12-19)', async () => {
+    const { AiConsoleProvider } = await import('../src/console/ConsoleContext');
+    const { AiAssistantView } = await import('../src/console/AiAssistantView');
+    const record = { key: 'porter', product_name: 'Portify', display_name: 'Porter', voice_persona_key: 'porter', status: 'active',
+      speech_voice: null, surfaces: [], identity: [] };
+    const json = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    const fetcher = vi.fn((url: string, init?: RequestInit) => {
+      const path = url.replace('/console/', '').split('?')[0];
+      if (path === 'capabilities') return json({ product: 'portify', is_admin: true, can: {} });
+      if (path === 'assistants') return json({ assistants: [record] });
+      if (path === 'vault/voice-profiles') return json({ voice_profiles: [
+        { key: 'voice_michael', label: 'Michael', gender: 'male', accent: 'American', voices: {}, enabled: true, configured: false, set_by: null, updated_at: null },
+        { key: 'voice_off', label: 'Off', voices: {}, enabled: false, configured: true, set_by: null, updated_at: null },
+      ] });
+      if (path === 'assistants/porter' && init?.method === 'PUT') return json({ assistant: { ...record, speech_voice: 'voice_michael' } });
+      return json({});
+    });
+    render(<AiConsoleProvider baseUrl="/console" theme={THEME} fetcher={fetcher}><AiAssistantView /></AiConsoleProvider>);
+
+    const select = (await screen.findByLabelText('Speaking voice')) as HTMLSelectElement;
+    await waitFor(() => expect([...select.options].map((o) => o.text)).toEqual(["The product's default", 'Michael, Male, American']));
+    fireEvent.change(select, { target: { value: 'voice_michael' } });
+    await waitFor(() => {
+      const put = fetcher.mock.calls.find(([u, i]) => String(u).endsWith('/assistants/porter') && i?.method === 'PUT');
+      expect(JSON.parse(String(put?.[1]?.body))).toEqual({ speech_voice: 'voice_michael' });
+    });
   });
 });
