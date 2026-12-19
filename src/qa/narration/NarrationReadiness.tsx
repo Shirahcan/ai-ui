@@ -28,8 +28,12 @@ export interface NarrationReadinessStatus {
 }
 
 export interface NarrationReadinessProps {
-  /** Asks the product to make what is missing and says where it stands. Called now, then every {@link POLL_MS}. */
-  load: () => Promise<NarrationReadinessStatus>;
+  /**
+   * Asks the product to make what is missing and says where it stands. Called now, then every {@link POLL_MS}. `null`
+   * means this demo has no studio voice to prepare (the browser reads it): the voice is ready at once. A rejection is a
+   * check that FAILED: asked again for {@link FAILED_CHECK_GRACE_MS} before giving up.
+   */
+  load: () => Promise<NarrationReadinessStatus | null>;
   /** Start the demo. `captions` is the play order (for read-ahead), empty when the status never came. */
   onStart: (captions: string[]) => void;
   onCancel?: () => void;
@@ -45,6 +49,12 @@ export interface NarrationReadinessProps {
 }
 
 export const POLL_MS = 2000;
+/**
+ * A check that fails is asked again for this long before the screen gives up and lets the browser voice read it all
+ * (Portify 2026-12-19: one failed ask, made while the product's switches were still loading after a sign-in, started
+ * the demo with no voice ready at all).
+ */
+export const FAILED_CHECK_GRACE_MS = 15000;
 
 /** Start now is offered after this long, so a viewer never stares at a screen with nothing to press. */
 export const START_NOW_AFTER_MS = 2000;
@@ -88,6 +98,10 @@ export function NarrationReadiness({ load, onStart, onCancel, title, setup, zInd
       try {
         const s = await load();
         if (!alive) return;
+        if (s === null) {
+          setVoiceReady(true);
+          return;
+        }
         order.current = s.captions.map((c) => c.text);
         setStatus(s);
         const waited = (Date.now() - t0) / 1000;
@@ -97,9 +111,13 @@ export function NarrationReadiness({ load, onStart, onCancel, title, setup, zInd
           return;
         }
       } catch {
-        // Nothing works: the browser voice reads the whole demo, which is never a reason not to play it.
-        if (alive) setVoiceReady(true);
-        return;
+        if (!alive) return;
+        // Asked again for a while (a check can fail while the page is still loading); then nothing works, and the
+        // browser voice reads the whole demo, which is never a reason not to play it.
+        if (Date.now() - t0 >= FAILED_CHECK_GRACE_MS) {
+          setVoiceReady(true);
+          return;
+        }
       }
       timer = setTimeout(() => void poll(), POLL_MS);
     };

@@ -68,6 +68,17 @@ export function captionCount(steps: WalkStep[]): number {
   return steps.filter(isStop).length;
 }
 
+/**
+ * Where a demo holds for its getting-ready screen: the first step a viewer would SEE, a caption, a `while say`, an `as`
+ * (it signs the browser in as someone else) or a `goto` (Portify owner 2026-12-19: "The demo is supposed to pause/wait
+ * before the first 'as' or 'goto' op when 'getting ready'"). The server's setup before it runs underneath; nothing the
+ * viewer would watch happens until the screen lets go. Holding before `as` also keeps the screen's own checks running
+ * as the person who started the demo, not as the client it is about to become.
+ */
+export function demoHoldsHere(step: WalkStep | undefined): boolean {
+  return isStop(step) || whileSay(step) !== null || step?.verb === 'as' || step?.verb === 'goto';
+}
+
 /** In a demo, only a caption (or a scenario's opening) waits for Next. */
 export function demoWaits(step: WalkStep | undefined): boolean {
   return isStop(step);

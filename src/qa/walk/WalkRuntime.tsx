@@ -16,7 +16,7 @@ import { NoteComposer } from './NoteComposer';
 import { DemoBar } from './DemoBar';
 import { NarrationReadiness } from '../narration/NarrationReadiness';
 import { DemoEmails } from './DemoEmails';
-import { captionCount, captionsUpTo, demoWaits, highlight, highlightManyFor, HIGHLIGHT_KINDS, scenarioAt, whileSay, type HighlightKind } from './demo';
+import { captionCount, captionsUpTo, demoHoldsHere, demoWaits, highlight, highlightManyFor, HIGHLIGHT_KINDS, scenarioAt, whileSay, type HighlightKind } from './demo';
 import { hush, narrate, readingMs, soundBlocked, spokenText, type Narration } from './narrate';
 import { onServer } from './types';
 import { currentViewport, stepViewports, takenHere } from './viewport';
@@ -316,6 +316,13 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
       // up, and the bar asked to switch to it forever: "Switching person...", refused every tick). An ended walk falls
       // through to the end below and leaves.
       if (w.acting_as && LIVE.includes(w.status) && adapter.whoAmI()?.toLowerCase() !== w.acting_as.toLowerCase()) {
+        // A demo still on its getting-ready screen does not switch person yet: the screen's checks run as whoever
+        // started it, and the switch is the first thing a viewer would see.
+        if (w.mode === 'demo' && adapter.demoReadiness && readiedRef.current !== w.id) {
+          setActing(null);
+          setPhase('readying');
+          return;
+        }
         setPhase('switching');
         await adapter.actAs(w.acting_as);
         return;
@@ -339,6 +346,17 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
           setWalk(current);
           continue;
         }
+        const idx = current.cursor;
+        const walkId = current.id;
+        const demo = current.mode === 'demo';
+        // The getting-ready screen holds the demo before the first thing a viewer would see: a caption, an `as` or a
+        // `goto` (demoHoldsHere). Checked BEFORE the server's turn, because `as` is the server's step. The screen's
+        // Start moves the demo on.
+        if (demo && adapter.demoReadiness && readiedRef.current !== walkId && demoHoldsHere(step)) {
+          setActing(null);
+          setPhase('readying');
+          return;
+        }
         if (!step || onServer(step)) {
           setPhase('server');
           return;
@@ -347,19 +365,9 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
           setPhase('paused');
           return;
         }
-        const idx = current.cursor;
-        const walkId = current.id;
-        const demo = current.mode === 'demo';
         // A demo step that could not be taken waits for Skip or Stop; it is never tried again by itself.
         if (demo && demoMissed.current === `${walkId}:${idx}`) {
           setPhase('paused');
-          return;
-        }
-        // The first caption waits for the getting-ready screen (demoReadiness): reaching it means the people and data are
-        // set up; the narration may still be getting its voice. The screen's Start moves the demo on.
-        if (demo && adapter.demoReadiness && readiedRef.current !== walkId && (demoWaits(step) || whileSay(step))) {
-          setActing(null);
-          setPhase('readying');
           return;
         }
         // A `while say` with autoplay on (qa-kit 0.66.0) is not a stop: its caption shows, it is read, and its steps play

@@ -323,7 +323,7 @@ export interface WalkAdapter {
    * voice can keep up; the product queues the missing captions and keeps the play order for its read-ahead. Without
    * it, setup shows on the demo card and the narration is not waited for.
    */
-  demoReadiness?(walk: Walk): Promise<import('../narration/NarrationReadiness').NarrationReadinessStatus>;
+  demoReadiness?(walk: Walk): Promise<import('../narration/NarrationReadiness').NarrationReadinessStatus | null>;
 }
 
 /** One email in a demo run's Emails panel. */
