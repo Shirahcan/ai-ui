@@ -316,6 +316,14 @@ export interface WalkAdapter {
    * for its reading time when nothing is heard; Pause holds it. Return false for a presenter who presses Next.
    */
   demoAutoplay?(): boolean;
+  /**
+   * The demo's narration readiness (owner 2026-12-19: "the two should be folded into a single screen"): with it, a demo
+   * opens on ONE getting-ready screen while its people and data are set up AND its captions get their voice, and the
+   * first caption waits until both are ready (or the viewer presses Start now). Called now, then every 2 s, until the
+   * voice can keep up; the product queues the missing captions and keeps the play order for its read-ahead. Without
+   * it, setup shows on the demo card and the narration is not waited for.
+   */
+  demoReadiness?(walk: Walk): Promise<import('../narration/NarrationReadiness').NarrationReadinessStatus>;
 }
 
 /** One email in a demo run's Emails panel. */

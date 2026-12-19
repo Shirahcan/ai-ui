@@ -14,6 +14,7 @@ import { flows, readAutoplay, startsWindow, writeAutoplay } from './autoplay';
 import { FlowSceneHeader, FlowVerdict } from './FlowVerdict';
 import { NoteComposer } from './NoteComposer';
 import { DemoBar } from './DemoBar';
+import { NarrationReadiness } from '../narration/NarrationReadiness';
 import { DemoEmails } from './DemoEmails';
 import { captionCount, captionsUpTo, demoWaits, highlight, highlightManyFor, HIGHLIGHT_KINDS, scenarioAt, whileSay, type HighlightKind } from './demo';
 import { hush, narrate, readingMs, soundBlocked, spokenText, type Narration } from './narrate';
@@ -41,7 +42,18 @@ export interface WalkRuntimeProps {
 /** Fire this on window after starting a walk, so the runtime asks at once rather than at its next idle tick. */
 export const WALK_NUDGE_EVENT = 'qa-walk:nudge';
 
-type Phase = 'idle' | 'writing' | 'stepping' | 'repairing' | 'server' | 'switching' | 'paused' | 'waiting' | 'guided' | 'ended';
+// 'readying': a demo reached its first caption and waits on the getting-ready screen for its narration (demoReadiness).
+type Phase = 'idle' | 'writing' | 'stepping' | 'repairing' | 'server' | 'switching' | 'paused' | 'waiting' | 'readying' | 'guided' | 'ended';
+
+/** The demo run whose getting-ready screen was passed in this tab, kept across the page loads a run makes. */
+const READIED_KEY = 'qa-demo:readied';
+function readReadied(): string | null {
+  try {
+    return window.sessionStorage.getItem(READIED_KEY);
+  } catch {
+    return null;
+  }
+}
 
 /** Steps that act on the page: a miss on one of them can be repaired in place. */
 const ACTIONS = ['click', 'type', 'choose', 'check', 'uncheck', 'upload', 'sign', 'drag', 'press'];
@@ -229,6 +241,21 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
   // The live walk is driven by another tab of this browser (tabLease): this tab shows a note and takes nothing.
   const [drivenElsewhere, setDrivenElsewhere] = useState(false);
   const liveWalkId = useRef<string | null>(null);
+  // The walk as last read, for the getting-ready screen's ask (which outlives a render).
+  const walkRef = useRef<Walk | null>(null);
+  // The demo run past its getting-ready screen (owner 2026-12-19: one screen for the people AND the narration). The
+  // loop reads the ref; the render reads the state.
+  const readiedRef = useRef<string | null>(typeof window === 'undefined' ? null : readReadied());
+  const [readied, setReadied] = useState<string | null>(readiedRef.current);
+  const markReadied = (walkId: string): void => {
+    readiedRef.current = walkId;
+    setReadied(walkId);
+    try {
+      window.sessionStorage.setItem(READIED_KEY, walkId);
+    } catch {
+      // A convenience only: a page load then shows the screen again, which passes straight through.
+    }
+  };
 
   const tick = useCallback(async () => {
     // Held by a copy still mounted (this one included): wait. Held by one that unmounted mid-step: let it finish the
@@ -280,6 +307,8 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
       }
       setDrivenElsewhere(false);
       setWalk(w);
+      // Filled here, not only in an effect: the getting-ready screen's first ask runs in ITS effect, before ours.
+      walkRef.current = w;
       setHidden(false);
       liveTabWalk.current = w.id;
       installCapture(w.id);
@@ -324,6 +353,13 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
         // A demo step that could not be taken waits for Skip or Stop; it is never tried again by itself.
         if (demo && demoMissed.current === `${walkId}:${idx}`) {
           setPhase('paused');
+          return;
+        }
+        // The first caption waits for the getting-ready screen (demoReadiness): reaching it means the people and data are
+        // set up; the narration may still be getting its voice. The screen's Start moves the demo on.
+        if (demo && adapter.demoReadiness && readiedRef.current !== walkId && (demoWaits(step) || whileSay(step))) {
+          setActing(null);
+          setPhase('readying');
           return;
         }
         // A `while say` with autoplay on (qa-kit 0.66.0) is not a stop: its caption shows, it is read, and its steps play
@@ -803,6 +839,17 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
     return () => window.removeEventListener('keydown', onKey);
   }, [isDemo, hidden]);
 
+  // The getting-ready screen's ask, stable per run (its poll restarts whenever this changes).
+  useEffect(() => {
+    walkRef.current = walk;
+  }, [walk]);
+  const readyRunId = isDemo && walk && adapter.demoReadiness && readied !== walk.id ? walk.id : null;
+  const loadReadiness = useCallback(
+    () => (readyRunId && walkRef.current && adapter.demoReadiness ? adapter.demoReadiness(walkRef.current) : Promise.reject(new Error('No demo'))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [readyRunId],
+  );
+
   if (drivenElsewhere && typeof document !== 'undefined') {
     // Another tab of this browser drives the live walk: say so, and let the tester move it here on purpose.
     return createPortal(
@@ -846,6 +893,28 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
   // The newest email a `show email` step found (its evidence names it), opened until the presenter closes it.
   const showResult = walk ? [...walk.results].reverse().find((r) => walk.steps[r.idx]?.verb === 'show' && r.status === 'passed' && typeof r.evidence?.email_id === 'string') : undefined;
   const shownEmail = walk && showResult ? { key: `${walk.id}:${showResult.idx}`, id: String(showResult.evidence?.email_id) } : null;
+
+  // ONE getting-ready screen (owner 2026-12-19): the people and data set up underneath while the narration gets its
+  // voice; the first caption waits for both. A step it could not take, or the end, shows the demo card instead.
+  if (walk && isDemo && readyRunId && phase !== 'ended' && !missing && LIVE.includes(walk.status)) {
+    return createPortal(
+      <div data-walk-overlay="">
+        <NarrationReadiness
+          load={loadReadiness}
+          title={title(walk.unit_key)}
+          setup={{ done: phase === 'readying', status: phase === 'switching' ? 'Signing in as the next person in the demo.' : null }}
+          zIndex={2147483001}
+          onStart={() => {
+            markReadied(walk.id);
+            setPhase('stepping');
+            void tick();
+          }}
+          onCancel={() => void stop()}
+        />
+      </div>,
+      document.body,
+    );
+  }
 
   if (walk && isDemo) {
     const demoPhase = phase === 'ended' ? 'ended' : missing ? 'missing' : phase === 'waiting' ? 'waiting' : phase === 'server' ? 'server' : phase === 'switching' ? 'switching' : phase === 'paused' ? 'paused' : 'acting';
