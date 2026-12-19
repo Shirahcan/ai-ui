@@ -42,6 +42,8 @@ const PROVIDERS: Record<string, string> = {
   claude: 'Claude',
   grok: 'Grok',
   tavily: 'Tavily',
+  kokoro: 'Kokoro (self-hosted)',
+  'faster-whisper': 'Whisper (self-hosted)',
 };
 
 /**

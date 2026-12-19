@@ -64,7 +64,12 @@ import { productName, providerName } from './names';
 const PRODUCTS = ['portify', 'mploynow', 'finance', 'studendly'] as const;
 
 /** Providers that run on our own server and take no key (ai-service AiCredential::KEYLESS_PROVIDERS, 2026-12-19). */
-const KEYLESS_PROVIDERS = ['kokoro'];
+const KEYLESS_PROVIDERS = ['kokoro', 'faster-whisper'];
+/** Where each self-hosted server listens by default (ai-service ops/kokoro, ops/whisper). */
+const KEYLESS_EXAMPLE_URL: Record<string, string> = {
+  kokoro: 'http://127.0.0.1:8880/v1',
+  'faster-whisper': 'http://127.0.0.1:8890/v1',
+};
 const isKeyless = (provider: string) => KEYLESS_PROVIDERS.includes(provider.trim().toLowerCase());
 
 interface State {
@@ -170,7 +175,7 @@ function AddCredentialBody({ onClose, onAdded }: { onClose: () => void; onAdded:
                   value: 'transcription',
                   label: 'Turning speech into text',
                   description:
-                    "A speech-to-text model such as Groq Whisper, or Gemini as a paid second rung, used for dictation and candidates' intro videos. Tried in order, so a free key goes first. Never used until you clear it for client data, because every recording is a person speaking.",
+                    "A speech-to-text model: Whisper on your own server (provider faster-whisper, free, no key; used first for voice notes and intro videos), Groq Whisper, or Gemini. Live dictation uses the cloud keys only. Tried in order, so a free key goes first. Never used until you clear it for client data, because every recording is a person speaking.",
                   icon: Mic,
                 },
                 {
@@ -270,7 +275,8 @@ function AddCredentialBody({ onClose, onAdded }: { onClose: () => void; onAdded:
             {isKeyless(s.provider) ? (
               <p className="rounded-xl border border-[var(--ai-border)] px-3 py-2 text-sm text-[var(--ai-fg)]">
                 {providerName(s.provider)} runs on your own server, so it has no key. Give its address in the next step,
-                under &quot;Advanced: endpoint and timeout&quot;, for example http://127.0.0.1:8880/v1.
+                under &quot;Advanced: endpoint and timeout&quot;, for example{' '}
+                {KEYLESS_EXAMPLE_URL[s.provider.trim().toLowerCase()] ?? 'http://127.0.0.1:8880/v1'}.
               </p>
             ) : (
             <div>
