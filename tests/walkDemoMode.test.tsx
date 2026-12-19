@@ -111,6 +111,38 @@ describe('WalkRuntime in demo mode', () => {
     expect(records).toContainEqual([1, 'skipped']);
   });
 
+  it('a health check that does not hold never stops the viewer: recorded as not checked with what it found (owner 2026-12-19)', async () => {
+    const steps = [
+      step(1, 'say', { caption: 'The client pays' }),
+      step(2, 'click', { target: ['button', 'Pay now'] }),
+      step(3, 'expect', { what: 'page_healthy' }),
+      step(4, 'say', { caption: 'Still going' }),
+    ];
+    const { adapter, records } = harness(steps);
+    adapter.demoAutoplay = () => false;
+    // The page breaks: an error screen shows, which page_healthy reports.
+    document.getElementById('pay')!.addEventListener('click', () => {
+      document.getElementById('msg')!.textContent = 'Something went wrong';
+    });
+    const outcomes: WalkOutcome[] = [];
+    const record = adapter.record;
+    adapter.record = vi.fn(async (id, idx, outcome: WalkOutcome) => {
+      outcomes[idx] = outcome;
+      return record(id, idx, outcome);
+    });
+    await act(async () => {
+      render(<WalkRuntime adapter={adapter} pollMs={30} />);
+    });
+    await waitFor(() => expect(screen.getByText('The client pays')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+
+    await waitFor(() => expect(screen.getByText('Still going')).toBeTruthy(), { timeout: 8000 });
+    expect(records).toContainEqual([2, 'not_checked']);
+    expect(String(outcomes[2]!.evidence?.health_fault)).toMatch(/something went wrong/i);
+    expect(screen.queryByText(/I stopped here/)).toBeNull();
+    expect(adapter.demoMissing).not.toHaveBeenCalled();
+  }, 15000);
+
   it('a recording reads each caption and moves on by itself when the narration ends', async () => {
     const { adapter, records } = harness(PAYS);
     const read: string[] = [];

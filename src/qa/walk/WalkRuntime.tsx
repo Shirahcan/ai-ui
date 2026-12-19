@@ -52,6 +52,18 @@ const REPAIRABLE = [...ACTIONS, 'wait_for'];
 /** Expectations Porter may judge when their exact words miss (owner 2026-12-02). */
 const JUDGED = ['text', 'not_text', 'toast', 'not_console_errors'];
 
+/**
+ * The page's own health, not what the demo shows (Portify owner 2026-12-19): a demo may be shared with a guest or a
+ * customer, and a console error or a slow request is never a reason to stop THEM. In a demo a miss on one of these is
+ * recorded as not checked, with what it found, so the team still sees it in the run, and the viewer carries on.
+ */
+const HEALTH = ['page_healthy', 'not_console_errors'];
+
+/** Whether this step is a health check a demo records but never stops a viewer on. */
+export function demoIgnoresHealth(demo: boolean, step: { verb: string; args: Record<string, unknown> }): boolean {
+  return demo && step.verb === 'expect' && HEALTH.includes(effectiveWhat(step.args));
+}
+
 const LIVE = ['queued', 'running', 'paused', 'guided'];
 /** How long a `says` step waits before reading again while the server's judge has not answered. */
 const SAYS_RECHECK_MS = 4000;
@@ -432,13 +444,19 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
           // step comes back in the page's own words, or passes as "a different thing", or the miss stands.
           // By the check it really ran: `not text` is judged by its own absence check; an inverted check (`not toast`) is never judged.
           const judged = step.verb === 'expect' && JUDGED.includes(effectiveWhat(step.args as Record<string, unknown>));
+          // A demo's health check never stops the viewer (owner 2026-12-19): recorded with what it found, then on.
+          if (ran.status === 'failed' && demoIgnoresHealth(demo, step as { verb: string; args: Record<string, unknown> })) {
+            ran = { status: 'not_checked', evidence: { ...ran.evidence, why: 'A demo never stops its viewer on the page\'s health.', health_fault: ran.error ?? null } };
+          }
           // A demo is never repaired or judged while someone watches: it pauses, says what it could not find, and the
           // product marks the demo to refresh.
           if (demo && ran.status === 'failed') {
             const lookedFor = String(ran.evidence?.looked_for ?? (Array.isArray(step.args.target) ? (step.args.target as string[]).join(' "') + '"' : step.raw));
             demoMissed.current = `${walkId}:${idx}`;
             // A page that never settled or never loaded is not a missing control: say what really happened.
-            const notFound = ran.evidence?.waiting_on === undefined && ran.evidence?.waited_ms === undefined;
+            // A check about the page as a whole (its health, speed, steadiness) names no target: it says what it found.
+            const notFound = (step.verb !== 'expect' || ran.evidence?.looked_for !== undefined)
+              && ran.evidence?.waiting_on === undefined && ran.evidence?.waited_ms === undefined;
             setMissing(notFound
               ? `I could not find ${lookedFor} on this page, so I stopped here. Skip this step, or stop the demo.`
               : `${ran.error ?? 'This step did not finish.'} I stopped here. Skip this step, or stop the demo.`);
