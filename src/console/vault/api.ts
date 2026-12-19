@@ -21,6 +21,8 @@ export interface VaultCredential {
   enabled: boolean;
   base_url: string | null;
   timeout_seconds: number | null;
+  /** Requests a day the provider allows; null = no limit known. Live dictation stops at 95% of it. */
+  daily_request_cap?: number | null;
   /** `null` means EVERY product, which is the permissive reading. */
   allowed_products: string[] | null;
   sensitive_ok: boolean;
@@ -288,7 +290,7 @@ export async function saveVaultCredential(payload: NewCredential): Promise<Vault
 
 export async function updateVaultCredential(
   id: number,
-  changes: Partial<Pick<VaultCredential, 'model' | 'tier' | 'order' | 'enabled' | 'base_url' | 'timeout_seconds' | 'allowed_products'>> & { api_key?: string },
+  changes: Partial<Pick<VaultCredential, 'model' | 'tier' | 'order' | 'enabled' | 'base_url' | 'timeout_seconds' | 'daily_request_cap' | 'allowed_products'>> & { api_key?: string },
 ): Promise<VaultCredential> {
   return (await vault().request<{ credential: VaultCredential }>('PATCH', `vault/credentials/${id}`, { body: changes })).credential;
 }

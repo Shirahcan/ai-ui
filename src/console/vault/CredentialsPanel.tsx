@@ -12,8 +12,15 @@
  */
 
 import { useState } from 'react';
-import { MoreVertical, Copy, ShieldCheck, ShieldOff, Power, PowerOff } from './icons';
+import { MoreVertical, Copy, ShieldCheck, ShieldOff, Power, PowerOff, Gauge } from './icons';
 import {
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -41,6 +48,11 @@ import { label, productList, providerName } from './names';
 
 const GLASS =
   'bg-[var(--ai-surface)] border border-[var(--ai-border)] rounded-[var(--ai-radius)]';
+const FIELD =
+  'w-full rounded-xl border border-[var(--ai-border)] bg-[var(--ai-surface)] px-3 py-2 text-sm text-[var(--ai-fg)] outline-none focus:border-[var(--ai-accent)] placeholder:text-[var(--ai-muted)]';
+
+/** Run on our own server, so they have no key (ai-service AiCredential::KEYLESS_PROVIDERS). */
+const SELF_HOSTED = ['kokoro', 'faster-whisper'];
 
 export function CredentialsPanel({
   credentials,
@@ -54,6 +66,34 @@ export function CredentialsPanel({
   const { toast } = useToast();
   const [clearTarget, setClearTarget] = useState<VaultCredential | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [capTarget, setCapTarget] = useState<VaultCredential | null>(null);
+  const [capValue, setCapValue] = useState('');
+
+  const openCap = (credential: VaultCredential) => {
+    setCapValue(credential.daily_request_cap ? String(credential.daily_request_cap) : '');
+    setCapTarget(credential);
+  };
+
+  const capText = capValue.trim();
+  const capValid = capText === '' || (/^\d+$/.test(capText) && Number(capText) >= 1);
+
+  const saveCap = async () => {
+    if (!capTarget || !capValid) return;
+    setBusyId(capTarget.id);
+    try {
+      await updateVaultCredential(capTarget.id, { daily_request_cap: capText === '' ? null : Number(capText) });
+      toast({
+        title: capText === '' ? 'Daily allowance cleared' : `Daily allowance set to ${Number(capText).toLocaleString()} requests`,
+        description: 'Live dictation is withdrawn at 95% of it and offered again the next day (UTC).',
+      });
+      onChanged();
+      setCapTarget(null);
+    } catch (error) {
+      reportErrorToPorter(error as Error);
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   const copy = async (value: string, what: string) => {
     try {
@@ -185,6 +225,8 @@ export function CredentialsPanel({
                       <code className="rounded bg-[var(--ai-accent-soft)] px-1.5 py-0.5 text-xs text-[var(--ai-fg)]">
                         {c.key_fingerprint}
                       </code>
+                    ) : SELF_HOSTED.includes(c.provider) ? (
+                      <span className="whitespace-nowrap text-xs text-[var(--ai-muted)]">Self-hosted</span>
                     ) : (
                       <span className="text-xs font-bold text-[var(--ai-danger)]">no key</span>
                     )}
@@ -246,6 +288,14 @@ export function CredentialsPanel({
                             </>
                           )}
                         </DropdownMenuItem>
+                        {c.kind === 'transcription' && !SELF_HOSTED.includes(c.provider) && (
+                          <DropdownMenuItem onClick={() => openCap(c)}>
+                            <Gauge className="mr-2 h-4 w-4" />
+                            {c.daily_request_cap
+                              ? `Daily allowance: ${c.daily_request_cap.toLocaleString()}`
+                              : 'Set daily allowance'}
+                          </DropdownMenuItem>
+                        )}
                         <DropdownMenuSeparator />
                         {c.sensitive_ok ? (
                           <DropdownMenuItem
@@ -303,6 +353,44 @@ export function CredentialsPanel({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <Dialog open={capTarget !== null} onOpenChange={(open) => !open && setCapTarget(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Daily allowance for {providerName(capTarget?.provider)}</DialogTitle>
+            <DialogDescription>
+              How many requests a day this key may make, as the provider allows it (Groq&apos;s free Whisper allows
+              about 2,000). Live dictation is withdrawn at 95% of it, so the day&apos;s last phrases never fail
+              mid-sentence, and the products offer a voice note instead until the next day (UTC). Leave it empty
+              when the provider sets no limit.
+            </DialogDescription>
+          </DialogHeader>
+          <div>
+            <label className="block text-xs font-bold text-[var(--ai-fg)] mb-1.5" htmlFor="vault-daily-cap">
+              Requests a day
+            </label>
+            <input
+              id="vault-daily-cap"
+              className={FIELD}
+              inputMode="numeric"
+              value={capValue}
+              onChange={(e) => setCapValue(e.target.value)}
+              placeholder="No limit"
+            />
+            {!capValid && (
+              <p className="mt-1.5 text-xs text-[var(--ai-danger)]">A whole number of 1 or more, or empty for no limit.</p>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCapTarget(null)} className="whitespace-nowrap">
+              Cancel
+            </Button>
+            <Button onClick={() => void saveCap()} disabled={!capValid || busyId !== null} className="whitespace-nowrap">
+              Save allowance
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }
