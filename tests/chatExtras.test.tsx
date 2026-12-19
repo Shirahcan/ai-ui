@@ -124,12 +124,21 @@ describe('AssistantChat extras', () => {
     rerender(<AssistantChat {...props} messages={[...rows, { id: 'u2', role: 'user', text: 'And?' }, { id: 'old', role: 'assistant', text: 'From the history.' }]} />);
     expect(window.speechSynthesis.speak).not.toHaveBeenCalled();
 
-    // An answer that streams in and finishes is read once.
+    // A turn asked here: the streaming preview carries its own id, the finished answer a new one (as the conversation
+    // hook does). It is read once.
     const asked = [...rows, { id: 'u3', role: 'user' as const, text: 'When?' }];
-    rerender(<AssistantChat {...props} messages={[...asked, { id: 'a3', role: 'assistant', text: 'Friday', streaming: true }]} />);
+    rerender(<AssistantChat {...props} busy messages={asked} />);
+    rerender(<AssistantChat {...props} busy messages={[...asked, { id: 'aiui-streaming-preview', role: 'assistant', text: 'Friday', streaming: true }]} />);
+    expect(window.speechSynthesis.speak).not.toHaveBeenCalled();
     rerender(<AssistantChat {...props} messages={[...asked, { id: 'a3', role: 'assistant', text: 'Friday at noon.' }]} />);
     expect(window.speechSynthesis.speak).toHaveBeenCalledTimes(1);
     rerender(<AssistantChat {...props} messages={[...asked, { id: 'a3', role: 'assistant', text: 'Friday at noon.' }]} />);
+    expect(window.speechSynthesis.speak).toHaveBeenCalledTimes(1);
+
+    // A turn that fails never reads the answer before it.
+    const failed = [...asked, { id: 'a3', role: 'assistant' as const, text: 'Friday at noon.' }, { id: 'u4', role: 'user' as const, text: 'Where?' }];
+    rerender(<AssistantChat {...props} busy messages={failed} />);
+    rerender(<AssistantChat {...props} messages={failed} />);
     expect(window.speechSynthesis.speak).toHaveBeenCalledTimes(1);
     window.localStorage.removeItem(AUTO_READ_KEY);
   });

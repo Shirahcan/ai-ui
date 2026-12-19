@@ -533,22 +533,35 @@ export function AssistantChat({
     if (next && last) spokenRef.current = last.id;
     setAutoRead(next);
   };
-  // Answers seen streaming in this panel: the only ones automatic read aloud may speak.
-  const arrivedRef = useRef<Set<string>>(new Set());
+  /*
+   * A turn asked in THIS panel: the only answer automatic read aloud may speak. Keyed on the turn, not on an id, because the
+   * streaming preview carries its own id and the finished answer arrives under a new one. `beforeTurn` is the answer on
+   * screen when the turn began, so a turn that fails never reads the previous answer out.
+   */
+  const turnRef = useRef<{ beforeTurn: string | null } | null>(null);
+  const inTurn = busy || (last?.role === 'assistant' && last.streaming === true);
+  const wasInTurnRef = useRef(false);
   useEffect(() => {
-    if (last?.role === 'assistant' && last.streaming === true) arrivedRef.current.add(last.id);
-  }, [last]);
+    // Only on the turn's first moment: the answer on screen THEN is the one never to read.
+    if (inTurn && !wasInTurnRef.current) {
+      const lastAnswer = [...messages].reverse().find((m) => m.role === 'assistant' && m.streaming !== true);
+      turnRef.current = { beforeTurn: lastAnswer?.id ?? null };
+    }
+    wasInTurnRef.current = inTurn;
+  }, [inTurn, messages]);
   // Hands-free (or automatic read aloud): a finished answer is read back once; in hands-free the microphone then reopens.
   const spokenRef = useRef<string | null>(null);
   useEffect(() => {
     if (!last || last.role !== 'assistant' || last.streaming === true || last.text.trim() === '') return;
-    const auto = autoRead && readAloudOn && arrivedRef.current.has(last.id);
+    const turn = turnRef.current;
+    const auto = autoRead && readAloudOn && !inTurn && turn !== null && last.id !== turn.beforeTurn;
     if (!handsFreeOn && !auto) return;
     if (spokenRef.current === last.id) return;
     spokenRef.current = last.id;
+    turnRef.current = null;
     const started = speak(last.text, { lang: extras?.speechLang, studio: extras?.studioVoice, onEnd: () => setSpeakingId((id) => (id === last.id ? null : id)) });
     if (started) setSpeakingId(last.id);
-  }, [handsFreeOn, autoRead, readAloudOn, last, extras?.speechLang, extras?.studioVoice]);
+  }, [handsFreeOn, autoRead, readAloudOn, inTurn, last, extras?.speechLang, extras?.studioVoice]);
   useEffect(() => () => stopSpeaking(), []);
   const toggleHandsFree = () => {
     setHandsFreeOn((on) => {
