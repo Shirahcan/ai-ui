@@ -13,6 +13,7 @@ import { RatesPanel } from './RatesPanel';
 import { RetentionPanel } from './RetentionPanel';
 import { TaskRoutesPanel } from './TaskRoutesPanel';
 import { TrustKeysPanel } from './TrustKeysPanel';
+import { VoiceProfilesPanel } from './VoiceProfilesPanel';
 
 /**
  * The estate's AI vault: the provider keys, their clearance for private data, spend caps,
@@ -23,7 +24,13 @@ import { TrustKeysPanel } from './TrustKeysPanel';
  * management draws the same vault. `section` renders one part, for a product that lists the
  * parts in its own sidebar; without it, the whole vault scrolls as one page.
  */
-export type AiVaultSectionKey = 'stop' | 'keys' | 'caps' | 'retention' | 'routing' | 'prices' | 'access' | 'limits';
+export type AiVaultSectionKey = 'stop' | 'keys' | 'caps' | 'retention' | 'routing' | 'prices' | 'access' | 'limits' | 'voices';
+
+/**
+ * The voice profiles section (2026-12-19), OPT-IN like context limits: a product shows it (`<AiVault voiceProfiles />`)
+ * once its backend proxies `vault/voice-profiles` (ai-client 1.88+), and adds this entry to its own sidebar.
+ */
+export const AI_VAULT_VOICE_PROFILES_SECTION: { key: AiVaultSectionKey; label: string } = { key: 'voices', label: 'Voice profiles' };
 
 /**
  * The context limits section (2026-11-25), listed apart from AI_VAULT_SECTIONS because it is OPT-IN: a product shows it
@@ -41,7 +48,15 @@ export const AI_VAULT_SECTIONS: ReadonlyArray<{ key: AiVaultSectionKey; label: s
   { key: 'stop', label: 'Emergency stop' },
 ];
 
-export function AiVault({ section, contextLimits = false }: { section?: AiVaultSectionKey; contextLimits?: boolean }) {
+export function AiVault({
+  section,
+  contextLimits = false,
+  voiceProfiles = false,
+}: {
+  section?: AiVaultSectionKey;
+  contextLimits?: boolean;
+  voiceProfiles?: boolean;
+}) {
   const { request, capabilities, notify, reportError } = useConsole();
   const [snapshot, setSnapshot] = useState<VaultSnapshot | null>(null);
   const [error, setError] = useState<ConsoleError | null>(null);
@@ -114,6 +129,7 @@ export function AiVault({ section, contextLimits = false }: { section?: AiVaultS
       ) : null}
       {show('prices') ? <RatesPanel rates={snapshot.rates ?? []} unpriced={snapshot.unpriced ?? []} onChanged={reload} /> : null}
       {contextLimits && show('limits') ? <ContextLimitsPanel /> : null}
+      {voiceProfiles && show('voices') ? <VoiceProfilesPanel /> : null}
       {show('access') ? <TrustKeysPanel trustKeys={snapshot.trust_keys} products={snapshot.products} onChanged={reload} /> : null}
 
       <AddCredentialWizard open={adding} onClose={() => setAdding(false)} onAdded={reload} />

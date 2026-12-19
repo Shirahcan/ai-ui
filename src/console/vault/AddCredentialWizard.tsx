@@ -63,6 +63,10 @@ import { productName, providerName } from './names';
 /** The products that may be named in an allow-list. The service's closed set. */
 const PRODUCTS = ['portify', 'mploynow', 'finance', 'studendly'] as const;
 
+/** Providers that run on our own server and take no key (ai-service AiCredential::KEYLESS_PROVIDERS, 2026-12-19). */
+const KEYLESS_PROVIDERS = ['kokoro'];
+const isKeyless = (provider: string) => KEYLESS_PROVIDERS.includes(provider.trim().toLowerCase());
+
 interface State {
   kind: CredentialKind | null;
   provider: string;
@@ -173,7 +177,7 @@ function AddCredentialBody({ onClose, onAdded }: { onClose: () => void; onAdded:
                   value: 'speech',
                   label: 'Reading text aloud',
                   description:
-                    'A text-to-speech model such as OpenAI tts-1, used to narrate demos. Billed per character spoken, so set its price under Rates.',
+                    'A voice that reads demo narration aloud: Kokoro on your own server (free, no key), Gemini or Edge, or OpenAI tts-1 (billed per character, so set its price under Rates). Tried in order, so put the free ones first.',
                   icon: Volume2,
                 },
               ]}
@@ -257,12 +261,18 @@ function AddCredentialBody({ onClose, onAdded }: { onClose: () => void; onAdded:
         title: 'The key, and whether it is billed',
         icon: KeyRound,
         validate: (s) => {
-          if (s.apiKey.trim().length < 8) return 'Paste the provider key to continue.';
+          if (!isKeyless(s.provider) && s.apiKey.trim().length < 8) return 'Paste the provider key to continue.';
           if (s.tier === null) return 'Say whether this key is billed.';
           return null;
         },
         render: ({ state: s, patch: p }) => (
           <div className="space-y-5">
+            {isKeyless(s.provider) ? (
+              <p className="rounded-xl border border-[var(--ai-border)] px-3 py-2 text-sm text-[var(--ai-fg)]">
+                {providerName(s.provider)} runs on your own server, so it has no key. Give its address in the next step,
+                under &quot;Advanced: endpoint and timeout&quot;, for example http://127.0.0.1:8880/v1.
+              </p>
+            ) : (
             <div>
               <label className={LABEL} htmlFor="vault-key">
                 API key
@@ -283,6 +293,7 @@ function AddCredentialBody({ onClose, onAdded }: { onClose: () => void; onAdded:
                 is enough to tell one key from another without putting a live secret on a screen.
               </p>
             </div>
+            )}
 
             <div>
               <span className={LABEL}>Is this key billed?</span>
@@ -503,7 +514,7 @@ function AddCredentialBody({ onClose, onAdded }: { onClose: () => void; onAdded:
         kind: state.kind ?? 'generation',
         model: state.kind !== 'search' && state.model.trim() !== '' ? state.model.trim() : null,
         label: state.label.trim() === '' ? null : state.label.trim(),
-        api_key: state.apiKey.trim(),
+        api_key: isKeyless(state.provider) ? null : state.apiKey.trim(),
         tier: state.tier ?? 'free',
         order: Number(state.order) || 100,
         base_url: state.baseUrl.trim() === '' ? null : state.baseUrl.trim(),

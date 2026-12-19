@@ -236,7 +236,8 @@ export interface NewCredential {
   kind: CredentialKind;
   model?: string | null;
   label?: string | null;
-  api_key: string;
+  /** Null only for a keyless self-hosted provider (Kokoro). */
+  api_key: string | null;
   tier: CredentialTier;
   order?: number;
   base_url?: string | null;
@@ -406,4 +407,30 @@ export async function setVaultContextLimit(payload: { product: string; limit: st
 
 export async function resetVaultContextLimit(payload: { product: string; limit: string }): Promise<{ context_limit: VaultContextLimit; previous_tokens: number | null }> {
   return vault().request('POST', 'vault/context-limits/reset', { body: payload });
+}
+
+/** One voice profile (ai-service VoiceProfiles, 2026-12-19): provider => that provider's own voice id. */
+export interface VaultVoiceProfile {
+  key: string;
+  label: string;
+  voices: Record<string, string>;
+  enabled: boolean;
+  /** False = the shipped default; nobody has saved this profile. */
+  configured: boolean;
+  set_by: string | null;
+  updated_at: string | null;
+}
+
+/** ⚠ READ ON ITS OWN, never inside getVault(), for the same reason as context limits: the panel is opt-in. */
+export async function getVaultVoiceProfiles(): Promise<{ voice_profiles: VaultVoiceProfile[]; providers: string[] }> {
+  const payload = await vault().request<{ voice_profiles?: VaultVoiceProfile[]; providers?: string[] }>('GET', 'vault/voice-profiles');
+  return { voice_profiles: payload.voice_profiles ?? [], providers: payload.providers ?? [] };
+}
+
+export async function setVaultVoiceProfile(payload: { key: string; label: string; voices: Record<string, string>; enabled?: boolean }): Promise<{ voice_profile: VaultVoiceProfile; previous: VaultVoiceProfile | null }> {
+  return vault().request('PUT', 'vault/voice-profiles', { body: payload });
+}
+
+export async function resetVaultVoiceProfile(payload: { key: string }): Promise<{ voice_profile: VaultVoiceProfile | null; previous: VaultVoiceProfile | null }> {
+  return vault().request('POST', 'vault/voice-profiles/reset', { body: payload });
 }
