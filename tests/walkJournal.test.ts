@@ -20,6 +20,20 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe('the walk last action', () => {
+  // Portify 2026-12-19: a same-page goto reloads the tab, and the runtime's in-memory "last action" started again at 0,
+  // so `expect request` read the walk's whole journal and matched a request from before the walk's clock moved.
+  it('survives a load, is the walk own, and goes when the walk ends', async () => {
+    const before = await fresh();
+    before.markAction('walk-1', 1_000);
+    const after = await fresh();
+    expect(after.lastActionAt('walk-1')).toBe(1_000);
+    expect(after.lastActionAt('walk-2')).toBe(0);
+    after.closeJournal('walk-1');
+    expect(after.lastActionAt('walk-1')).toBe(0);
+  });
+});
+
 describe('the walk journal', () => {
   it('records nothing while no walk is live', async () => {
     const j = await fresh();

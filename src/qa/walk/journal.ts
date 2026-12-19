@@ -153,10 +153,38 @@ export function openJournal(forWalk: string): void {
   }
 }
 
+const ACTION_KEY = (walkId: string) => `qa-walk:last-action:${walkId}`;
+
+/**
+ * When the walk's last action began, kept beside the journal so a full load keeps it too. EVENT checks read the journal
+ * from this moment. Held only in the runtime's memory before, a `goto` that reloads the page it was already on (the
+ * runtime's fresh load) reset it to 0, and the next `expect request` read the walk's WHOLE journal: it matched the
+ * page's first load, from before `server clock by=15d`, and passed an expired link as 200 (Portify 2026-12-19,
+ * intake.porter_guided#an-expired-link-is-refused).
+ */
+export function markAction(forWalk: string, at: number = Date.now()): void {
+  try {
+    sessionStorage.setItem(ACTION_KEY(forWalk), String(at));
+  } catch {
+    // Storage unavailable: the runtime's own memory still holds it for this load.
+  }
+}
+
+/** When the walk's last action began, as kept across loads; 0 when none is kept. */
+export function lastActionAt(forWalk: string): number {
+  try {
+    const at = Number(sessionStorage.getItem(ACTION_KEY(forWalk)));
+    return Number.isFinite(at) ? at : 0;
+  } catch {
+    return 0;
+  }
+}
+
 /** Ends the walk's record and forgets it (the walk is over). */
 export function closeJournal(forWalk: string): void {
   try {
     sessionStorage.removeItem(KEY(forWalk));
+    sessionStorage.removeItem(ACTION_KEY(forWalk));
   } catch {
     // Nothing kept to remove.
   }

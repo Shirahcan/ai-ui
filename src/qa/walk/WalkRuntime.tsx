@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { installCapture, forgetWalk, earlyCaptureWalk, confirmEarlyCapture } from './capture';
-import { setJournalStep } from './journal';
+import { lastActionAt, markAction, setJournalStep } from './journal';
 import { becauseText, pageReady } from './pageLoad';
 import { notSettled, pageSettled, settle } from './settle';
 import { highlightItems, runTabStep } from './runner';
@@ -437,7 +437,13 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
               await Promise.race([running.done, new Promise((r) => setTimeout(r, ALONGSIDE_MAX_MS))]);
             }
           }
-          if (startsWindow(step)) lastAction.current = Date.now();
+          if (startsWindow(step)) {
+            lastAction.current = Date.now();
+            markAction(walkId, lastAction.current);
+          }
+          // A load (the runtime's own fresh load after a same-page `goto`) starts this ref again at 0; the kept time
+          // keeps EVENT checks reading from the walk's last action, never from its first step.
+          lastAction.current = Math.max(lastAction.current, lastActionAt(walkId));
           const acted = Date.now();
           let ran: WalkOutcome = ready.how === 'timeout'
             ? { status: 'failed', evidence: { page: ready.path, waited_ms: ready.waited_ms, because: ready.because ?? [] },
