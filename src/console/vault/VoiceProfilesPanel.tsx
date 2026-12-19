@@ -43,8 +43,8 @@ const FIELD =
 const LABEL = 'block text-xs font-bold text-[var(--ai-fg)] mb-1.5';
 
 /** The order the speech waterfall tries providers in (Kokoro first: free and unlimited). */
-const PROVIDER_ORDER = ['kokoro', 'gemini', 'edge', 'openai'];
-const PROVIDER_NAMES: Record<string, string> = { kokoro: 'Kokoro', gemini: 'Gemini', edge: 'Edge', openai: 'OpenAI' };
+const PROVIDER_ORDER = ['kokoro', 'gemini', 'openai'];
+const PROVIDER_NAMES: Record<string, string> = { kokoro: 'Kokoro', gemini: 'Gemini', openai: 'OpenAI' };
 const providerName = (p: string) => PROVIDER_NAMES[p] ?? p;
 /** Known providers in waterfall order; any provider this panel does not know yet goes last. */
 const rank = (p: string) => (PROVIDER_ORDER.includes(p) ? PROVIDER_ORDER.indexOf(p) : PROVIDER_ORDER.length);

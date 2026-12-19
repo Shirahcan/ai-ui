@@ -177,7 +177,7 @@ function AddCredentialBody({ onClose, onAdded }: { onClose: () => void; onAdded:
                   value: 'speech',
                   label: 'Reading text aloud',
                   description:
-                    'A voice that reads demo narration aloud: Kokoro on your own server (free, no key), Gemini or Edge, or OpenAI tts-1 (billed per character, so set its price under Rates). Tried in order, so put the free ones first.',
+                    'A voice that reads demo narration aloud: Kokoro on your own server (free, no key), Gemini on its free tier, or OpenAI tts-1 (billed per character, so set its price under Rates). Tried in order, so put the free ones first.',
                   icon: Volume2,
                 },
               ]}
