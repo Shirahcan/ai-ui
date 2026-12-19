@@ -33,8 +33,11 @@ export interface StudioVoice {
   languages?: string[];
 }
 
-/** How long the first clip may take before the browser reads the whole answer: silence after a click reads as broken. */
-export const FIRST_CLIP_WAIT_MS = 3000;
+/**
+ * How long the first clip may take, from the click, before the browser reads the whole answer (owner 2026-12-19: "Make
+ * the allowance 10s"; 3 s missed every time locally: a worker picks the job up, then the voice box makes sentence one).
+ */
+export const FIRST_CLIP_WAIT_MS = 10000;
 /** How long a later clip may take before the browser reads the rest. */
 export const NEXT_CLIP_WAIT_MS = 12000;
 export const READING_POLL_MS = 500;
