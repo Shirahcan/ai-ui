@@ -100,6 +100,10 @@ export function useVoiceNote(
               latest.current.onText((draft.text ?? '').trim());
               setState('idle');
               setMessage(null);
+            } else if (draft.status === 'ready') {
+              // 1.165.1: written down fine, but nothing was said. That is not a failure, and saying it was sends
+              // the person to retry something that worked (seen on the test box 2026-12-20).
+              fail(labels.silent);
             } else {
               fail(labels.failed);
             }
@@ -110,7 +114,7 @@ export function useVoiceNote(
       }, VOICE_NOTE_POLL_MS);
       timersRef.current.push(tick);
     },
-    [fail, labels.failed],
+    [fail, labels.failed, labels.silent],
   );
 
   const send = useCallback(

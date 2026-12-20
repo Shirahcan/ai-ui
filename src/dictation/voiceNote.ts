@@ -36,6 +36,8 @@ export interface VoiceNoteLabels {
   uploading: string;
   writing: string;
   failed: string;
+  /** Written down, but no words were heard in it (1.165.1). */
+  silent: string;
   liveUsedUp: string;
 }
 
@@ -46,6 +48,7 @@ export const DEFAULT_VOICE_NOTE_LABELS: VoiceNoteLabels = {
   uploading: 'Sending your voice note',
   writing: 'Writing down your voice note. The words appear here in a moment.',
   failed: 'Your voice note could not be written down. Type instead, or record it again.',
+  silent: 'No words were heard in that voice note. Check the microphone and record it again, or type instead.',
   liveUsedUp: 'Live dictation is resting for now. Record a voice note instead: its words appear here.',
 };
 

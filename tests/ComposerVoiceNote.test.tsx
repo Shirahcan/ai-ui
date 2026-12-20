@@ -110,6 +110,22 @@ describe('the voice note offered when live dictation is used up', () => {
     });
     expect(await screen.findByText(/could not be written down/)).toBeTruthy();
   });
+
+  it('says no words were heard, not that it failed, when the note was silent (1.165.1)', async () => {
+    render(<Harness config={{ transcribe: async () => '', availability: async () => usedUp, voiceNote: { upload: async () => 's', poll: async () => ({ status: 'ready', text: '  ' }) } }} />);
+
+    const button = await screen.findByRole('button', { name: 'Record a voice note' });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await act(async () => {
+      fireEvent.click(button);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Stop and write it down' }));
+      await vi.advanceTimersByTimeAsync(2100);
+    });
+    expect(await screen.findByText(/No words were heard in that voice note/)).toBeTruthy();
+    expect(screen.queryByText(/could not be written down/)).toBeNull();
+  });
 });
 
 describe('the fallback never streams a voice to a browser vendor', () => {
