@@ -266,8 +266,19 @@ export {
   VoiceNoteButton,
   VoiceNoteStatus,
   DEFAULT_VOICE_NOTE_LABELS,
+  // 1.164 (self-hosted-stt 04b): a voice note SENT as a message, and its player with the words folded.
+  useAudioRecording,
+  pickRecordingMime,
+  recordingExtension,
+  VoiceNotePlayer,
+  DEFAULT_VOICE_NOTE_PLAYER_LABELS,
 } from './dictation';
 export type {
+  AudioRecording,
+  AudioRecordingState,
+  VoiceNotePlayerLabels,
+  VoiceNotePlayerProps,
+  VoiceNoteTranscriptStatus,
   LiveVoice,
   VoiceNote,
   VoiceNoteState,
