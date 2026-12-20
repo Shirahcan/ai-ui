@@ -228,6 +228,46 @@ describe('WalkRuntime polling', () => {
       now.mockRestore();
     }
   });
+
+  it('Stop lets go of a step stuck mid-run, so the next run starts at once (2026-12-20: the next Play stalled until a reload)', async () => {
+    page();
+    const mk = (id: string): Walk => ({
+      id, unit_key: `demo:${id}`, engine: 'tab', status: 'running', cursor: 0,
+      steps: [step(1, 'expect', { what: 'text', words: 'Payment' }, 'tab', 'expect text "Payment"')],
+      acting_as: null, error: null, saved: {}, finding_id: null, results: [], started_at: null, ended_at: null,
+    });
+    let current: Walk | null = mk('w1');
+    const recorded: string[] = [];
+    const adapter = {
+      live: vi.fn(async () => ({ walk: current, writing: null })),
+      // The first run's record never comes back: the step is stuck.
+      record: vi.fn((id: string, idx: number) => {
+        recorded.push(id);
+        if (id === 'w1') return new Promise<never>(() => undefined);
+        current = { ...(current as Walk), cursor: idx + 1, status: 'passed' };
+        return Promise.resolve(current);
+      }),
+      stop: vi.fn(async (id: string) => {
+        current = null;
+        return { ...mk(id), status: 'stopped' };
+      }),
+      specimen: vi.fn(), navigate: vi.fn(), whoAmI: () => null, actAs: vi.fn(), titleOf: () => 'A demo',
+    } as unknown as WalkAdapter;
+
+    render(<WalkRuntime adapter={adapter} pollMs={50} />);
+    await waitFor(() => expect(recorded).toEqual(['w1']), { timeout: 5000 });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    });
+    await waitFor(() => expect(adapter.stop).toHaveBeenCalledWith('w1'));
+
+    current = mk('w2');
+    await act(async () => {
+      window.dispatchEvent(new Event(WALK_NUDGE_EVENT));
+    });
+    await waitFor(() => expect(recorded).toEqual(['w1', 'w2']), { timeout: 5000 });
+    cleanup();
+  });
 });
 
 describe('WalkRuntime never acts out a step twice (owner 2026-12-01: "Send request" fired 4 times)', () => {

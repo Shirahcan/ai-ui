@@ -245,6 +245,8 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
   const walkRef = useRef<Walk | null>(null);
   // The demo run past its getting-ready screen (owner 2026-12-19: one screen for the people AND the narration). The
   // loop reads the ref; the render reads the state.
+  // Each loop pass's token (tick); Stop moves it on.
+  const loopToken = useRef(0);
   const readiedRef = useRef<string | null>(typeof window === 'undefined' ? null : readReadied());
   const [readied, setReadied] = useState<string | null>(readiedRef.current);
   const markReadied = (walkId: string): void => {
@@ -270,6 +272,9 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
     waitingOnLoop.current = false;
     tabBusy = me.current;
     tabBusySince = Date.now();
+    // This pass's token: Stop moves it on, so a step of the stopped run that finishes late records nothing and never
+    // lets go of a loop the next run now holds (2026-12-20: a stuck step held the loop and the next Play never moved).
+    const token = ++loopToken.current;
     try {
       const live = await adapter.live();
       active.current = live.writing?.state === 'writing' || (live.walk !== null && LIVE.includes(live.walk.status));
@@ -459,6 +464,7 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
             : fresh && !fresh.settled
               ? { status: 'failed', evidence: { page: location.pathname, waiting_on: fresh.waiting_on ?? [] }, error: notSettled(fresh) }
               : await runTabStep(step, { adapter, walk: current, since: lastAction.current });
+          if (loopToken.current !== token) return;
           ran = { ...ran, evidence: { ...ran.evidence, before_ms: beforeMs, act_ms: Date.now() - acted } };
           if (ready.how === 'app' && ran.status !== 'failed') ran = { ...ran, evidence: { ...ran.evidence, page_ready_ms: ready.waited_ms } };
           // ⚠ Taken the moment it is done, before the page settles: a click can carry the browser to another page (Pay
@@ -553,6 +559,7 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
           outcome = screen ? { ...ran, evidence: { ...ran.evidence, screen } } : ran;
           remember(walkId, idx, outcome);
         }
+        if (loopToken.current !== token) return;
         current = await adapter.record(walkId, idx, outcome);
         // A record refused on an earlier tick (a 409 while the walk was still queued) has now gone through: its note is
         // over (Portify 2026-12-09, a tester's card kept "A queued walk cannot record a step." for a whole scene).
@@ -607,8 +614,9 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
       recordRefused.current = true;
       setNote(e instanceof Error ? e.message : String(e));
     } finally {
-      // Only the owner lets go: a copy that unmounted already did, and another may hold it now.
-      if (tabBusy === me.current) tabBusy = null;
+      // Only the owner lets go: a copy that unmounted already did, and another may hold it now. A pass Stop moved on
+      // from let go already, and the next pass may hold it now.
+      if (tabBusy === me.current && loopToken.current === token) tabBusy = null;
     }
   }, [adapter]);
 
@@ -726,11 +734,25 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
     demoMissed.current = null;
     setMissing(null);
     setLookBack(null);
+    // Let go of the loop now, even mid-step: a step stuck on the page must not hold it for the next Play.
+    loopToken.current++;
+    if (tabBusy === me.current) tabBusy = null;
     try {
       const ended = await adapter.stop(walk.id);
       setWalk(ended);
       setPhase('ended');
       forgetWalk(ended.id);
+      releaseWalk(ended.id);
+      if (liveTabWalk.current === ended.id) liveTabWalk.current = null;
+      // The stopped run's getting-ready mark goes with it, so nothing of it is kept for the next run.
+      if (readiedRef.current === ended.id) {
+        readiedRef.current = null;
+        try {
+          window.sessionStorage.removeItem(READIED_KEY);
+        } catch {
+          // nothing kept
+        }
+      }
     } catch (e) {
       setNote(e instanceof Error ? e.message : String(e));
     }
