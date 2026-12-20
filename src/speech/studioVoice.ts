@@ -34,6 +34,8 @@ export interface StudioVoiceChoice {
 export interface StudioVoiceList {
   default: string;
   voices: StudioVoiceChoice[];
+  /** 1.163: how long to wait for the first clip, set per box by the product (null = {@link FIRST_CLIP_WAIT_MS}). */
+  waitSeconds?: number | null;
 }
 
 export interface StudioVoice {
@@ -125,8 +127,10 @@ export interface Reading {
 export function readWithStudioVoice(
   text: string,
   voice: StudioVoice,
-  options: { lang?: string; voice?: string; onEnd?: () => void; browserSay: (sentence: string) => Promise<void> },
+  options: { lang?: string; voice?: string; firstClipWaitMs?: number; onEnd?: () => void; browserSay: (sentence: string) => Promise<void> },
 ): Reading {
+  // 1.163 (owner 2026-12-20: "on the test box the grace should be 15s"): the product's wait, else the default.
+  const firstWait = options.firstClipWaitMs && options.firstClipWaitMs > 0 ? options.firstClipWaitMs : FIRST_CLIP_WAIT_MS;
   let stopped = false;
   let readingId: string | null = null;
   let audio: HTMLAudioElement | null = null;
@@ -181,7 +185,7 @@ export function readWithStudioVoice(
 
   void (async () => {
     const t0 = Date.now();
-    const started = await within(options.voice ? voice.start(text, options.lang, options.voice) : voice.start(text, options.lang), FIRST_CLIP_WAIT_MS);
+    const started = await within(options.voice ? voice.start(text, options.lang, options.voice) : voice.start(text, options.lang), firstWait);
     if (stopped) return;
     if (!started || started.sentences.length === 0) {
       // The server never answered in time: one voice for the whole answer, the browser's.
@@ -191,7 +195,7 @@ export function readWithStudioVoice(
     }
     readingId = started.id;
     const sentences = started.sentences;
-    const firstReady = await waitForClip(0, Math.max(0, FIRST_CLIP_WAIT_MS - (Date.now() - t0)));
+    const firstReady = await waitForClip(0, Math.max(0, firstWait - (Date.now() - t0)));
     if (stopped) return;
     if (!firstReady) {
       stopServer();

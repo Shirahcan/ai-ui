@@ -84,6 +84,24 @@ describe('reading aloud in the studio voice, streamed by polling (owner 2026-12-
     expect(voice.stop).toHaveBeenCalledWith('r1');
   });
 
+  it("waits the product's longer allowance before the browser takes over (1.163: the test box waits 15 s)", async () => {
+    vi.useFakeTimers();
+    let ready: number[] = [];
+    const voice = server(['Slow box.'], () => ready);
+    const browserSaid: string[] = [];
+    const onEnd = vi.fn();
+    readWithStudioVoice('Slow box.', voice, { firstClipWaitMs: 15000, onEnd, browserSay: async (s) => { browserSaid.push(s); } });
+
+    // Past the default 10 s the studio voice is still awaited; the clip lands at 13 s and plays.
+    await vi.advanceTimersByTimeAsync(13000);
+    expect(voice.stop).not.toHaveBeenCalled();
+    ready = [0];
+    await vi.advanceTimersByTimeAsync(1500);
+    await vi.waitFor(() => expect(onEnd).toHaveBeenCalled());
+    expect(browserSaid).toEqual([]);
+    expect(played).toHaveLength(1);
+  });
+
   it('a later clip that fails hands the REST to the browser, switching voice once only', async () => {
     const voice = server(['A one.', 'B two.', 'C three.'], () => [0], () => [1]);
     const browserSaid: string[] = [];

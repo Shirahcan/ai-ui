@@ -47,6 +47,8 @@ export interface SpeakOptions {
   /** 1.162: what that voice sounds like, so the browser fallback keeps the same gender and accent where it can. */
   gender?: VoiceGender | null;
   accent?: string | null;
+  /** 1.163: how long to wait for the studio voice's first clip (the product's per-box setting); omitted = the default. */
+  firstClipWaitMs?: number;
 }
 
 let reading: Reading | null = null;
@@ -63,6 +65,7 @@ export function speak(markdown: string, options: SpeakOptions = {}): boolean {
     reading = readWithStudioVoice(text, options.studio, {
       lang: options.lang,
       voice: options.voice,
+      firstClipWaitMs: options.firstClipWaitMs,
       onEnd: options.onEnd,
       browserSay: (sentence) => new Promise<void>((resolve) => {
         say(sentence, resolve);

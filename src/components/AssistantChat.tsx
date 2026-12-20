@@ -543,12 +543,15 @@ export function AssistantChat({
     }
     setPickedVoice(next);
   };
+  // 1.163: the product's wait for the first studio clip (seconds, per box), else the kit's default.
+  const firstClipWaitMs = voiceList?.waitSeconds && voiceList.waitSeconds > 0 ? voiceList.waitSeconds * 1000 : undefined;
   const speakWith = (onEnd: () => void) => ({
     lang: extras?.speechLang,
     studio,
     voice: voiceId ?? undefined,
     gender: voiceChoice?.gender ?? null,
     accent: voiceChoice?.accent ?? null,
+    firstClipWaitMs,
     onEnd,
   });
   const say = (message: PanelMessage) => {
@@ -619,10 +622,11 @@ export function AssistantChat({
       voice: voiceId ?? undefined,
       gender: voiceChoice?.gender ?? null,
       accent: voiceChoice?.accent ?? null,
+      firstClipWaitMs,
       onEnd: () => setSpeakingId((id) => (id === last.id ? null : id)),
     });
     if (started) setSpeakingId(last.id);
-  }, [handsFreeOn, autoRead, readAloudOn, inTurn, last, extras?.speechLang, studio, voiceId, voiceChoice]);
+  }, [handsFreeOn, autoRead, readAloudOn, inTurn, last, extras?.speechLang, studio, voiceId, voiceChoice, firstClipWaitMs]);
   useEffect(() => () => stopSpeaking(), []);
   const toggleHandsFree = () => {
     setHandsFreeOn((on) => {
