@@ -89,6 +89,38 @@ describe('Composer attachments', () => {
     expect(onRemove).toHaveBeenCalledTimes(1);
   });
 
+  it('shows the product progress word while a file is worked on after upload, and Send waits (1.165.0)', async () => {
+    let finish: (chip: AttachmentChip) => void = () => {};
+    let say: ((word: string) => void) | undefined;
+    const cfg = config({
+      accept: ['audio/mpeg'],
+      onUpload: vi.fn((_file: File, progress?: (word: string) => void) => {
+        say = progress;
+        return new Promise<AttachmentChip>((resolve) => { finish = resolve; });
+      }),
+    });
+    render(<Composer value="Write it out" onChange={() => {}} onSend={() => {}} attachments={cfg} />);
+
+    choose([new File([new Uint8Array(10)], 'call.mp3', { type: 'audio/mpeg' })]);
+    expect(screen.getByText('Uploading')).toBeTruthy();
+    act(() => say?.('Writing down'));
+    expect(screen.getByText('Writing down')).toBeTruthy();
+    expect((screen.getByRole('button', { name: /send/i }) as HTMLButtonElement).disabled).toBe(true);
+
+    await act(async () => finish({ id: 'a1', name: 'call.mp3', mime: 'audio/mpeg', size: 10 }));
+    expect(screen.queryByText('Writing down')).toBeNull();
+  });
+
+  it('a file may have its own larger cap (1.165.0)', () => {
+    const cfg = config({ accept: ['application/pdf', 'video/mp4'], maxBytes: 500, maxBytesFor: (f) => (f.type.startsWith('video/') ? 5000 : undefined) });
+    render(<Composer value="" onChange={() => {}} onSend={() => {}} attachments={cfg} />);
+
+    choose([new File([new Uint8Array(2000)], 'clip.mp4', { type: 'video/mp4' }), pdf('big.pdf', 2000)]);
+
+    expect(cfg.onUpload).toHaveBeenCalledTimes(1);
+    expect(cfg.onRefused).toHaveBeenCalledWith(expect.stringContaining('big.pdf is larger than'));
+  });
+
   it('shows the product reason on a failed upload and lets it be removed', async () => {
     const cfg = config({ onUpload: vi.fn(async () => { throw new Error('That file was refused by the scanner.'); }) });
     render(<Composer value="" onChange={() => {}} onSend={() => {}} attachments={cfg} />);

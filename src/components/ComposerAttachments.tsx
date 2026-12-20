@@ -20,10 +20,21 @@ export interface ComposerAttachmentsConfig {
   accept: string[];
   /** Largest single file, in bytes: refused here, before any upload. */
   maxBytes: number;
+  /**
+   * 1.165.0: the largest size for THIS file, when it differs from `maxBytes` (a recording or a video the product
+   * writes down may be larger than a document). Absent, or returning undefined, means `maxBytes`.
+   */
+  maxBytesFor?: (file: { name: string; type: string }) => number | undefined;
   /** Files on one message. */
   maxFiles: number;
-  /** Stores one file and returns its chip. Throw an Error whose message the person should read. */
-  onUpload: (file: File) => Promise<AttachmentChip>;
+  /**
+   * Stores one file and returns its chip. Throw an Error whose message the person should read.
+   *
+   * 1.165.0: `progress(word)` says what is happening after the upload, while the product still works on the file
+   * (a recording being written down: "Writing down"). The chip shows that word in place of "Uploading", and Send
+   * keeps waiting until this resolves.
+   */
+  onUpload: (file: File, progress?: (word: string) => void) => Promise<AttachmentChip>;
   /** A refusal made here (wrong type, too large, too many), for the product's own error surface. */
   onRefused?: (message: string) => void;
   /**
@@ -42,6 +53,8 @@ export interface PendingAttachment {
   status: 'uploading' | 'ready' | 'failed';
   chip?: AttachmentChip;
   error?: string;
+  /** What the product says it is doing while still `uploading` (1.165.0), e.g. "Writing down". */
+  progress?: string;
   /**
    * A picture's own thumbnail (1.53.0, owner 2026-11-09): an object URL for an image file, drawn on its
    * chip in place of the file icon. Revoked when the file leaves the composer.
@@ -118,8 +131,9 @@ export function useComposerAttachments(config: ComposerAttachmentsConfig | undef
           config.onRefused?.(`${file.name} is not a file type that can be read here.`);
           continue;
         }
-        if (file.size > config.maxBytes) {
-          config.onRefused?.(`${file.name} is larger than ${megabytes(config.maxBytes)}.`);
+        const cap = config.maxBytesFor?.(file) ?? config.maxBytes;
+        if (file.size > cap) {
+          config.onRefused?.(`${file.name} is larger than ${megabytes(cap)}.`);
           continue;
         }
 
@@ -128,8 +142,11 @@ export function useComposerAttachments(config: ComposerAttachmentsConfig | undef
         const preview = previewOf(file);
         setItems((prev) => [...prev, { key, name: file.name, size: file.size, status: 'uploading', ...(preview ? { preview } : {}) }]);
 
+        const progress = (word: string) => {
+          setItems((prev) => prev.map((i) => (i.key === key && i.status === 'uploading' ? { ...i, progress: word } : i)));
+        };
         config
-          .onUpload(file)
+          .onUpload(file, progress)
           .then((chip) => {
             setItems((prev) => prev.map((i) => (i.key === key ? { ...i, status: 'ready', chip } : i)));
           })
@@ -240,7 +257,7 @@ export function PendingAttachmentChips({
           )}
           <span className="max-w-[12rem] truncate">{item.name}</span>
           <span style={{ color: item.status === 'failed' ? aiVar('--ai-danger') : aiVar('--ai-muted') }}>
-            {item.status === 'uploading' ? 'Uploading' : item.status === 'failed' ? 'Not attached' : formatBytes(item.size)}
+            {item.status === 'uploading' ? (item.progress ?? 'Uploading') : item.status === 'failed' ? 'Not attached' : formatBytes(item.size)}
           </span>
           <button
             type="button"
