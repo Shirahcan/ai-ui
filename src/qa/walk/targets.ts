@@ -102,14 +102,24 @@ export function candidates(role: string, root: ParentNode): Element[] {
   return Array.from(root.querySelectorAll(selector)).filter((el) => !el.closest('[data-walk-overlay]'));
 }
 
+/** Switched off for a person: the same test the click action makes before it refuses a control. */
+function isDisabled(el: Element): boolean {
+  return (el as HTMLButtonElement).disabled === true || el.getAttribute('aria-disabled') === 'true';
+}
+
 /**
  * The element a person means by role + name: an exact name first, then one that starts with it, then one that
  * contains it. Ties go to the first in the page (reading order). Hidden things are never found.
  */
 export function find(role: string, name: string, root: ParentNode = document): Element | null {
   const want = norm(name);
+  // Within a tier, a control a person could use beats a disabled one (2026-12-21: a booking month names every day
+  // "<day>: <n> open times" and past days "no open times", disabled and first in reading order, so `click button
+  // "open times"` took a day nobody can pick). A disabled one is still found when nothing usable matches, so a check
+  // that a button IS disabled keeps working.
+  const usableFirst = (els: (readonly [Element, string])[]) => [...els.filter(([el]) => !isDisabled(el)), ...els.filter(([el]) => isDisabled(el))];
   const pick = (els: Element[]): Element | null => {
-    const named = els.filter(visible).map((el) => [el, norm(nameOf(el))] as const);
+    const named = usableFirst(els.filter(visible).map((el) => [el, norm(nameOf(el))] as const));
     return (
       named.find(([, n]) => n === want)?.[0] ??
       named.find(([, n]) => n.startsWith(want))?.[0] ??
