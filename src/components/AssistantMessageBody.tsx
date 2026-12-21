@@ -18,6 +18,7 @@ import {
 import { GroundedAnswer } from './GroundedAnswer';
 import { OperationConfirm } from '../messages/OperationConfirm';
 import { AssistConfirm } from '../messages/AssistConfirm';
+import { FileResultCard, readFileJob, type FileResultHandlers } from '../messages/FileResultCard';
 import {
   readCtas,
   readGrounded,
@@ -92,6 +93,11 @@ export interface AssistantOperationRun {
 }
 
 export interface AssistantMessageHandlers {
+  /**
+   * 1.172.0: follow and download a file the assistant made (`file_result`): the product's own proxy calls. Without
+   * it the card shows the file's name and no buttons.
+   */
+  fileResult?: FileResultHandlers;
   /**
    * Run a previewed change (`operation_confirm`) with the reader's REQUIRED reason. Throw to
    * report a refusal; the card stays so the reader can change the reason and retry.
@@ -191,6 +197,7 @@ export function AssistantMessageBody({
 
   const operation = kind === 'operation_confirm' ? readOperation(meta) : null;
   const assist = kind === 'assist_confirm' ? readAssist(meta) : null;
+  const fileJob = kind === 'file_result' ? readFileJob(meta) : null;
 
   const confirm: AssistantActionConfirm = {
     messageId: message.id,
@@ -319,6 +326,8 @@ export function AssistantMessageBody({
       ) : null}
 
       {kind === 'grounded_answer' ? <Grounded meta={meta} markdownTheme={markdownTheme} /> : null}
+
+      {kind === 'file_result' && fileJob ? <FileResultCard job={fileJob} handlers={handlers.fileResult} /> : null}
 
       {kind === 'research_dispatched' ? (
         <PendingWork

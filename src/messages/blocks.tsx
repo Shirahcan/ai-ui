@@ -17,15 +17,15 @@ import type { AssistantCta, AssistantSource, AssistantTable } from './kinds';
  */
 
 /** The shared card frame: a structured block that is not prose. */
-const CARD =
+export const CARD =
   'mt-2 rounded-2xl border border-[var(--ai-border)] bg-[var(--ai-surface)] p-3.5';
-const CARD_TITLE = 'text-sm font-semibold text-[var(--ai-fg)]';
-const CARD_BODY = 'mt-1 text-sm leading-relaxed text-[var(--ai-muted)]';
-const PRIMARY =
+export const CARD_TITLE = 'text-sm font-semibold text-[var(--ai-fg)]';
+export const CARD_BODY = 'mt-1 text-sm leading-relaxed text-[var(--ai-muted)]';
+export const PRIMARY =
   'whitespace-nowrap rounded-full bg-[var(--ai-accent)] px-4 py-2 text-sm font-semibold'
   + ' text-[var(--ai-accent-fg)] outline-none transition-opacity hover:opacity-90'
   + ' disabled:opacity-50';
-const SECONDARY =
+export const SECONDARY =
   'whitespace-nowrap rounded-full border border-[var(--ai-border)] px-4 py-2 text-sm'
   + ' font-semibold text-[var(--ai-fg)] outline-none transition-colors'
   + ' hover:bg-[var(--ai-accent-soft)] disabled:opacity-50';

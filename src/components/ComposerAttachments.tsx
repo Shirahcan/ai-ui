@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AttachmentChip } from '../types';
 import { FileIcon, PaperclipIcon } from '../icons';
 import { aiVar } from '../theme';
+import { chipFor, SEND_TO_ASSISTANT_EVENT, takeSentDocuments } from '../sendToAssistant';
 
 /**
  * Files on the composer (1.29.0). A product turns the paperclip on by passing this; without it the
@@ -116,6 +117,35 @@ export function useComposerAttachments(config: ComposerAttachmentsConfig | undef
 
   useEffect(() => () => live.current.forEach(revoke), []);
 
+  /*
+   * 1.172.0: a document sent from a page (`sendToAssistant`) arrives READY, with no upload: the queue on mount (the
+   * panel was closed), the event while mounted. Only when this composer takes files at all.
+   */
+  const enabled = Boolean(config);
+  const maxFiles = config?.maxFiles ?? 0;
+  useEffect(() => {
+    if (!enabled) return undefined;
+    const take = () => {
+      const docs = takeSentDocuments();
+      if (docs.length === 0) return;
+      setItems((prev) => {
+        let next = prev;
+        for (const doc of docs) {
+          if (next.some((i) => i.chip?.id === doc.ref)) continue;
+          if (next.filter((i) => i.status !== 'failed').length >= maxFiles) break;
+          seq.current += 1;
+          next = [...next, { key: `f${seq.current}`, name: doc.name, size: doc.size ?? 0, status: 'ready', chip: chipFor(doc) }];
+        }
+
+        return next;
+      });
+    };
+    take();
+    window.addEventListener(SEND_TO_ASSISTANT_EVENT, take);
+
+    return () => window.removeEventListener(SEND_TO_ASSISTANT_EVENT, take);
+  }, [enabled, maxFiles]);
+
   const add = useCallback(
     (files: File[]) => {
       if (!config || files.length === 0) return;
@@ -165,7 +195,8 @@ export function useComposerAttachments(config: ComposerAttachmentsConfig | undef
 
   const remove = useCallback((key: string) => {
     const gone = items.find((i) => i.key === key);
-    if (gone?.status === 'ready' && gone.chip && config?.onRemove) {
+    // A platform document was never stored for the chat: nothing for the product to delete.
+    if (gone?.status === 'ready' && gone.chip && gone.chip.source !== 'platform' && config?.onRemove) {
       void Promise.resolve(config.onRemove(gone.chip)).catch(() => undefined);
     }
     revoke(gone);

@@ -108,6 +108,11 @@ export {
   withoutAttachedLine,
 } from './components/ComposerAttachments';
 export type { ComposerAttachmentsConfig } from './components/ComposerAttachments';
+// 1.172.0 (document-tools 05a / 05b): a platform document sent to the assistant, and a file the assistant made.
+export { sendToAssistant, takeSentDocuments, SEND_TO_ASSISTANT_EVENT } from './sendToAssistant';
+export type { PlatformDocument, SendToAssistantOptions } from './sendToAssistant';
+export { FileResultCard, readFileJob, FILE_POLL_MS } from './messages/FileResultCard';
+export type { FileJob, FileJobKind, FileJobState, FileResultHandlers } from './messages/FileResultCard';
 export type {
   AssistantTurnState,
   AttachmentChip,

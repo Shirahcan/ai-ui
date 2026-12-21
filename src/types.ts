@@ -113,6 +113,11 @@ export interface AttachmentChip {
   size: number;
   /** The product's word for it (`ready`, `deleted`); a deleted file still shows its name. */
   state?: string;
+  /**
+   * 1.172.0: `platform` = a document already on the platform, sent with `sendToAssistant()` (its `id` is the
+   * product's own reference, nothing was uploaded). Absent = a file the person uploaded.
+   */
+  source?: 'upload' | 'platform';
 }
 
 export interface PanelMessage {

@@ -63,7 +63,12 @@ export type AssistantMessageKind =
    * A saved task the assistant offers to do in the reader's own tab: the changes it will ask about, the buttons the
    * reader presses themselves, and the details it needs. Confirming starts it; the product's tab runtime does it.
    */
-  | 'assist_confirm';
+  | 'assist_confirm'
+  /**
+   * 1.172.0: a file the assistant is making (anonymized copy, translation, edited document, letter). Meta: `job`,
+   * `id`, `filename`, `message`. Drawn as `<FileResultCard>`, which follows the job through the product's handlers.
+   */
+  | 'file_result';
 
 /** A link the assistant offers after an answer. */
 export interface AssistantCta {
@@ -163,6 +168,11 @@ export interface AssistantMeta {
   it_question?: string;
   module_launch?: { module_id: string; label?: string; draft_body?: string } | null;
   grounded?: AssistantGrounded;
+  /** `file_result` (1.172.0): which job, its id, the file's name and the assistant's line. */
+  job?: string;
+  id?: string;
+  filename?: string;
+  message?: string;
 }
 
 /**
@@ -219,6 +229,7 @@ export function readKind(value: unknown): AssistantMessageKind {
     'grounded_answer',
     'operation_confirm',
     'assist_confirm',
+    'file_result',
   ];
   const kind = readString(value);
 
