@@ -365,14 +365,26 @@ export async function drag(from: WalkTarget, to: WalkTarget): Promise<WalkOutcom
   return passed({ dragged: from[1], onto: to[1] });
 }
 
+/** True while a walk's own `press` step is sending its key, so the viewer's shortcuts (Escape) ignore it. */
+let walkPressing = false;
+export function isWalkPressing(): boolean {
+  return walkPressing;
+}
+
 export async function press(key: string): Promise<WalkOutcome> {
   const el = (document.activeElement as HTMLElement | null) ?? document.body;
   // "Shift+Tab" is the Tab key with Shift held, as a keyboard sends it.
   const shiftTab = key === 'Shift+Tab';
   const name = shiftTab ? 'Tab' : key;
   const init = { key: name, code: name.length === 1 ? `Key${name.toUpperCase()}` : name, shiftKey: shiftTab, bubbles: true, cancelable: true };
-  const go = el.dispatchEvent(new KeyboardEvent('keydown', init));
-  el.dispatchEvent(new KeyboardEvent('keyup', init));
+  let go: boolean;
+  walkPressing = true;
+  try {
+    go = el.dispatchEvent(new KeyboardEvent('keydown', init));
+    el.dispatchEvent(new KeyboardEvent('keyup', init));
+  } finally {
+    walkPressing = false;
+  }
   // Enter in a form field submits its form, as a browser would for a real key.
   if (go && key === 'Enter' && el instanceof HTMLInputElement && el.form) el.form.requestSubmit();
   // Tab moves focus to the next control (Shift+Tab, the one before), so the field it leaves blurs and a save-on-blur

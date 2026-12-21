@@ -29,16 +29,20 @@ export interface DemoBarProps {
   /**
    * The run is being recorded as a video (owner 2026-12-21: "the walk card should be completely hidden"). The card is
    * not drawn, so the video shows only the product, EXCEPT on a step it could not take ("missing"), where it comes back
-   * with Skip and Stop so the run can still be ended. Escape brings it back too ({@link DemoBarProps.revealed}).
+   * with Skip and Stop so the run can still be ended. Escape flips it ({@link DemoBarProps.toggled}).
    */
   recording?: boolean;
-  /** The viewer pressed Escape during a recording: show the card anyway. */
-  revealed?: boolean;
+  /** The viewer pressed Escape (an odd number of times): the card does the opposite of its default. */
+  toggled?: boolean;
 }
 
-/** Whether the card is drawn: always, except while recording with nothing wrong and nobody asking for it. */
-export function demoBarShows(p: Pick<DemoBarProps, 'recording' | 'revealed' | 'phase'>): boolean {
-  return !p.recording || p.revealed === true || p.phase === 'missing';
+/**
+ * Whether the card is drawn. By default: shown, and hidden while recording. Escape flips that default. A step the
+ * demo could not take always shows it, so Skip and Stop are never out of reach.
+ */
+export function demoBarShows(p: Pick<DemoBarProps, 'recording' | 'toggled' | 'phase'>): boolean {
+  if (p.phase === 'missing') return true;
+  return (p.recording === true) === (p.toggled === true);
 }
 
 const pill = 'whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-[#4361EE]';
@@ -118,7 +122,7 @@ export function DemoBar(p: DemoBarProps) {
             {p.phase !== 'missing' ? (
               <button type="button" onClick={p.onPause} className={`${pill} bg-slate-900/5 text-slate-700 hover:bg-slate-900/10`}>{p.phase === 'paused' ? 'Resume' : 'Pause'}</button>
             ) : null}
-            <button type="button" onClick={p.onStop} title="Keys: press Escape twice to stop" aria-keyshortcuts="Escape Escape" className={`${pill} bg-red-50 text-red-700 hover:bg-red-100 focus-visible:ring-red-400`}>Stop</button>
+            <button type="button" onClick={p.onStop} title="Keys: Escape hides or shows this card, Escape twice stops" aria-keyshortcuts="Escape Escape" className={`${pill} bg-red-50 text-red-700 hover:bg-red-100 focus-visible:ring-red-400`}>Stop</button>
             {p.extra ? <span className="ml-auto flex items-center gap-2">{p.extra}</span> : null}
           </>
         )}

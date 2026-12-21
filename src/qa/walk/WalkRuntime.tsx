@@ -5,6 +5,7 @@ import { lastActionAt, markAction, setJournalStep } from './journal';
 import { becauseText, pageReady } from './pageLoad';
 import { notSettled, pageSettled, settle } from './settle';
 import { highlightItems, runTabStep } from './runner';
+import { isWalkPressing } from './actions';
 import { effectiveWhat } from './expect';
 import { invalidFields, pageControls, pageForJudge, screenWords, type ScreenWords } from './screen';
 import { shoot } from './shot';
@@ -167,8 +168,9 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
   // The note on show is a refused record's, to clear once a record goes through.
   const recordRefused = useRef(false);
   const [hidden, setHidden] = useState(false);
-  // Escape during a recording brings the hidden demo card back; a second Escape within ESCAPE_TWICE_MS stops the run.
-  const [revealed, setRevealed] = useState(false);
+  // Escape toggles the walk card (owner 2026-12-21), every kind of walk: shown by default, hidden by default while a
+  // demo records. A second Escape within ESCAPE_TWICE_MS stops the run.
+  const [toggled, setToggled] = useState(false);
   const lastEscape = useRef(0);
   const paused = useRef(false);
   // Autoplay OFF (owner 2026-12-02): the step a Next released, so it is taken once and the walk then waits again.
@@ -320,7 +322,7 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
       // Filled here, not only in an effect: the getting-ready screen's first ask runs in ITS effect, before ours.
       walkRef.current = w;
       setHidden(false);
-      setRevealed(false);
+      setToggled(false);
       liveTabWalk.current = w.id;
       installCapture(w.id);
       // Only a LIVE walk switches person (2026-12-05: a watched sign-up failed at its `as`, its new account was cleaned
@@ -860,10 +862,16 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
   useEffect(() => {
     keysRef.current = (e: KeyboardEvent) => {
       if (!walk || phase === 'ended' || e.altKey || e.ctrlKey || e.metaKey) return;
-      // Escape (owner 2026-12-21: "a shortcut/hotkey that can be readily used to terminate"): the first press shows the
-      // card if a recording hid it, a second press soon after stops the demo. Works even from a field, so a viewer is
-      // never stuck. Twice, so one stray press never throws a run away.
+      // Escape, every kind of walk (owner 2026-12-21: "a shortcut/hotkey that can be readily used to terminate", "it
+      // should toggle visibility"): one press shows or hides the card, a second press soon after stops the run. Works
+      // from a field too, so nobody is stuck. Left alone when the page used it (a dialog or menu closing prevents the
+      // default) or when the walk's own `press Escape` sent it, so neither hides the card nor stops the run.
       if (e.key === 'Escape') {
+        if (e.defaultPrevented || isWalkPressing()) return;
+        // A tester using the page closes its dialog or menu with Escape; that press is the page's, not the walk's.
+        // (A demo's viewer never uses the page, so there Escape is always the walk's.)
+        const inPageLayer = (e.target as HTMLElement | null)?.closest?.('dialog[open], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]');
+        if (!isDemo && inPageLayer) return;
         const now = Date.now();
         if (now - lastEscape.current <= ESCAPE_TWICE_MS) {
           lastEscape.current = 0;
@@ -871,10 +879,11 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
           void stop();
         } else {
           lastEscape.current = now;
-          setRevealed(true);
+          setToggled((v) => !v);
         }
         return;
       }
+      if (!isDemo) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return;
       if (e.key === ' ' && !missing) {
@@ -889,12 +898,14 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
       }
     };
   });
+  // Subscribed while any walk is on (Escape is every walk's); the handler reads the current state through keysRef.
+  const hasWalk = walk !== null;
   useEffect(() => {
-    if (!isDemo || hidden) return undefined;
+    if (!hasWalk || hidden) return undefined;
     const onKey = (e: KeyboardEvent) => keysRef.current(e);
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isDemo, hidden]);
+  }, [hasWalk, hidden]);
 
   // The getting-ready screen's ask, stable per run (its poll restarts whenever this changes).
   useEffect(() => {
@@ -997,7 +1008,7 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
           onSkip={() => void skipMissed()}
           onClose={() => setHidden(true)}
           recording={recordingNow}
-          revealed={revealed}
+          toggled={toggled}
           extra={phase !== 'ended' ? (
             <>
             {soundOff ? (
@@ -1029,7 +1040,7 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
             }}
           />
         ) : null}
-        {note && demoBarShows({ recording: recordingNow, revealed, phase: demoPhase }) ? <p data-porter-chrome="" className="fixed bottom-1 left-1/2 z-[2147483000] -translate-x-1/2 text-xs text-slate-500">{note}</p> : null}
+        {note && demoBarShows({ recording: recordingNow, toggled, phase: demoPhase }) ? <p data-porter-chrome="" className="fixed bottom-1 left-1/2 z-[2147483000] -translate-x-1/2 text-xs text-slate-500">{note}</p> : null}
       </div>,
       document.body,
     );
@@ -1044,6 +1055,12 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
     : writing
       ? writing.state === 'writing' ? 'Porter is writing the walk' : writing.state === 'review' ? 'The walk needs your review' : 'Porter could not write the walk'
       : 'The walk';
+
+  // Escape hid the card (owner 2026-12-21: "it should toggle visibility and apply to all walk types"). It comes back on
+  // its own for a step it could not take, a failure, or the end, so Stop and the verdict are never out of reach.
+  if (walk && toggled && !missing && !failedResult && phase !== 'ended') {
+    return createPortal(<span data-walk-card-hidden="" hidden />, document.body);
+  }
 
   return createPortal(
     <FloatingPanel
@@ -1133,7 +1150,7 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
                 <button type="button" onClick={togglePause} className="whitespace-nowrap rounded-full bg-slate-900/5 px-3 py-1.5 text-xs font-medium text-slate-700 outline-none hover:bg-slate-900/10 focus-visible:ring-2 focus-visible:ring-[#4361EE]">
                   {phase === 'paused' ? 'Resume' : 'Pause'}
                 </button>
-                <button type="button" onClick={() => void stop()} className="whitespace-nowrap rounded-full bg-red-50 px-3 py-1.5 text-xs font-medium text-red-700 outline-none hover:bg-red-100 focus-visible:ring-2 focus-visible:ring-red-400">
+                <button type="button" onClick={() => void stop()} title="Keys: Escape hides or shows this card, Escape twice stops" aria-keyshortcuts="Escape Escape" className="whitespace-nowrap rounded-full bg-red-50 px-3 py-1.5 text-xs font-medium text-red-700 outline-none hover:bg-red-100 focus-visible:ring-2 focus-visible:ring-red-400">
                   Stop
                 </button>
               </>

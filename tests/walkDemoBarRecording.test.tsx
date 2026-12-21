@@ -42,10 +42,14 @@ describe('the demo card during a recording', () => {
     expect(onStop).toHaveBeenCalledOnce();
   });
 
-  it('comes back when the viewer asks for it (Escape)', () => {
-    render(<DemoBar {...base} recording revealed />);
-
+  it('Escape flips the default: shown while recording, hidden while not', () => {
+    const { unmount } = render(<DemoBar {...base} recording toggled />);
     expect(screen.getByText('Upload your passport')).toBeTruthy();
+    unmount();
+
+    render(<DemoBar {...base} toggled />);
+    expect(screen.queryByText('Upload your passport')).toBeNull();
+    expect(demoBarShows({ phase: 'missing', toggled: true })).toBe(true);
   });
 
   it('always shows when nothing is recording, and names the Escape shortcut on Stop', () => {

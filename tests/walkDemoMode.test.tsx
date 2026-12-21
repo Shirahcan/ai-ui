@@ -210,6 +210,64 @@ describe('WalkRuntime in demo mode', () => {
     expect(adapter.stop).toHaveBeenCalledWith('wd');
   });
 
+  // Owner 2026-12-21: "a shortcut/hotkey that can be readily used to terminate", "it should toggle visibility and apply
+  // to all walk types".
+  it('Escape hides and shows the card, and Escape twice stops the run', async () => {
+    const { adapter } = harness(PAYS);
+    adapter.demoAutoplay = () => false;
+    await act(async () => {
+      render(<WalkRuntime adapter={adapter} pollMs={30} />);
+    });
+    await waitFor(() => expect(screen.getByText('The client pays by card')).toBeTruthy());
+
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByText('The client pays by card')).toBeNull();
+    expect(document.querySelector('[data-demo-bar-hidden]')).not.toBeNull();
+
+    nowSpy.mockReturnValue(1_005_000);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByText('The client pays by card')).toBeTruthy();
+    expect(adapter.stop).not.toHaveBeenCalled();
+
+    nowSpy.mockReturnValue(1_005_400);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(adapter.stop).toHaveBeenCalledWith('wd'));
+  });
+
+  it('leaves an Escape the page used (a dialog closing) alone', async () => {
+    const { adapter } = harness(PAYS);
+    adapter.demoAutoplay = () => false;
+    await act(async () => {
+      render(<WalkRuntime adapter={adapter} pollMs={30} />);
+    });
+    await waitFor(() => expect(screen.getByText('The client pays by card')).toBeTruthy());
+    const closesDialog = (e: KeyboardEvent) => e.preventDefault();
+    document.addEventListener('keydown', closesDialog, { capture: true });
+
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+
+    document.removeEventListener('keydown', closesDialog, { capture: true });
+    expect(screen.getByText('The client pays by card')).toBeTruthy();
+    expect(adapter.stop).not.toHaveBeenCalled();
+  });
+
+  it('a walk\'s own press Escape neither hides the card nor stops the run', async () => {
+    const { adapter } = harness([
+      step(1, 'press', { key: 'Escape' }),
+      step(2, 'press', { key: 'Escape' }),
+      step(3, 'say', { caption: 'Still here', detail: null }),
+    ]);
+    adapter.demoAutoplay = () => false;
+    await act(async () => {
+      render(<WalkRuntime adapter={adapter} pollMs={30} />);
+    });
+
+    await waitFor(() => expect(screen.getByText('Still here')).toBeTruthy(), { timeout: 5000 });
+    expect(adapter.stop).not.toHaveBeenCalled();
+  }, 10000);
+
   it('lists the captions up to the cursor for Back', () => {
     expect(captionsUpTo(PAYS, 3).map((c) => c.caption)).toEqual(['The client pays by card']);
     expect(captionsUpTo(PAYS, 4).map((c) => c.caption)).toEqual(['The client pays by card', 'The payment is in']);
