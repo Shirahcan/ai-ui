@@ -319,7 +319,7 @@ async function readSteps(
   for (const step of steps) {
     const target = step.args.target as WalkTarget;
     const r =
-      step.verb === 'wait_for' ? await waitFor(target)
+      step.verb === 'wait_for' ? await waitFor(target, typeof step.args.within_ms === 'number' ? step.args.within_ms : undefined)
       : step.verb === 'look' ? (settled ? look(step.args) : (await settle(settleMs), (settled = true), look(step.args)))
       // What a watch opened loads after the click (Portify 2026-12-05: the Test inbox read "Loading..."), so the look
       // after it settles again.

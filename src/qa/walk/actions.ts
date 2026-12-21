@@ -440,7 +440,14 @@ export async function waitForEvent(event: string, channel: string | null, since:
   };
 }
 
-export async function waitFor(target: WalkTarget): Promise<WalkOutcome> {
-  const el = await waitFind(target[0], target[1]);
-  return el ? passed({ appeared: `${target[0]} "${target[1]}"` }) : missing(target);
+/**
+ * `wait_for <role> "<name>" [within=<N>s|<N>m]`: something appearing. `within` (qa-kit 0.75.0, owner 2026-12-21) is
+ * this wait's own bound, for what a queued job brings (an AI draft, an export); it ends the moment the target shows.
+ */
+export async function waitFor(target: WalkTarget, withinMs?: number): Promise<WalkOutcome> {
+  const bound = typeof withinMs === 'number' ? Math.min(Math.max(1000, Math.round(withinMs)), DELAY_MAX_MS) : undefined;
+  const started = Date.now();
+  const el = await waitFind(target[0], target[1], bound);
+  if (!el) return missing(target);
+  return passed(bound === undefined ? { appeared: `${target[0]} "${target[1]}"` } : { appeared: `${target[0]} "${target[1]}"`, after_ms: Date.now() - started, within_ms: bound });
 }

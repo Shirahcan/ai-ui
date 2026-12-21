@@ -249,3 +249,25 @@ describe('wait_for delay (qa-kit 0.44.0)', () => {
     vi.useRealTimers();
   });
 });
+
+describe('wait_for within= (qa-kit 0.75.0)', () => {
+  it('waits past the ordinary bound for what a queued job brings, and ends the moment it shows', async () => {
+    vi.useFakeTimers();
+    const { waitFor } = await import('../src/qa/walk/actions');
+    const out = waitFor(['button', 'Write it again'], 120_000);
+    await vi.advanceTimersByTimeAsync(45_000);
+    document.querySelector('main')!.insertAdjacentHTML('beforeend', '<button>Write it again</button>');
+    await vi.advanceTimersByTimeAsync(400);
+    expect(await out).toMatchObject({ status: 'passed', evidence: { appeared: 'button "Write it again"', within_ms: 120_000 } });
+    vi.useRealTimers();
+  });
+
+  it('still fails when nothing shows within its bound', async () => {
+    vi.useFakeTimers();
+    const { waitFor } = await import('../src/qa/walk/actions');
+    const out = waitFor(['button', 'Never here'], 5_000);
+    await vi.advanceTimersByTimeAsync(5_400);
+    expect((await out).status).toBe('failed');
+    vi.useRealTimers();
+  });
+});

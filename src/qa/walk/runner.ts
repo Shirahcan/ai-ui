@@ -3,7 +3,7 @@
  * server's steps never come here ({@link onServer}); `goto` and `as` lead to a page change, after which the runtime
  * reloads the walk and carries on.
  */
-import { choose, click, drag, press, setChecked, sign, type, upload, waitDelay, waitFor, waitForEvent } from './actions';
+import { choose, click, DELAY_MAX_MS, drag, press, setChecked, sign, type, upload, waitDelay, waitFor, waitForEvent } from './actions';
 import { amountNear, noteInput } from './checks';
 import { expectTab, region } from './expect';
 import { chaos, clickTwice, typeSlowly } from './fidget';
@@ -251,10 +251,16 @@ async function takeTabStep(step: WalkStep, ctx: StepContext): Promise<WalkOutcom
       case 'wait_for':
         // Time passing as part of what is tested (qa-kit 0.44.0); a live push by name (0.43.0), received since the last
         // action; otherwise something appearing.
+        // `within=` (qa-kit 0.75.0) bounds this one wait, for what a queued job brings.
         if (typeof args.delay_ms === 'number') return await waitDelay(args.delay_ms, String(args.because ?? ''));
         return typeof args.event === 'string'
-          ? await waitForEvent(args.event, typeof args.channel === 'string' ? args.channel : null, ctx.since)
-          : await waitFor(target);
+          ? await waitForEvent(
+              args.event,
+              typeof args.channel === 'string' ? args.channel : null,
+              ctx.since,
+              typeof args.within_ms === 'number' ? Math.min(args.within_ms, DELAY_MAX_MS) : undefined,
+            )
+          : await waitFor(target, typeof args.within_ms === 'number' ? args.within_ms : undefined);
       case 'save': {
         // qa-kit 0.51.0: the money figure beside a label, saved as a plain decimal (625.00).
         if (typeof args.amount === 'string') {
