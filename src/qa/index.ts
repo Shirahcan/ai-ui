@@ -46,7 +46,7 @@ export type { GuideItem, GuideLine, GuidePerson, GuideProgress, GuideRecord, Gui
 // Walkthrough demos (Portify plan porter-walkthrough-demos 06): narration, the recorder window, and the demo-tab side of it.
 export { DemoRecorder } from './walk/RecordDialog';
 export type { DemoRecorderProps, StudioVoice } from './walk/RecordDialog';
-export { onRecorderStart, sayThroughRecorder, RECORDER_CHANNEL } from './walk/record';
+export { onRecorderStart, sayThroughRecorder, announceRecorderEnded, RECORDER_CHANNEL } from './walk/record';
 export type { VoiceKind } from './walk/record';
 export { narrate, hush, spokenText, voices as speechVoices } from './walk/narrate';
 export type { Narration } from './walk/narrate';

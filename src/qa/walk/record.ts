@@ -129,6 +129,18 @@ export function onRecorderStart(cb: (m: { runId: string; kind: VoiceKind; voice:
 }
 
 /**
+ * The demo tab's side: the run's last step has been taken (or it was stopped), said BEFORE the tab is handed back. A
+ * recorder ends its picture at this moment (Portify 2026-12-21: videos ran on into "Stop impersonating" and the admin's
+ * Demos page while the recorder guessed the end from polling). Sent for every walk; a recorder keeps only its own run.
+ */
+export function announceRecorderEnded(runId: string, stopped: boolean): void {
+  if (typeof BroadcastChannel === 'undefined') return;
+  const channel = new BroadcastChannel(RECORDER_CHANNEL);
+  channel.postMessage({ type: 'ended', runId, stopped } satisfies RecorderMessage);
+  channel.close();
+}
+
+/**
  * The demo tab's side: ask the recorder window to read a caption, and wait until it has. Resolves on its own after
  * `limitMs` so a closed recorder never hangs the demo.
  */

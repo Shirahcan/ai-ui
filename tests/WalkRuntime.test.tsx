@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WalkRuntime, WALK_NUDGE_EVENT } from '../src/qa/walk/WalkRuntime';
 import { find, otherKind } from '../src/qa/walk/targets';
 import { fromPath } from '../src/qa/walk/runner';
+import { RECORDER_CHANNEL, type RecorderMessage } from '../src/qa/walk/record';
 import type { Walk, WalkAdapter, WalkOutcome, WalkStep } from '../src/qa/walk/types';
 
 const step = (line: number, verb: string, args: Record<string, unknown>, engine: WalkStep['engine'] = 'tab', raw = verb): WalkStep => ({ line, verb, args, engine, raw });
@@ -448,6 +449,40 @@ describe('WalkRuntime leaves the test person when a walk is over (owner 2026-12-
     await waitFor(() => expect(leave).toHaveBeenCalledTimes(1), { timeout: 3000 });
     await new Promise((r) => setTimeout(r, 150));
     expect(leave).toHaveBeenCalledTimes(1);
+  });
+
+  // Portify 2026-12-21: a recorded video ran on into the hand-back. The recorder ends its picture on "ended", so it must
+  // be said BEFORE the tab leaves the test person.
+  it('tells a recorder the run ended before it hands the tab back', async () => {
+    sessionStorage.clear();
+    document.body.innerHTML = `<main><h2>Payment</h2></main>`;
+    let walk: Walk | null = {
+      id: 'w-told', unit_key: 'demo:x', engine: 'tab', status: 'running', cursor: 0,
+      steps: [step(1, 'expect', { what: 'text', words: 'Payment' }, 'tab', 'expect text "Payment"')],
+      acting_as: 'maria@example.com', error: null, saved: {}, finding_id: null, results: [], started_at: null, ended_at: null,
+    };
+    const order: string[] = [];
+    const recorder = new BroadcastChannel(RECORDER_CHANNEL);
+    recorder.onmessage = (e: MessageEvent<RecorderMessage>) => {
+      if (e.data?.type === 'ended') order.push(`ended:${e.data.runId}:${e.data.stopped}`);
+    };
+    const leave = vi.fn(async () => {
+      // A BroadcastChannel delivers on a later task: give it one before the hand-back is noted.
+      await new Promise((r) => setTimeout(r, 20));
+      order.push('leave');
+    });
+    const adapter = adapterFor(() => (walk && walk.status === 'running' ? walk : null), leave);
+    adapter.record = vi.fn(async (_id, idx) => {
+      walk = { ...walk!, cursor: idx + 1, status: 'passed' };
+      return walk;
+    });
+
+    await act(async () => {
+      render(<WalkRuntime adapter={adapter} pollMs={30} />);
+    });
+    await waitFor(() => expect(order).toContain('leave'), { timeout: 3000 });
+    recorder.close();
+    expect(order[0]).toBe('ended:w-told:false');
   });
 
   it('never switches to the person of an ENDED walk; it leaves instead (2026-12-05: "Switching person..." forever)', async () => {

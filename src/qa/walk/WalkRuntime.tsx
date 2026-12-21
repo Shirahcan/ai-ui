@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { installCapture, forgetWalk, earlyCaptureWalk, confirmEarlyCapture } from './capture';
+import { announceRecorderEnded } from './record';
 import { lastActionAt, markAction, setJournalStep } from './journal';
 import { becauseText, pageReady } from './pageLoad';
 import { notSettled, pageSettled, settle } from './settle';
@@ -330,6 +331,7 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
       if (liveTabWalk.current && (!w || w.id !== liveTabWalk.current)) {
         // The walk this tab was taking ended elsewhere (the server's step failed, a stop): leave it the same way.
         const ended = liveTabWalk.current;
+        announceRecorderEnded(ended, w?.id === ended && w.status === 'stopped');
         liveTabWalk.current = null;
         forgetWalk(ended);
         releaseWalk(ended);
@@ -648,6 +650,8 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
         }
       }
       if (!LIVE.includes(current.status)) {
+        // Before the hand-back below: a recorder ends the video on this, never on what follows.
+        announceRecorderEnded(current.id, current.status === 'stopped');
         setPhase('ended');
         forgetWalk(current.id);
         liveTabWalk.current = null;
@@ -784,6 +788,7 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
     if (tabBusy === me.current) tabBusy = null;
     try {
       const ended = await adapter.stop(walk.id);
+      announceRecorderEnded(ended.id, true);
       setWalk(ended);
       setPhase('ended');
       forgetWalk(ended.id);
