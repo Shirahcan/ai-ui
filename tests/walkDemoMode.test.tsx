@@ -69,6 +69,8 @@ describe('WalkRuntime in demo mode', () => {
     await waitFor(() => expect(document.querySelector('[data-demo-highlight]')).not.toBeNull());
     expect(records).toEqual([[0, 'passed']]);
 
+    // Next is pressable once the caption is waiting: the ring is drawn a beat before (a press then was ignored).
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
     // The click settles before its check reads the page.
     await waitFor(() => expect(screen.getByText('The payment is in')).toBeTruthy(), { timeout: 5000 });

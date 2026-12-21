@@ -307,6 +307,12 @@ export interface WalkAdapter {
    */
   demoNarration?(): import('./narrate').Narration | null;
   /**
+   * Whether this run is being recorded as a video (owner 2026-12-21). True hides the demo card, so the video shows only
+   * the product; the card still comes back on a step the demo could not take (Skip and Stop), and on Escape. Read on
+   * every render. Without it, the card always shows.
+   */
+  demoRecording?(): boolean;
+  /**
    * The voice "Read aloud" uses (2026-12-04): the product's studio voice when it has one; a `studio` clip that cannot be
    * made falls back to the browser voice by itself. Without it, the browser voice.
    */

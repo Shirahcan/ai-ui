@@ -13,7 +13,7 @@ import { FloatingPanel } from '../../components/FloatingPanel';
 import { flows, readAutoplay, startsWindow, writeAutoplay } from './autoplay';
 import { FlowSceneHeader, FlowVerdict } from './FlowVerdict';
 import { NoteComposer } from './NoteComposer';
-import { DemoBar } from './DemoBar';
+import { DemoBar, demoBarShows } from './DemoBar';
 import { NarrationReadiness } from '../narration/NarrationReadiness';
 import { DemoEmails } from './DemoEmails';
 import { captionCount, captionsUpTo, demoHoldsHere, demoWaits, highlight, highlightManyFor, HIGHLIGHT_KINDS, scenarioAt, whileSay, type HighlightKind } from './demo';
@@ -30,6 +30,8 @@ import type { Walk, WalkAdapter, WalkOutcome, WalkStep, WalkTarget, WalkWriting 
 const SHOW_ACTION_MS = 700;
 /** The longest `end while` waits for its op (a narration that never ends must not hold the walk). */
 const ALONGSIDE_MAX_MS = 60_000;
+/** Two Escapes this close together stop a demo (one shows the card a recording hid). */
+export const ESCAPE_TWICE_MS = 1500;
 
 export interface WalkRuntimeProps {
   adapter: WalkAdapter;
@@ -165,6 +167,9 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
   // The note on show is a refused record's, to clear once a record goes through.
   const recordRefused = useRef(false);
   const [hidden, setHidden] = useState(false);
+  // Escape during a recording brings the hidden demo card back; a second Escape within ESCAPE_TWICE_MS stops the run.
+  const [revealed, setRevealed] = useState(false);
+  const lastEscape = useRef(0);
   const paused = useRef(false);
   // Autoplay OFF (owner 2026-12-02): the step a Next released, so it is taken once and the walk then waits again.
   const [autoplay, setAutoplay] = useState(readAutoplay);
@@ -315,6 +320,7 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
       // Filled here, not only in an effect: the getting-ready screen's first ask runs in ITS effect, before ours.
       walkRef.current = w;
       setHidden(false);
+      setRevealed(false);
       liveTabWalk.current = w.id;
       installCapture(w.id);
       // Only a LIVE walk switches person (2026-12-05: a watched sign-up failed at its `as`, its new account was cleaned
@@ -854,6 +860,21 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
   useEffect(() => {
     keysRef.current = (e: KeyboardEvent) => {
       if (!walk || phase === 'ended' || e.altKey || e.ctrlKey || e.metaKey) return;
+      // Escape (owner 2026-12-21: "a shortcut/hotkey that can be readily used to terminate"): the first press shows the
+      // card if a recording hid it, a second press soon after stops the demo. Works even from a field, so a viewer is
+      // never stuck. Twice, so one stray press never throws a run away.
+      if (e.key === 'Escape') {
+        const now = Date.now();
+        if (now - lastEscape.current <= ESCAPE_TWICE_MS) {
+          lastEscape.current = 0;
+          e.preventDefault();
+          void stop();
+        } else {
+          lastEscape.current = now;
+          setRevealed(true);
+        }
+        return;
+      }
       const t = e.target as HTMLElement | null;
       if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return;
       if (e.key === ' ' && !missing) {
@@ -955,6 +976,7 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
   if (walk && isDemo) {
     const demoPhase = phase === 'ended' ? 'ended' : missing ? 'missing' : phase === 'waiting' ? 'waiting' : phase === 'server' ? 'server' : phase === 'switching' ? 'switching' : phase === 'paused' ? 'paused' : 'acting';
     const position = shown ? captions.indexOf(shown) + 1 : 0;
+    const recordingNow = adapter.demoRecording?.() === true;
     return createPortal(
       <div data-walk-overlay="">
         <DemoBar
@@ -974,6 +996,8 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
           onStop={() => void stop()}
           onSkip={() => void skipMissed()}
           onClose={() => setHidden(true)}
+          recording={recordingNow}
+          revealed={revealed}
           extra={phase !== 'ended' ? (
             <>
             {soundOff ? (
@@ -1005,7 +1029,7 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
             }}
           />
         ) : null}
-        {note ? <p data-porter-chrome="" className="fixed bottom-1 left-1/2 z-[2147483000] -translate-x-1/2 text-xs text-slate-500">{note}</p> : null}
+        {note && demoBarShows({ recording: recordingNow, revealed, phase: demoPhase }) ? <p data-porter-chrome="" className="fixed bottom-1 left-1/2 z-[2147483000] -translate-x-1/2 text-xs text-slate-500">{note}</p> : null}
       </div>,
       document.body,
     );

@@ -26,6 +26,19 @@ export interface DemoBarProps {
   onClose(): void;
   /** Extra controls (the emails panel toggle, narration) from the product. */
   extra?: React.ReactNode;
+  /**
+   * The run is being recorded as a video (owner 2026-12-21: "the walk card should be completely hidden"). The card is
+   * not drawn, so the video shows only the product, EXCEPT on a step it could not take ("missing"), where it comes back
+   * with Skip and Stop so the run can still be ended. Escape brings it back too ({@link DemoBarProps.revealed}).
+   */
+  recording?: boolean;
+  /** The viewer pressed Escape during a recording: show the card anyway. */
+  revealed?: boolean;
+}
+
+/** Whether the card is drawn: always, except while recording with nothing wrong and nobody asking for it. */
+export function demoBarShows(p: Pick<DemoBarProps, 'recording' | 'revealed' | 'phase'>): boolean {
+  return !p.recording || p.revealed === true || p.phase === 'missing';
 }
 
 const pill = 'whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-[#4361EE]';
@@ -45,13 +58,16 @@ export function DemoBar(p: DemoBarProps) {
     : p.phase === 'paused' ? 'Paused.'
     : null;
 
+  // Hidden for a recording: only a marker stays, so the product (and a headless recorder) can read the phase.
+  if (!demoBarShows(p)) return <span data-demo-bar-hidden="" data-demo-phase={p.phase} hidden />;
+
   return (
     // Moves and folds into a strip like every floating card (FloatingPanel, owner 2026-12-08).
     <FloatingPanel
       id="demo"
       label="The demo"
       anchor="bottom-center"
-      attrs={{ 'data-demo-bar': '' }}
+      attrs={{ 'data-demo-bar': '', 'data-demo-phase': p.phase }}
       role={null}
       ariaLive="polite"
       className="flex max-h-[min(70dvh,calc(100dvh-2.5rem-var(--floating-dock-offset,0px)))] w-[min(600px,calc(100vw-2rem))] flex-col rounded-[1.5rem] border border-white bg-white/90 text-slate-700 shadow-2xl backdrop-blur-xl"
@@ -102,7 +118,7 @@ export function DemoBar(p: DemoBarProps) {
             {p.phase !== 'missing' ? (
               <button type="button" onClick={p.onPause} className={`${pill} bg-slate-900/5 text-slate-700 hover:bg-slate-900/10`}>{p.phase === 'paused' ? 'Resume' : 'Pause'}</button>
             ) : null}
-            <button type="button" onClick={p.onStop} className={`${pill} bg-red-50 text-red-700 hover:bg-red-100 focus-visible:ring-red-400`}>Stop</button>
+            <button type="button" onClick={p.onStop} title="Keys: press Escape twice to stop" aria-keyshortcuts="Escape Escape" className={`${pill} bg-red-50 text-red-700 hover:bg-red-100 focus-visible:ring-red-400`}>Stop</button>
             {p.extra ? <span className="ml-auto flex items-center gap-2">{p.extra}</span> : null}
           </>
         )}
