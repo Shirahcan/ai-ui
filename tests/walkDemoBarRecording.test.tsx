@@ -59,4 +59,10 @@ describe('the demo card during a recording', () => {
     expect(demoBarShows({ phase: 'ended', recording: true })).toBe(false);
     expect(demoBarShows({ phase: 'acting' })).toBe(true);
   });
+
+  it('shows the end even when Escape had hidden the card, but keeps it out of a recording unless asked', () => {
+    expect(demoBarShows({ phase: 'ended', toggled: true })).toBe(true);
+    expect(demoBarShows({ phase: 'ended', recording: true, toggled: true })).toBe(true);
+    expect(demoBarShows({ phase: 'ended', recording: true })).toBe(false);
+  });
 });

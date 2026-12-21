@@ -1,7 +1,7 @@
 import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { WalkRuntime } from '../src/qa/walk/WalkRuntime';
+import { CARD_TOGGLED_KEY, WalkRuntime } from '../src/qa/walk/WalkRuntime';
 import { writeAutoplay } from '../src/qa/walk/autoplay';
 import type { Walk, WalkAdapter, WalkOutcome, WalkStep } from '../src/qa/walk/types';
 
@@ -65,5 +65,29 @@ describe('Escape on a test walk', () => {
     nowSpy.mockReturnValue(2_020_500);
     fireEvent.keyDown(window, { key: 'Escape' });
     await waitFor(() => expect(adapter.stop).toHaveBeenCalledWith('wt'));
+  });
+
+  it('remembers a hidden card across a page load of the same walk, and forgets it for a new walk', async () => {
+    writeAutoplay(false);
+    const adapter = harness();
+    const first = render(<WalkRuntime adapter={adapter} pollMs={30} />);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy(), { timeout: 3000 });
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(window.sessionStorage.getItem(CARD_TOGGLED_KEY)).toBe('wt');
+    first.unmount();
+
+    // A demo switching person is a full page load: the runtime mounts again on the same walk.
+    await act(async () => {
+      render(<WalkRuntime adapter={adapter} pollMs={30} />);
+    });
+    await waitFor(() => expect(document.querySelector('[data-walk-card-hidden]')).not.toBeNull(), { timeout: 3000 });
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
+
+    window.sessionStorage.setItem(CARD_TOGGLED_KEY, 'another-walk');
+    cleanup();
+    await act(async () => {
+      render(<WalkRuntime adapter={adapter} pollMs={30} />);
+    });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy(), { timeout: 3000 });
   });
 });

@@ -34,6 +34,26 @@ const ALONGSIDE_MAX_MS = 60_000;
 /** Two Escapes this close together stop a demo (one shows the card a recording hid). */
 export const ESCAPE_TWICE_MS = 1500;
 
+/** sessionStorage key holding the id of the walk whose card the viewer flipped with Escape. */
+export const CARD_TOGGLED_KEY = 'qa-walk:card-toggled';
+
+function cardToggledFor(walkId: string): boolean {
+  try {
+    return window.sessionStorage.getItem(CARD_TOGGLED_KEY) === walkId;
+  } catch {
+    return false;
+  }
+}
+
+function rememberCardToggled(walkId: string | null, toggled: boolean): void {
+  try {
+    if (toggled && walkId) window.sessionStorage.setItem(CARD_TOGGLED_KEY, walkId);
+    else window.sessionStorage.removeItem(CARD_TOGGLED_KEY);
+  } catch {
+    // Storage refused (private mode): the choice simply lasts until the next page load.
+  }
+}
+
 export interface WalkRuntimeProps {
   adapter: WalkAdapter;
   /** How often to ask for the walk while the server takes its steps or Porter writes. */
@@ -170,7 +190,15 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
   const [hidden, setHidden] = useState(false);
   // Escape toggles the walk card (owner 2026-12-21), every kind of walk: shown by default, hidden by default while a
   // demo records. A second Escape within ESCAPE_TWICE_MS stops the run.
-  const [toggled, setToggled] = useState(false);
+  // Kept per walk in sessionStorage, because a demo switching person reloads the page and the choice must survive it.
+  const [toggled, setToggledState] = useState(false);
+  const setToggled = useCallback((next: boolean | ((v: boolean) => boolean)) => {
+    setToggledState((v) => {
+      const value = typeof next === 'function' ? next(v) : next;
+      rememberCardToggled(walkRef.current?.id ?? null, value);
+      return value;
+    });
+  }, []);
   const lastEscape = useRef(0);
   const paused = useRef(false);
   // Autoplay OFF (owner 2026-12-02): the step a Next released, so it is taken once and the walk then waits again.
@@ -322,7 +350,8 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
       // Filled here, not only in an effect: the getting-ready screen's first ask runs in ITS effect, before ours.
       walkRef.current = w;
       setHidden(false);
-      setToggled(false);
+      // The same walk after a reload keeps the viewer's Escape; a new walk starts shown.
+      setToggledState(cardToggledFor(w.id));
       liveTabWalk.current = w.id;
       installCapture(w.id);
       // Only a LIVE walk switches person (2026-12-05: a watched sign-up failed at its `as`, its new account was cleaned

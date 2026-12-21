@@ -38,10 +38,14 @@ export interface DemoBarProps {
 
 /**
  * Whether the card is drawn. By default: shown, and hidden while recording. Escape flips that default. A step the
- * demo could not take always shows it, so Skip and Stop are never out of reach.
+ * demo could not take always shows it, so Skip and Stop are never out of reach, and so does the end (outside a
+ * recording).
  */
 export function demoBarShows(p: Pick<DemoBarProps, 'recording' | 'toggled' | 'phase'>): boolean {
   if (p.phase === 'missing') return true;
+  // The end says what happened ("The demo was stopped"), so it shows even when Escape had hidden the card; only a
+  // recording keeps it out of the video unless the viewer asked for it.
+  if (p.phase === 'ended') return p.recording !== true || p.toggled === true;
   return (p.recording === true) === (p.toggled === true);
 }
 
