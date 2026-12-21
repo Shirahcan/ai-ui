@@ -313,6 +313,13 @@ export interface WalkAdapter {
    */
   demoRecording?(): boolean;
   /**
+   * Whether the walk card starts HIDDEN when a walk is launched (Portify owner 2026-12-21: "making the walk card hidden
+   * by default when walks are launched"): register, validation, flow and demo runs alike. A small pill (and Escape)
+   * shows it. Never for a walk that waits on its tester: a hand-walked or "Walk it myself" walk, or one waiting for Next
+   * (autoplay off). The card still comes back by itself on a missed step, a failure and the end. Without it, shown.
+   */
+  walkCardStartsHidden?(): boolean;
+  /**
    * The voice "Read aloud" uses (2026-12-04): the product's studio voice when it has one; a `studio` clip that cannot be
    * made falls back to the browser voice by itself. Without it, the browser voice.
    */

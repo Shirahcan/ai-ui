@@ -23,6 +23,7 @@ import { onServer } from './types';
 import { currentViewport, stepViewports, takenHere } from './viewport';
 import { driveWalkHere, LEASE_RENEW_MS, releaseWalk, renewWalk, tabAlive, takeWalkHere } from './tabLease';
 import type { Walk, WalkAdapter, WalkOutcome, WalkStep, WalkTarget, WalkWriting } from './types';
+import { WalkCardHiddenPill } from './WalkCardHiddenPill';
 
 /**
  * How long the ring sits on what a walk is about to click or type into before it does, in every run (a demo since
@@ -192,6 +193,10 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
   // demo records. A second Escape within ESCAPE_TWICE_MS stops the run.
   // Kept per walk in sessionStorage, because a demo switching person reloads the page and the choice must survive it.
   const [toggled, setToggledState] = useState(false);
+  // Hidden at launch (owner 2026-12-21: "making the walk card hidden by default when walks are launched"), fixed when the
+  // walk loads so turning autoplay off later never hides the card holding Next: a walk that plays by itself starts
+  // hidden; a hand-walked (guided) walk, or one waiting for Next (autoplay off), needs its card and starts shown.
+  const [startsHidden, setStartsHidden] = useState(false);
   const setToggled = useCallback((next: boolean | ((v: boolean) => boolean)) => {
     setToggledState((v) => {
       const value = typeof next === 'function' ? next(v) : next;
@@ -350,8 +355,11 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
       // Filled here, not only in an effect: the getting-ready screen's first ask runs in ITS effect, before ours.
       walkRef.current = w;
       setHidden(false);
-      // The same walk after a reload keeps the viewer's Escape; a new walk starts shown.
+      // The same walk after a reload keeps the viewer's Escape; a new walk starts as its kind says (startsHidden).
       setToggledState(cardToggledFor(w.id));
+      // "Walk it myself" and hand-walked scenes wait for the tester at every step: their card stays.
+      setStartsHidden(adapter.walkCardStartsHidden?.() === true && w.status !== 'guided' && autoplayRef.current
+        && w.flow?.mode !== 'walk' && (w.guided?.scenes?.length ?? 0) === 0);
       liveTabWalk.current = w.id;
       installCapture(w.id);
       // Only a LIVE walk switches person (2026-12-05: a watched sign-up failed at its `as`, its new account was cleaned
@@ -1038,6 +1046,8 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
           onClose={() => setHidden(true)}
           recording={recordingNow}
           toggled={toggled}
+          startsHidden={adapter.walkCardStartsHidden?.() === true}
+          onShow={() => setToggled((v) => !v)}
           extra={phase !== 'ended' ? (
             <>
             {soundOff ? (
@@ -1069,7 +1079,7 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
             }}
           />
         ) : null}
-        {note && demoBarShows({ recording: recordingNow, toggled, phase: demoPhase }) ? <p data-porter-chrome="" className="fixed bottom-1 left-1/2 z-[2147483000] -translate-x-1/2 text-xs text-slate-500">{note}</p> : null}
+        {note && demoBarShows({ recording: recordingNow, toggled, phase: demoPhase, startsHidden: adapter.walkCardStartsHidden?.() === true }) ? <p data-porter-chrome="" className="fixed bottom-1 left-1/2 z-[2147483000] -translate-x-1/2 text-xs text-slate-500">{note}</p> : null}
       </div>,
       document.body,
     );
@@ -1087,8 +1097,9 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
 
   // Escape hid the card (owner 2026-12-21: "it should toggle visibility and apply to all walk types"). It comes back on
   // its own for a step it could not take, a failure, or the end, so Stop and the verdict are never out of reach.
-  if (walk && toggled && !missing && !failedResult && phase !== 'ended') {
-    return createPortal(<span data-walk-card-hidden="" hidden />, document.body);
+  // Hidden at launch for a walk that plays by itself (startsHidden); Escape or the pill flips it.
+  if (walk && startsHidden !== toggled && walk.status !== 'guided' && !missing && !failedResult && phase !== 'ended') {
+    return createPortal(<WalkCardHiddenPill kind="walk" phase={phase} onShow={() => setToggled((v) => !v)} />, document.body);
   }
 
   return createPortal(

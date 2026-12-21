@@ -1,6 +1,7 @@
 import React from 'react';
 import type { DemoCaption } from './demo';
 import { FloatingPanel } from '../../components/FloatingPanel';
+import { WalkCardHiddenPill } from './WalkCardHiddenPill';
 
 export interface DemoBarProps {
   title: string;
@@ -32,21 +33,27 @@ export interface DemoBarProps {
    * with Skip and Stop so the run can still be ended. Escape flips it ({@link DemoBarProps.toggled}).
    */
   recording?: boolean;
-  /** The viewer pressed Escape (an odd number of times): the card does the opposite of its default. */
+  /** The viewer pressed Escape (an odd number of times), or the hidden card's pill: the card is shown. */
   toggled?: boolean;
+  /** The hidden card's pill was pressed: flip the card (the same as Escape). */
+  onShow?(): void;
+  /** The product starts the card hidden (`WalkAdapter.walkCardStartsHidden`): hidden like a recording, Escape shows it. */
+  startsHidden?: boolean;
 }
 
 /**
- * Whether the card is drawn. By default: shown, and hidden while recording. Escape flips that default. A step the
- * demo could not take always shows it, so Skip and Stop are never out of reach, and so does the end (outside a
+ * Whether the card is drawn. Shown, unless the run is recorded or the product starts the card hidden (owner
+ * 2026-12-21: "making the walk card hidden by default when walks are launched"); Escape or the pill flips it. A step
+ * the demo could not take always shows it, so Skip and Stop are never out of reach, and so does the end (outside a
  * recording).
  */
-export function demoBarShows(p: Pick<DemoBarProps, 'recording' | 'toggled' | 'phase'>): boolean {
+export function demoBarShows(p: Pick<DemoBarProps, 'recording' | 'toggled' | 'phase' | 'startsHidden'>): boolean {
   if (p.phase === 'missing') return true;
-  // The end says what happened ("The demo was stopped"), so it shows even when Escape had hidden the card; only a
-  // recording keeps it out of the video unless the viewer asked for it.
+  // The end says what happened ("The demo was stopped"), so it shows even when the card was hidden; only a recording
+  // keeps it out of the video unless the viewer asked for it.
   if (p.phase === 'ended') return p.recording !== true || p.toggled === true;
-  return (p.recording === true) === (p.toggled === true);
+  const hiddenAtStart = p.recording === true || p.startsHidden === true;
+  return hiddenAtStart === (p.toggled === true);
 }
 
 const pill = 'whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-[#4361EE]';
@@ -66,8 +73,9 @@ export function DemoBar(p: DemoBarProps) {
     : p.phase === 'paused' ? 'Paused.'
     : null;
 
-  // Hidden for a recording: only a marker stays, so the product (and a headless recorder) can read the phase.
-  if (!demoBarShows(p)) return <span data-demo-bar-hidden="" data-demo-phase={p.phase} hidden />;
+  // Hidden (the default, and always for a recording): a marker stays, so the product (and a headless recorder) can read
+  // the phase, and outside a recording a small pill brings the card back.
+  if (!demoBarShows(p)) return <WalkCardHiddenPill kind="demo" phase={p.phase} recording={p.recording} onShow={() => p.onShow?.()} />;
 
   return (
     // Moves and folds into a strip like every floating card (FloatingPanel, owner 2026-12-08).
