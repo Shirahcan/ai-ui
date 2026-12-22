@@ -1,0 +1,53 @@
+import { useState } from 'react';
+import { aiVar } from '../theme';
+import { LanguageSelect, Pill } from './parts';
+import type { TranslatedDocumentState } from './types';
+
+/** How many of the reader's own languages get a button; the rest are in the list. */
+const BUTTONS = 3;
+
+/**
+ * "View in": the reader's likely language first, then their others, then every other language in a list.
+ *
+ * ⚠ A language picked in the LIST starts nothing until its button is pressed: a keyboard moves through a select one
+ * language at a time, and each one would be a paid translation.
+ */
+export function ViewIn({ state, shown, busy, onChoose }: {
+  state: TranslatedDocumentState;
+  /** The language on screen now, or null while only the original is. */
+  shown: string | null;
+  busy: boolean;
+  onChoose: (code: string) => void;
+}) {
+  const [picked, setPicked] = useState('');
+  const theirs = state.languages.filter((l) => l.likely).slice(0, BUTTONS);
+  const buttons = theirs.length > 0 ? theirs : state.languages.slice(0, 1);
+  const other = state.languages.find((l) => l.code === shown && !buttons.includes(l));
+  if (other) buttons.push(other);
+  const rest = state.languages.filter((l) => !buttons.includes(l));
+  const pick = rest.find((l) => l.code === picked);
+
+  return (
+    <div role="group" aria-label="View in" className="flex flex-wrap items-center gap-2">
+      <span aria-hidden="true" className="mr-1 text-sm" style={{ color: aiVar('--ai-muted') }}>View in</span>
+      {buttons.map((l, i) => (
+        <Pill
+          key={l.code}
+          filled={shown === null ? i === 0 : l.code === shown}
+          aria-label={`View in ${l.name}`}
+          aria-pressed={l.code === shown}
+          disabled={busy}
+          onClick={() => onChoose(l.code)}
+        >
+          {l.name}
+        </Pill>
+      ))}
+      {rest.length > 0 && (
+        <LanguageSelect aria-label="Another language" empty="Another language" options={rest} value={pick ? picked : ''} onChange={(e) => setPicked(e.target.value)} />
+      )}
+      {pick && (
+        <Pill filled disabled={busy} onClick={() => { onChoose(pick.code); setPicked(''); }}>View in {pick.name}</Pill>
+      )}
+    </div>
+  );
+}

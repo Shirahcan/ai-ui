@@ -484,6 +484,24 @@ import { RichTextEditor } from '@shirahcan/ai-ui/editor';
   `--ai-editor-fg`, `--ai-editor-muted`, plus `--ai-accent` / `--ai-accent-fg` for the Save link button. Each falls
   back to a finished grey-and-white editor.
 
+## A document in the reader's language: `@shirahcan/ai-ui/documents` (1.182)
+
+"This document is in French. View in English...": the likely language first, the document's own never offered, the
+original one press away, and ways to set right what was detected or translated. Pairs with ai-client's `TranslatedViews`
+(1.107), whose `state()` it draws unchanged.
+
+```tsx
+import { TranslatedDocument } from '@shirahcan/ai-ui/documents';
+
+const api = useMemo(() => translatedDocumentApi(doc.id), [doc.id]);   // ⚠ memoised: a new object asks the server again
+<TranslatedDocument api={api} fileName={doc.name} notice="Not a certified translation: ..." onError={reportError} />
+```
+
+* The product brings its routes (`TranslatedDocumentApi`) and the box: a dialog, a page, a side panel.
+* ⚠ AI runs only when the reader presses something. A language picked in the list waits for its button.
+* ⚠ It always says the translation is a working one; `notice` says what it may not be used for.
+* Set `--ai-accent` on a parent for the product's colour.
+
 ## The video player: `@shirahcan/ai-ui/player` (1.181)
 
 One player for every demo, how-to and other video a product shows: play, seek, skip ten seconds, volume, captions with a
