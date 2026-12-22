@@ -2,6 +2,13 @@ import { useCallback, useMemo, useRef, useState, type RefObject, type VideoHTMLA
 import { clamp } from './format';
 import type { PlayerPreferences } from './preferences';
 
+/** Where the next file picks up, when it is another version of the same video. */
+interface Carry {
+  /** How far through, 0 to 1. Two recordings of one flow differ in length, so the share is kept, not the second. */
+  share: number;
+  play: boolean;
+}
+
 export interface PlaybackState {
   playing: boolean;
   /** It has played at least once, so the opening Play button has done its job. */
@@ -18,6 +25,7 @@ export interface PlaybackState {
   muted: boolean;
   /** The media error's code (1 to 4), or null. */
   error: number | null;
+  carry: Carry | null;
 }
 
 export interface Playback extends PlaybackState {
@@ -32,9 +40,13 @@ export interface Playback extends PlaybackState {
   toggleMute: () => void;
   setRate: (to: number) => void;
   retry: () => void;
+  /** Call before changing `src` to another version of the same video: it goes on from here, playing if it was. */
+  keepPlace: () => void;
   /** Spread on the <video>: every state above is read from its own events, never assumed from a press. */
   events: VideoHTMLAttributes<HTMLVideoElement>;
 }
+
+const FRESH = { playing: false, started: false, ended: false, waiting: false, time: 0, length: null, buffered: 0, error: null, carry: null };
 
 /**
  * One <video>'s state and commands.
@@ -42,24 +54,35 @@ export interface Playback extends PlaybackState {
  * ⚠ THE LENGTH IS OFTEN UNKNOWN. A WebM made by the browser's MediaRecorder carries no duration, so the element says
  * `Infinity` until it has played to the end, and a seek bar drawn from that is stuck at nought. `durationHint` (what the
  * product recorded beside the video) fills in until the element knows better.
+ *
+ * ⚠ THE ELEMENT OUTLIVES ITS FILE. A new `src` starts the state afresh and keeps the element: a new player would drop the
+ * viewer out of full screen, and an iPhone would refuse to play a new element without another tap.
  */
 export function usePlayback(
   video: RefObject<HTMLVideoElement | null>,
-  { durationHint, preferences, setPreferences, onError }: {
+  { src, durationHint, preferences, setPreferences, onError }: {
+    src: string;
     durationHint?: number | null;
     preferences: PlayerPreferences;
     setPreferences: (change: Partial<PlayerPreferences>) => void;
     onError?: (code: number) => void;
   },
 ): Playback {
-  const [state, setState] = useState<PlaybackState>({
-    playing: false, started: false, ended: false, waiting: false, time: 0, length: null, buffered: 0,
-    volume: preferences.volume, muted: false, error: null,
-  });
+  const hint = durationHint && durationHint > 0 ? durationHint : 0;
+  const [state, setState] = useState<PlaybackState>({ ...FRESH, volume: preferences.volume, muted: false });
   const patch = useCallback((change: Partial<PlaybackState>) => setState((s) => ({ ...s, ...change })), []);
   /** Where "Try again" picks up. */
   const resumeAt = useRef(0);
-  const duration = state.length ?? (durationHint && durationHint > 0 ? durationHint : 0);
+  const duration = state.length ?? hint;
+
+  const [shown, setShown] = useState(src);
+  if (shown !== src) {
+    setShown(src);
+    setState((s) => ({
+      ...FRESH, volume: s.volume, muted: s.muted,
+      ...(s.carry ? { carry: s.carry, started: true, waiting: s.carry.play, time: s.carry.share * hint } : {}),
+    }));
+  }
 
   const play = useCallback(() => {
     const el = video.current;
@@ -114,6 +137,17 @@ export function usePlayback(
     play();
   }, [video, state.time, patch, play]);
 
+  const keepPlace = useCallback(() => {
+    setState((s) => {
+      const length = s.length ?? hint;
+      // Not begun, or finished: the other version opens at its start, as a new video does.
+      if (!s.started || s.ended || length <= 0) return { ...s, carry: null };
+      // Changed again before the last change arrived: `playing` is false by then, and what it was meant to do stands.
+      return { ...s, carry: { share: clamp(s.time / length, 0, 1), play: s.carry?.play ?? s.playing } };
+    });
+  }, [hint]);
+
+  const { carry } = state;
   const events = useMemo<VideoHTMLAttributes<HTMLVideoElement>>(() => {
     const known = (el: HTMLVideoElement) => (Number.isFinite(el.duration) && el.duration > 0 ? el.duration : null);
     return {
@@ -122,11 +156,18 @@ export function usePlayback(
         el.volume = preferences.volume;
         el.defaultPlaybackRate = preferences.rate;
         el.playbackRate = preferences.rate;
-        if (resumeAt.current > 0) {
-          el.currentTime = resumeAt.current;
-          resumeAt.current = 0;
+        const length = known(el);
+        const again = resumeAt.current;
+        resumeAt.current = 0;
+        if (carry) {
+          const time = carry.share * (length ?? hint);
+          el.currentTime = time;
+          patch({ length, error: null, carry: null, time });
+          if (carry.play) play();
+          return;
         }
-        patch({ length: known(el), error: null });
+        if (again > 0) el.currentTime = again;
+        patch({ length, error: null });
       },
       onDurationChange: (e) => patch({ length: known(e.currentTarget) }),
       onPlay: () => patch({ playing: true, started: true, ended: false }),
@@ -135,7 +176,8 @@ export function usePlayback(
       onWaiting: () => patch({ waiting: true }),
       onPlaying: () => patch({ waiting: false }),
       onCanPlay: () => patch({ waiting: false }),
-      onTimeUpdate: (e) => patch({ time: e.currentTarget.currentTime }),
+      // The element says 0 as one file leaves for the next: the bar keeps the place it is about to return to.
+      onTimeUpdate: (e) => { if (!carry) patch({ time: e.currentTarget.currentTime }); },
       onSeeked: (e) => patch({ time: e.currentTarget.currentTime }),
       onProgress: (e) => {
         const { buffered, currentTime } = e.currentTarget;
@@ -150,7 +192,7 @@ export function usePlayback(
         onError?.(code);
       },
     };
-  }, [patch, onError, preferences.volume, preferences.rate]);
+  }, [patch, play, onError, carry, hint, preferences.volume, preferences.rate]);
 
-  return { ...state, duration, play, pause, toggle, seek, skip, setVolume, toggleMute, setRate, retry, events };
+  return { ...state, duration, play, pause, toggle, seek, skip, setVolume, toggleMute, setRate, retry, keepPlace, events };
 }

@@ -6,6 +6,7 @@ const IDLE_MS = 2500;
 const COMPACT_PX = 480;
 
 type AppleVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void };
+type TurningScreen = ScreenOrientation & { lock?: (to: string) => Promise<void> };
 
 const never = () => () => undefined;
 const canFullscreen = () => document.fullscreenEnabled === true || 'webkitEnterFullscreen' in HTMLVideoElement.prototype;
@@ -33,6 +34,27 @@ export function useStage(root: RefObject<HTMLDivElement | null>, video: RefObjec
     document.addEventListener('fullscreenchange', changed);
     return () => document.removeEventListener('fullscreenchange', changed);
   }, [root]);
+
+  // A phone held upright shows a wide video as a strip across the middle: full screen turns it on its side, as a phone's
+  // own video app does. Read again when the picture changes shape (another resolution). Refused on a computer, harmlessly.
+  useEffect(() => {
+    const el = video.current;
+    const screen: TurningScreen | undefined = window.screen?.orientation;
+    if (!fullscreen || !el || !screen?.lock) return undefined;
+    const release = () => {
+      try { screen.unlock(); } catch { /* nothing was held */ }
+    };
+    const turn = () => {
+      if (el.videoWidth > el.videoHeight) void screen.lock?.('landscape').catch(() => undefined);
+      else release();
+    };
+    turn();
+    el.addEventListener('loadedmetadata', turn);
+    return () => {
+      el.removeEventListener('loadedmetadata', turn);
+      release();
+    };
+  }, [fullscreen, video]);
 
   useEffect(() => () => clearTimeout(timer.current), []);
 

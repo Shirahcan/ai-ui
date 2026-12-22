@@ -1,13 +1,22 @@
-import { useEffect, useId, useRef, type RefObject } from 'react';
+import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react';
 import { CAPTION_SIZES, RATES, type CaptionSize } from './preferences';
 
 const SIZE_NAME: Record<CaptionSize, string> = { small: 'Small', medium: 'Medium', large: 'Large' };
+
+/** One version of a video: the same thing recorded on another device. */
+export interface VideoResolution {
+  value: string;
+  /** The device: "Phone", "Tablet", "Desktop". */
+  name: string;
+  /** Its size, shown beside the name: "390 × 844". */
+  detail?: string;
+}
 
 function Choices<T extends string | number>({ legend, options, value, name, onPick }: {
   legend: string;
   options: readonly T[];
   value: T;
-  name: (o: T) => string;
+  name: (o: T) => ReactNode;
   onPick: (o: T) => void;
 }) {
   const group = useId();
@@ -29,11 +38,15 @@ function Choices<T extends string | number>({ legend, options, value, name, onPi
 }
 
 /**
- * Speed and caption size, drawn INSIDE the player: a menu portalled to the page body is invisible in full screen, and
- * counts as a press outside when the player sits in a dialog.
+ * Resolution, speed and caption size, drawn INSIDE the player: a menu portalled to the page body is invisible in full
+ * screen, and counts as a press outside when the player sits in a dialog.
  */
-export function SettingsPanel({ trigger, rate, onRate, captionSize, onCaptionSize, onClose }: {
+export function SettingsPanel({ trigger, resolutions, resolution, onResolution, rate, onRate, captionSize, onCaptionSize, onClose }: {
   trigger: RefObject<HTMLButtonElement | null>;
+  /** Fewer than two, and there is nothing to choose. */
+  resolutions: VideoResolution[];
+  resolution: string;
+  onResolution: (to: string) => void;
   rate: number;
   onRate: (to: number) => void;
   /** null: the video has no captions, so there is no size to choose. */
@@ -73,6 +86,18 @@ export function SettingsPanel({ trigger, rate, onRate, captionSize, onCaptionSiz
       data-player-settings=""
       className="absolute bottom-[4.75rem] right-2 z-30 max-h-[calc(100%-5.5rem)] w-72 max-w-[calc(100%-1rem)] space-y-3 overflow-y-auto rounded-2xl bg-black/85 p-3 text-white shadow-xl backdrop-blur"
     >
+      {resolutions.length > 1 ? (
+        <Choices
+          legend="Resolution"
+          options={resolutions.map((r) => r.value)}
+          value={resolution}
+          name={(v) => {
+            const r = resolutions.find((o) => o.value === v);
+            return r?.detail ? <span>{r.name} <span className="text-xs font-normal opacity-70">{r.detail}</span></span> : r?.name;
+          }}
+          onPick={onResolution}
+        />
+      ) : null}
       <Choices legend="Speed" options={RATES} value={rate} name={(r) => `${r}x`} onPick={onRate} />
       {captionSize ? <Choices legend="Caption size" options={CAPTION_SIZES} value={captionSize} name={(s) => SIZE_NAME[s]} onPick={onCaptionSize} /> : null}
     </div>

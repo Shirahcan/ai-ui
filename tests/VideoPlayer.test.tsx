@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clock, spokenTime } from '../src/player/format';
 import { VideoPlayer } from '../src/player';
@@ -149,6 +150,70 @@ describe('sound', () => {
     fireEvent.click(button('Unmute'));
     expect(el.muted).toBe(false);
     expect(el.volume).toBe(0.6);
+  });
+});
+
+describe('resolution', () => {
+  const RESOLUTIONS = [{ value: 'd', name: 'Desktop', detail: '1440 × 900' }, { value: 'p', name: 'Phone', detail: '390 × 844' }];
+
+  function Two({ onLoadError }: { onLoadError?: (m: string) => void }) {
+    const [at, setAt] = useState('d');
+    return (
+      <VideoPlayer src={at === 'd' ? '/desk.webm' : '/phone.webm'} label="The demo video" captionsVtt={VTT} durationHint={at === 'd' ? 100 : 50}
+        resolutions={RESOLUTIONS} resolution={at} onResolution={setAt} onLoadError={onLoadError} />
+    );
+  }
+  function openTwo() {
+    const { container } = render(<Two />);
+    const el = container.querySelector('video')!;
+    media(el, 100);
+    return { container, el, region: screen.getByRole('region', { name: 'The demo video' }) };
+  }
+
+  it('changes the file in the same player, so full screen stays, and goes on from the same part, playing', () => {
+    const { container, el, region } = openTwo();
+    fireEvent.click(button('Play'));
+    el.currentTime = 40;
+    fireEvent.timeUpdate(el);
+    fireEvent.click(button('Settings'));
+    fireEvent.click(screen.getByLabelText(/Phone/));
+
+    expect(container.querySelector('video')).toBe(el);
+    expect(screen.getByRole('region', { name: 'The demo video' })).toBe(region);
+    expect(el.getAttribute('src')).toBe('/phone.webm');
+    // The element's own reset to nought, before the new file is known, does not move the bar.
+    el.currentTime = 0;
+    fireEvent.timeUpdate(el);
+    expect(screen.getByText('0:20 / 0:50')).toBeTruthy();
+    vi.mocked(el.play).mockClear();
+    media(el, 50);
+    expect(el.currentTime).toBe(20);
+    expect(el.play).toHaveBeenCalled();
+    expect((screen.getByLabelText(/Phone/) as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('stays paused when it was paused, and opens at the start when it had not begun', () => {
+    const { el } = openTwo();
+    fireEvent.click(button('Settings'));
+    fireEvent.click(screen.getByLabelText(/Phone/));
+    media(el, 50);
+    expect(el.play).not.toHaveBeenCalled();
+    expect(button('Play')).toBeTruthy();
+    expect(el.currentTime).toBe(0);
+  });
+
+  it('offers the other version when one does not load', () => {
+    const { el } = openTwo();
+    fireEvent.error(el);
+    fireEvent.click(button('Watch the phone version'));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(el.getAttribute('src')).toBe('/phone.webm');
+  });
+
+  it('is not offered for a video with one version', () => {
+    open({ resolutions: RESOLUTIONS.slice(0, 1), resolution: 'd' });
+    fireEvent.click(button('Settings'));
+    expect(screen.queryByText('Resolution')).toBeNull();
   });
 });
 

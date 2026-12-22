@@ -18,8 +18,10 @@ function plain(cue: TextTrackCue): string {
  * size nobody can change. `mode = 'hidden'` keeps it reading the cues and firing `cuechange` and leaves the drawing to
  * us. The one place it must draw them is an iPhone's full screen, which is Apple's own player and shows nothing of ours:
  * the track is `showing` there, when the viewer has captions on.
+ *
+ * `src` is the file on show: each has a <track> of its own, so a change of file reads the new one.
  */
-export function useCaptionLines(video: RefObject<HTMLVideoElement | null>, track: RefObject<HTMLTrackElement | null>, on: boolean): string[] {
+export function useCaptionLines(video: RefObject<HTMLVideoElement | null>, track: RefObject<HTMLTrackElement | null>, on: boolean, src: string): string[] {
   const [lines, setLines] = useState<string[]>([]);
 
   useEffect(() => {
@@ -50,6 +52,8 @@ export function useCaptionLines(video: RefObject<HTMLVideoElement | null>, track
       mode();
     };
     mode();
+    // The last file's words do not stand over the next one while it loads.
+    cues();
     text.addEventListener('cuechange', cues);
     el.addEventListener('timeupdate', cues);
     // A browser set to "always show captions" turns the track on by itself as the video loads: take it back.
@@ -63,7 +67,7 @@ export function useCaptionLines(video: RefObject<HTMLVideoElement | null>, track
       el.removeEventListener('webkitbeginfullscreen', enter);
       el.removeEventListener('webkitendfullscreen', leave);
     };
-  }, [video, track, on]);
+  }, [video, track, on, src]);
 
   return on ? lines : [];
 }

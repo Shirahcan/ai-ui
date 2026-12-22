@@ -484,10 +484,10 @@ import { RichTextEditor } from '@shirahcan/ai-ui/editor';
   `--ai-editor-fg`, `--ai-editor-muted`, plus `--ai-accent` / `--ai-accent-fg` for the Save link button. Each falls
   back to a finished grey-and-white editor.
 
-## The video player: `@shirahcan/ai-ui/player` (1.178)
+## The video player: `@shirahcan/ai-ui/player` (1.179)
 
 One player for every demo, how-to and other video a product shows: play, seek, skip ten seconds, volume, captions with a
-size, speed, full screen, and a keyboard (Space or K, arrows, J / L, M, C, F, 0 to 9). Its own entry, so a client's page
+size, speed, resolution (the device it was recorded on), full screen, and a keyboard (Space or K, arrows, J / L, M, C, F, 0 to 9). Its own entry, so a client's page
 does not load the walk runner in `/qa`.
 
 ```tsx
@@ -504,7 +504,14 @@ import { VideoPlayer } from '@shirahcan/ai-ui/player';
 * ⚠ The server must answer Range requests, or nobody can seek.
 * Captions, their size, speed and volume are kept per `storageKey` (one per product) for the viewer's next video. Mute
   is not kept: a video that opens silent looks broken.
-* An iPhone lets only the bare video fill the screen, so full screen there is Apple's player, with its own captions.
+* The same video recorded on several devices: pass `resolutions` (`{ value, name: 'Phone', detail: '390 × 844' }`),
+  `resolution` and `onResolution`, and answer with that version's `src`, captions, length and shape. The viewer picks one
+  in the settings and it goes on from the same place. Give the page no device buttons of its own.
+* ⚠ Never key the player by its `src`, and keep the same boxes round it for every shape: a player that is built again
+  leaves full screen.
+* Full screen is the whole player, controls and captions included, and turns a phone on its side for a wide video where
+  the phone allows it. An iPhone lets only the bare video fill the screen, so there it is Apple's player, with its own
+  captions, and the resolution is chosen before or after.
 * Colour: `--ai-player-accent`, else `--ai-accent`, else white.
 
 ## Testing

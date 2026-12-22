@@ -6,4 +6,5 @@
  */
 export { VideoPlayer } from './VideoPlayer';
 export type { VideoPlayerProps } from './VideoPlayer';
+export type { VideoResolution } from './SettingsPanel';
 export type { CaptionSize, PlayerPreferences } from './preferences';

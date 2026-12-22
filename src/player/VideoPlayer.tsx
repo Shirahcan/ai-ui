@@ -6,7 +6,7 @@ import {
 } from './icons';
 import { usePlayerPreferences, type CaptionSize } from './preferences';
 import { SeekBar } from './SeekBar';
-import { SettingsPanel } from './SettingsPanel';
+import { SettingsPanel, type VideoResolution } from './SettingsPanel';
 import { useCaptionLines } from './useCaptionLines';
 import { usePlayback } from './usePlayback';
 import { useStage } from './useStage';
@@ -23,6 +23,15 @@ export interface VideoPlayerProps {
   /** The recorded length in seconds, used until the file says (a browser-made WebM often never does). */
   durationHint?: number | null;
   poster?: string;
+  /**
+   * The same video as recorded on other devices, offered as "Resolution" in the settings, so a page needs no device
+   * buttons of its own. The product answers `onResolution` by passing that version's `src` (and its captions, length and
+   * shape); the video goes on from the same place, and full screen stays.
+   */
+  resolutions?: VideoResolution[];
+  /** The `value` of the one on show. */
+  resolution?: string;
+  onResolution?: (value: string) => void;
   /** What to try when it does not load, in the product's words: "Reload the page to get a fresh link." */
   errorHint?: string;
   /** Told when it does not load, with the words the viewer sees, so a product can report it its own way. */
@@ -65,18 +74,18 @@ function ControlButton({ label, onClick, pressed, expanded, hint, big, buttonRef
 }
 
 /**
- * The shared video player: play, seek, skip, volume, captions (with a size), speed and full screen, one look everywhere.
+ * The shared video player: play, seek, skip, volume, captions (with a size), speed, resolution and full screen, one look
+ * everywhere.
  *
- * It fills its parent, which owns the shape: put it in a box with an aspect ratio. A new `src` is a new video, so it
- * starts afresh; the viewer's choices carry over.
+ * It fills its parent, which owns the shape: put it in a box with an aspect ratio. A new `src` is a new video and starts
+ * afresh, unless it came from the viewer picking a resolution; the viewer's choices carry over.
+ *
+ * ⚠ Never key this by its `src`, here or in a product, and keep the same boxes round it for every shape: a player that is
+ * built again leaves full screen.
  */
-export function VideoPlayer(props: VideoPlayerProps) {
-  return <Player key={props.src} {...props} />;
-}
-
-function Player({
-  src, label, captionsVtt, captionsLang = 'en', captionsDefault = true, durationHint, poster, errorHint, onLoadError,
-  storageKey = 'shirahcan.video_player', className = '', style,
+export function VideoPlayer({
+  src, label, captionsVtt, captionsLang = 'en', captionsDefault = true, durationHint, poster, resolutions = [], resolution = '', onResolution,
+  errorHint, onLoadError, storageKey = 'shirahcan.video_player', className = '', style,
 }: VideoPlayerProps) {
   const root = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
@@ -92,14 +101,19 @@ function Player({
     return plays ? `The video could not load. ${errorHint ?? 'Check your connection and try again.'}` : 'This browser cannot play this video. Try a newer version of it, or another browser.';
   }, [src, errorHint]);
   const failed = useCallback((code: number) => onLoadError?.(words(code)), [onLoadError, words]);
-  const p = usePlayback(video, { durationHint, preferences, setPreferences, onError: failed });
+  const p = usePlayback(video, { src, durationHint, preferences, setPreferences, onError: failed });
   const stage = useStage(root, video);
   const { wake, rest, compact } = stage;
 
   const hasCaptions = Boolean(captionsVtt);
   const captions = hasCaptions && (preferences.captions ?? captionsDefault);
-  const lines = useCaptionLines(video, track, captions);
+  const lines = useCaptionLines(video, track, captions, src);
   const toggleCaptions = () => setPreferences({ captions: !captions });
+  const pickResolution = (value: string) => {
+    if (value === resolution) return;
+    p.keepPlace();
+    onResolution?.(value);
+  };
   const closeSettings = useCallback(() => setSettings(false), []);
 
   const silent = p.muted || p.volume === 0;
@@ -170,7 +184,7 @@ function Player({
         {...p.events}
         onPlay={(e) => { p.events.onPlay?.(e); wake(); }}
       >
-        {captionsVtt ? <track ref={track} kind="captions" srcLang={captionsLang} label="Captions" src={`data:text/vtt;charset=utf-8,${encodeURIComponent(captionsVtt)}`} /> : null}
+        {captionsVtt ? <track key={src} ref={track} kind="captions" srcLang={captionsLang} label="Captions" src={`data:text/vtt;charset=utf-8,${encodeURIComponent(captionsVtt)}`} /> : null}
       </video>
 
       {lines.length > 0 && p.error === null ? (
@@ -191,6 +205,16 @@ function Player({
           <button type="button" onClick={p.retry} className="min-h-10 rounded-full bg-white px-5 text-sm font-semibold text-slate-900 outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-black">
             Try again
           </button>
+          {/* The settings are out of reach here, and another version may well load. */}
+          {resolutions.length > 1 ? (
+            <div className="flex flex-wrap justify-center gap-1">
+              {resolutions.filter((r) => r.value !== resolution).map((r) => (
+                <button key={r.value} type="button" onClick={() => pickResolution(r.value)} className="min-h-10 rounded-full px-4 text-sm text-white underline underline-offset-4 outline-none hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-white">
+                  Watch the {r.name.toLowerCase()} version
+                </button>
+              ))}
+            </div>
+          ) : null}
         </div>
       ) : null}
 
@@ -221,6 +245,9 @@ function Player({
       {settings ? (
         <SettingsPanel
           trigger={settingsButton}
+          resolutions={resolutions}
+          resolution={resolution}
+          onResolution={pickResolution}
           rate={preferences.rate}
           onRate={p.setRate}
           captionSize={hasCaptions ? preferences.captionSize : null}
@@ -258,7 +285,8 @@ function Player({
               className="mr-1 hidden h-1 w-20 cursor-pointer accent-white outline-none focus-visible:ring-2 focus-visible:ring-white [@media(hover:hover)]:block"
             />
           )}
-          <span className="whitespace-nowrap px-1 text-xs tabular-nums sm:text-sm">
+          {/* A phone video on a short laptop window is about 215 px wide: the time gives way, never the full screen button. */}
+          <span className="whitespace-nowrap px-1 text-xs tabular-nums sm:text-sm [@container_(max-width:269px)]:hidden">
             {clock(p.time)}{p.duration > 0 ? ` / ${clock(p.duration)}` : ''}
           </span>
           <span className="flex-1" />
