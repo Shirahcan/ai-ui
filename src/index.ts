@@ -196,7 +196,7 @@ export { readFollowUps, readReadFrom } from './messages/kinds';
 // 1.34.0: read aloud, hands-free, "@" / "/" in the box, the keyboard shortcut.
 export { canReadAloud, plainForSpeech, speak, stopSpeaking } from './speech/readAloud';
 export type { SpeakOptions, StudioVoice, StudioVoiceChoice, StudioVoiceList } from './speech/readAloud';
-export { genderOfVoiceName, pickBrowserVoice } from './speech/browserVoice';
+export { genderOfVoiceName, pickBrowserVoice, warmBrowserVoices } from './speech/browserVoice';
 export type { BrowserVoiceWish, VoiceGender } from './speech/browserVoice';
 export { sentencesFor } from './speech/studioVoice';
 export { useHandsFree } from './dictation/useHandsFree';

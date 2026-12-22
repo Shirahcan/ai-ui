@@ -21,6 +21,7 @@ import { MessageActions } from './MessageActions';
 import { MessageBubble } from './MessageBubble';
 import { ASSISTANT_GEOMETRY } from '../geometry';
 import { readFollowUps, readKind, readMeta, readReadFrom } from '../messages/kinds';
+import { warmBrowserVoices, type VoiceGender } from '../speech/browserVoice';
 import { canReadAloud, speak, stopSpeaking, type StudioVoice, type StudioVoiceChoice, type StudioVoiceList } from '../speech/readAloud';
 import type { ComposerMentionsConfig, ComposerSlashCommand } from './ComposerPicker';
 import { downloadConversationText, printConversation, readRenderedTurns } from '../conversationCopy';
@@ -225,6 +226,11 @@ export interface AssistantChatExtras {
    * browser voice still reads any sentence whose clip is late or fails, and any language it does not speak.
    */
   studioVoice?: StudioVoice;
+  /**
+   * 1.176: what the assistant sounds like when the browser's own voice reads: with no studio voice at all, or where
+   * the studio voice in use does not say. Without it the device's default reads, whatever the assistant's voice is.
+   */
+  browserVoice?: { gender?: VoiceGender; accent?: string };
   /** Hands-free conversation (needs `composer.dictation`): talk, it sends, the answer is read back. */
   handsFree?: boolean;
   /** Edit on the person's latest question: it goes back into the box to change and send. */
@@ -520,6 +526,10 @@ export function AssistantChat({
       return null;
     }
   });
+  // Load the device's voices now, so the first press on the speaker has them to choose from (1.176).
+  useEffect(() => {
+    if (readAloudOn) warmBrowserVoices();
+  }, [readAloudOn]);
   const listVoices = studio?.voices;
   useEffect(() => {
     if (!readAloudOn || !listVoices) return;
@@ -543,14 +553,17 @@ export function AssistantChat({
     }
     setPickedVoice(next);
   };
+  // How the browser should sound: the studio voice in use says, else the product does (1.176).
+  const voiceGender = voiceChoice?.gender ?? extras?.browserVoice?.gender ?? null;
+  const voiceAccent = voiceChoice?.accent ?? extras?.browserVoice?.accent ?? null;
   // 1.163: the product's wait for the first studio clip (seconds, per box), else the kit's default.
   const firstClipWaitMs = voiceList?.waitSeconds && voiceList.waitSeconds > 0 ? voiceList.waitSeconds * 1000 : undefined;
   const speakWith = (onEnd: () => void) => ({
     lang: extras?.speechLang,
     studio,
     voice: voiceId ?? undefined,
-    gender: voiceChoice?.gender ?? null,
-    accent: voiceChoice?.accent ?? null,
+    gender: voiceGender,
+    accent: voiceAccent,
     firstClipWaitMs,
     onEnd,
   });
@@ -620,13 +633,13 @@ export function AssistantChat({
       lang: extras?.speechLang,
       studio,
       voice: voiceId ?? undefined,
-      gender: voiceChoice?.gender ?? null,
-      accent: voiceChoice?.accent ?? null,
+      gender: voiceGender,
+      accent: voiceAccent,
       firstClipWaitMs,
       onEnd: () => setSpeakingId((id) => (id === last.id ? null : id)),
     });
     if (started) setSpeakingId(last.id);
-  }, [handsFreeOn, autoRead, readAloudOn, inTurn, last, extras?.speechLang, studio, voiceId, voiceChoice, firstClipWaitMs]);
+  }, [handsFreeOn, autoRead, readAloudOn, inTurn, last, extras?.speechLang, studio, voiceId, voiceGender, voiceAccent, firstClipWaitMs]);
   useEffect(() => () => stopSpeaking(), []);
   const toggleHandsFree = () => {
     setHandsFreeOn((on) => {

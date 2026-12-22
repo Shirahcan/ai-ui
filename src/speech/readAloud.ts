@@ -7,7 +7,7 @@
  * reads a table's pipes. `plainForSpeech` keeps the words and drops the marks.
  */
 
-import { pickBrowserVoice, type VoiceGender } from './browserVoice';
+import { pickBrowserVoice, withBrowserVoices, type VoiceGender } from './browserVoice';
 import { readWithStudioVoice, studioSpeaks, type Reading, type StudioVoice } from './studioVoice';
 
 export type { StudioVoice, StudioVoiceChoice, StudioVoiceList } from './studioVoice';
@@ -52,6 +52,8 @@ export interface SpeakOptions {
 }
 
 let reading: Reading | null = null;
+/** Ends an utterance still waiting for the device's voices, so a stopped reading never starts late. */
+let stopWaiting: (() => void) | null = null;
 
 /** Speak `markdown`, stopping whatever was being read. Returns false when the browser cannot. */
 export function speak(markdown: string, options: SpeakOptions = {}): boolean {
@@ -85,8 +87,6 @@ function browserUtterance(text: string, options: SpeakOptions, onEnd?: () => voi
   const synth = window.speechSynthesis;
   const utterance = new window.SpeechSynthesisUtterance(text);
   utterance.lang = options.lang ?? (typeof document !== 'undefined' ? document.documentElement.lang : '') ?? '';
-  const voice = pickBrowserVoice(synth.getVoices(), { lang: utterance.lang, gender: options.gender, accent: options.accent });
-  if (voice) utterance.voice = voice;
   let ended = false;
   const finish = () => {
     if (ended) return;
@@ -95,12 +95,28 @@ function browserUtterance(text: string, options: SpeakOptions, onEnd?: () => voi
   };
   utterance.onend = finish;
   utterance.onerror = finish;
-  synth.speak(utterance);
+  let begun = false;
+  const cancel = withBrowserVoices((voices) => {
+    begun = true;
+    stopWaiting = null;
+    const voice = pickBrowserVoice(voices, { lang: utterance.lang, gender: options.gender, accent: options.accent });
+    if (voice) utterance.voice = voice;
+    synth.speak(utterance);
+  });
+  if (!begun) {
+    stopWaiting = () => {
+      cancel();
+      finish();
+    };
+  }
 }
 
 export function stopSpeaking(): void {
   const current = reading;
   reading = null;
   current?.stop();
+  const waiting = stopWaiting;
+  stopWaiting = null;
+  waiting?.();
   if (canReadAloud()) window.speechSynthesis.cancel();
 }

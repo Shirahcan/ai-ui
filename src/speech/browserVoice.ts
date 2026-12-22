@@ -58,3 +58,59 @@ export function pickBrowserVoice(voices: SpeechSynthesisVoice[], wish: BrowserVo
 
   return [...sameLanguage].sort((a, b) => score(b) - score(a))[0];
 }
+
+/** How long a reading waits for the device's voices when the browser has none to give yet. */
+export const BROWSER_VOICES_WAIT_MS = 1000;
+
+/** A device that gave no voices in that time is not waited for again: it reads in its default voice, at once. */
+let deviceHasNoVoices = false;
+
+function currentVoices(): SpeechSynthesisVoice[] {
+  return typeof window !== 'undefined' && 'speechSynthesis' in window ? window.speechSynthesis.getVoices() : [];
+}
+
+/**
+ * Ask the browser for its voices before anybody presses the speaker (1.176).
+ *
+ * ⚠ CHROME ANSWERS THE FIRST `getVoices()` ON A PAGE WITH AN EMPTY LIST and only then starts loading them (measured
+ * on MployNow's production, 2026-12-22: 0, then 3 a moment later). Asked for the first time at the press, there was
+ * nothing to pick from, and a female assistant read in the device's default, a male voice on Windows.
+ */
+export function warmBrowserVoices(): void {
+  currentVoices();
+}
+
+/**
+ * Call `use` with the device's voices: at once when they are there, else when `voiceschanged` brings them, else with
+ * an empty list after {@link BROWSER_VOICES_WAIT_MS}. Returns a cancel, after which `use` is never called.
+ */
+export function withBrowserVoices(use: (voices: SpeechSynthesisVoice[]) => void): () => void {
+  const voices = currentVoices();
+  const synth = window.speechSynthesis;
+  // Some browsers' `speechSynthesis` has no events to wait for.
+  if (voices.length > 0 || deviceHasNoVoices || typeof synth.addEventListener !== 'function') {
+    use(voices);
+
+    return () => undefined;
+  }
+
+  const stopWaiting = () => {
+    window.clearTimeout(timer);
+    synth.removeEventListener('voiceschanged', onChange);
+  };
+  const onChange = () => {
+    const loaded = synth.getVoices();
+    if (loaded.length === 0) return;
+    stopWaiting();
+    use(loaded);
+  };
+  const timer = window.setTimeout(() => {
+    stopWaiting();
+    const late = synth.getVoices();
+    deviceHasNoVoices = late.length === 0;
+    use(late);
+  }, BROWSER_VOICES_WAIT_MS);
+  synth.addEventListener('voiceschanged', onChange);
+
+  return stopWaiting;
+}
