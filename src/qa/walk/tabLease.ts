@@ -78,7 +78,28 @@ export const TAB_GONE_MS = 45_000;
  * an idle second tab of the same browser took the `as` step and switched person under it).
  */
 export function tabAlive(now: number = Date.now()): void {
-  write(ALIVE(walkTabId()), { tab: walkTabId(), at: now });
+  const mine = ALIVE(walkTabId());
+  if (read(mine) === null) sweepGone(now);
+  write(mine, { tab: walkTabId(), at: now });
+}
+
+/** How long a mark is kept after its last beat: far past any claim, so only tabs and walks long over are dropped. */
+const KEEP_MARKS_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Drop the marks of tabs and walks from other days, once per tab, on its first beat. Nothing did, so a browser kept one
+ * for every tab it ever opened (a tester's held about 150 on 2026-12-22).
+ */
+function sweepGone(now: number): void {
+  try {
+    const marks = Object.keys(window.localStorage).filter((k) => k.startsWith(ALIVE('')) || k.startsWith(LEASE('')));
+    for (const key of marks) {
+      const mark = read(key);
+      if (mark !== null && now - mark.at > KEEP_MARKS_MS) window.localStorage.removeItem(key);
+    }
+  } catch {
+    // Storage blocked: nothing was kept either.
+  }
 }
 
 function stillOpen(tab: string, now: number): boolean {

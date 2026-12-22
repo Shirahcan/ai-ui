@@ -70,6 +70,18 @@ describe('walk tab lease (owner 2026-12-16: one tab drives a walk)', () => {
     expect(asOtherTab(() => driveWalkHere('w5', 1000 + LEASE_STALE_MS + 5))).toBe(false);
   });
 
+  it("a new tab drops the marks tabs and walks left on other days, and keeps today's", () => {
+    const day = 24 * 60 * 60 * 1000;
+    asOtherTab(() => tabAlive(1000));
+    asOtherTab(() => driveWalkHere('old', 1000));
+    localStorage.setItem('qa-walk-tab-alive:today', JSON.stringify({ tab: 'today', at: day }));
+    localStorage.setItem('something-else', 'kept');
+
+    tabAlive(day + 2000);
+
+    expect(Object.keys(localStorage).sort()).toEqual(['qa-walk-tab-alive:today', `qa-walk-tab-alive:${walkTabId()}`, 'something-else'].sort());
+  });
+
   it('moves the walk on "Run it here", and frees it when it ends', () => {
     expect(asOtherTab(() => driveWalkHere('w3'))).toBe(true);
     takeWalkHere('w3');
