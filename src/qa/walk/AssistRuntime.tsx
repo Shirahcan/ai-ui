@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { highlight } from './demo';
 import { FloatingPanel } from '../../components/FloatingPanel';
 import { runTabStep } from './runner';
+import { keepOutOf } from './targets';
 import type { Walk, WalkAdapter, WalkTarget } from './types';
 import { ASSIST_OPEN, type AssistAdapter, type AssistRun, type AssistStep, type AssistSummary } from './assist';
 
@@ -11,7 +12,12 @@ export interface AssistRuntimeProps {
   pollMs?: number;
   /** How long requests stay marked after a step acts (a click's request may start a moment later). */
   settleMs?: number;
+  /** The host's own assistant panels (a CSS selector): never acted in while a run is open. */
+  keepOut?: string;
 }
+
+/** Drawn by this package: its bars, cards and the assistant's floating parts. */
+const OWN_PARTS = '[data-assist-bar], [data-porter-chrome]';
 
 type Phase = 'idle' | 'acting' | 'asking' | 'yours' | 'upload' | 'expired' | 'paused' | 'ended';
 
@@ -34,7 +40,7 @@ function Says({ text }: { text: string }) {
  * person presses themselves is ringed and the run ends there; a button the page does not draw stops the run. Every end
  * shows what was done and what was not.
  */
-export function AssistRuntime({ adapter, pollMs = 1500, settleMs = 1500 }: AssistRuntimeProps) {
+export function AssistRuntime({ adapter, pollMs = 1500, settleMs = 1500, keepOut }: AssistRuntimeProps) {
   const [run, setRun] = useState<AssistRun | null>(null);
   const [phase, setPhase] = useState<Phase>('idle');
   const [summary, setSummary] = useState<AssistSummary | null>(null);
@@ -48,6 +54,7 @@ export function AssistRuntime({ adapter, pollMs = 1500, settleMs = 1500 }: Assis
     setRun(ended.run);
     setSummary(ended.summary);
     setPhase('ended');
+    keepOutOf(null);
   }, []);
 
   const tick = useCallback(async () => {
@@ -55,7 +62,9 @@ export function AssistRuntime({ adapter, pollMs = 1500, settleMs = 1500 }: Assis
     busy.current = true;
     try {
       let current = await adapter.live();
-      if (!current || !ASSIST_OPEN.includes(current.status)) {
+      const open = current !== null && ASSIST_OPEN.includes(current.status);
+      keepOutOf(open ? (keepOut ? `${OWN_PARTS}, ${keepOut}` : OWN_PARTS) : null);
+      if (!current || !open) {
         setPhase((p) => (p === 'ended' ? p : 'idle'));
         return;
       }
@@ -112,7 +121,9 @@ export function AssistRuntime({ adapter, pollMs = 1500, settleMs = 1500 }: Assis
     } finally {
       busy.current = false;
     }
-  }, [adapter, end, settleMs]);
+  }, [adapter, end, settleMs, keepOut]);
+
+  useEffect(() => () => keepOutOf(null), []);
 
   useEffect(() => {
     alive.current = true;

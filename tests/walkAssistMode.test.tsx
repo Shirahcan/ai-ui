@@ -2,6 +2,7 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AssistRuntime } from '../src/qa/walk/AssistRuntime';
+import { find } from '../src/qa/walk/targets';
 import type { AssistAdapter, AssistOutcome, AssistRun, AssistStep } from '../src/qa/walk/assist';
 
 afterEach(() => {
@@ -47,6 +48,21 @@ describe('AssistRuntime', () => {
     };
     return { adapter, records, marks, payClicks };
   }
+
+  it('types into the page, never into the assistant card that asked for the same detail, and knows a field by its hint', async () => {
+    const { adapter, records } = harness([step(0, 'type', { target: ['textbox', 'Street address'], value: '18 Maple Avenue' })]);
+    // Portify 2026-12-22: the open chat holds the card's own "New street address"; the page's field is labelled otherwise.
+    document.querySelector('main')!.insertAdjacentHTML('beforeend', '<label for="a1">Address Line 1</label><input id="a1" placeholder="Street address">');
+    document.body.insertAdjacentHTML('afterbegin', '<aside data-host-panel=""><label for="c1">New street address</label><input id="c1"></aside>');
+    await act(async () => {
+      render(<AssistRuntime adapter={adapter} pollMs={30} settleMs={5} keepOut="[data-host-panel]" />);
+    });
+    await waitFor(() => expect(records).toContainEqual([0, 'done']));
+    expect((document.getElementById('a1') as HTMLInputElement).value).toBe('18 Maple Avenue');
+    expect((document.getElementById('c1') as HTMLInputElement).value).toBe('');
+    // Once it is over, a walk may look in the panel again.
+    expect(find('textbox', 'New street address')).toBe(document.getElementById('c1'));
+  });
 
   it('waits for Do it before a write, marks its requests, and leaves a never step to the person', async () => {
     const { adapter, records, marks, payClicks } = harness([

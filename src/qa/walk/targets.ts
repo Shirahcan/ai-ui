@@ -87,19 +87,32 @@ export function nameOf(el: Element): string {
   return el.getAttribute('title') ?? '';
 }
 
+/** What is never looked in: the walk's own card and bar, plus what an open assist adds (the assistant's own panel). */
+const WALK_CHROME = '[data-walk-overlay]';
+let offLimits = WALK_CHROME;
+
+/**
+ * While an assist acts in a person's tab, the assistant's own panels are not the page (Portify 2026-12-22: the card that
+ * asked for a "New street address" was filled instead of the page's own field, and the address was about to be saved
+ * without it). Null puts it back. A WALK keeps looking there: many of them test the assistant's panel itself.
+ */
+export function keepOutOf(selector: string | null): void {
+  offLimits = selector ? `${WALK_CHROME}, ${selector}` : WALK_CHROME;
+}
+
 /** Every element announced as this role inside `root` (shown or not), never the walk's own chrome. */
 export function candidates(role: string, root: ParentNode): Element[] {
   if (role === 'text') {
     // The deepest visible elements whose own words carry the name.
     return Array.from(root.querySelectorAll('body *')).filter(
       (el) => !['SCRIPT', 'STYLE', 'NOSCRIPT'].includes(el.tagName) && Array.from(el.children).every((c) => !norm(c.textContent))
-        && !el.closest('[data-walk-overlay]'),
+        && !el.closest(offLimits),
     );
   }
   const selector = IMPLICIT[role] ?? `[role=${role}]`;
   // Never the walk's own card or bar (2026-12-07: a guided run's card has a "Comments" box of its own, which a step
   // naming the page's "Comments" field must not fill).
-  return Array.from(root.querySelectorAll(selector)).filter((el) => !el.closest('[data-walk-overlay]'));
+  return Array.from(root.querySelectorAll(selector)).filter((el) => !el.closest(offLimits));
 }
 
 /** Switched off for a person: the same test the click action makes before it refuses a control. */
@@ -131,14 +144,23 @@ export function find(role: string, name: string, root: ParentNode = document): E
   // Words split across inline tags (2026-12-05: `<h1>Support for hiring <span>international talent.</span></h1>` was
   // read whole, but no single leaf holds the phrase): an element with words of its own beside its children, matched on
   // all its words. A wrapper with no words of its own never matches, so a section is not taken for its sentence.
-  const el = found ?? (role === 'text' ? pick(mixedText(root)) : null);
+  const el = found ?? (role === 'text' ? pick(mixedText(root)) : null) ?? (role === 'textbox' ? byHint(want, root) : null);
   return el ? boxed(el) : null;
+}
+
+/**
+ * A field nothing is NAMED like, by the words shown inside it (Portify 2026-12-22: "Street address" is the hint in a field
+ * labelled "Address Line 1"). Last, and only the whole hint: a name always wins.
+ */
+function byHint(want: string, root: ParentNode): Element | null {
+  const hinted = candidates('textbox', root).filter((el) => visible(el) && norm(el.getAttribute('placeholder')) === want);
+  return hinted.find((el) => !isDisabled(el)) ?? hinted[0] ?? null;
 }
 
 /** Elements holding words of their own next to child elements, deepest first. */
 function mixedText(root: ParentNode): Element[] {
   return Array.from(root.querySelectorAll('body *'))
-    .filter((el) => !['SCRIPT', 'STYLE', 'NOSCRIPT'].includes(el.tagName) && el.children.length > 0 && !el.closest('[data-walk-overlay]')
+    .filter((el) => !['SCRIPT', 'STYLE', 'NOSCRIPT'].includes(el.tagName) && el.children.length > 0 && !el.closest(offLimits)
       && Array.from(el.childNodes).some((c) => c.nodeType === Node.TEXT_NODE && norm(c.textContent) !== ''))
     .reverse();
 }
