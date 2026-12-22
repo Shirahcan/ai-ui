@@ -22,17 +22,22 @@ const LAUNCHER_CORNER: Record<AssistantCorner, string> = {
  * The panel clears the stack. Alone, the launcher is the 1.25rem inset + the 4rem button + a 1.25rem gap =
  * 6.5rem; with one button stacked above it (3rem + a 0.5rem gap) it is 10rem, Porter's offset since the
  * report button moved above the chat button. Static strings, so every product's Tailwind sees them.
+ *
+ * Short of room (1.180.0): a tall bar lifts the dock (`--floating-dock-offset`), and in a short window what was left
+ * above it was a strip too small to read. From `md` up the panel keeps 24rem: it stops rising where that much still
+ * fits under the top edge, and once it no longer clears the stack it stands BESIDE it (the 5rem), never under it.
+ * `* 1000` makes that step all or nothing. Narrower than `md` there is no room beside, so nothing changes there.
  */
 const PANEL_CORNER: Record<'single' | 'stacked', Record<AssistantCorner, string>> = {
   single: {
-    br: 'bottom-[calc(6.5rem+var(--floating-dock-offset,0px))] right-5',
-    bl: 'bottom-[calc(6.5rem+var(--floating-dock-offset,0px))] left-5',
+    br: 'md:[--ai-panel-min:24rem] bottom-[min(6.5rem_+_var(--floating-dock-offset,0px),100dvh_-_1.25rem_-_min(var(--ai-panel-min,0px),100dvh_-_2.5rem))] right-[calc(1.25rem_+_clamp(0px,(6.5rem_+_var(--floating-dock-offset,0px)_-_100dvh_+_1.25rem_+_min(var(--ai-panel-min,0px),100dvh_-_2.5rem))_*_1000,5rem))]',
+    bl: 'md:[--ai-panel-min:24rem] bottom-[min(6.5rem_+_var(--floating-dock-offset,0px),100dvh_-_1.25rem_-_min(var(--ai-panel-min,0px),100dvh_-_2.5rem))] left-[calc(1.25rem_+_clamp(0px,(6.5rem_+_var(--floating-dock-offset,0px)_-_100dvh_+_1.25rem_+_min(var(--ai-panel-min,0px),100dvh_-_2.5rem))_*_1000,5rem))]',
     tr: 'top-28 right-5',
     tl: 'top-28 left-5',
   },
   stacked: {
-    br: 'bottom-[calc(10rem+var(--floating-dock-offset,0px))] right-5',
-    bl: 'bottom-[calc(10rem+var(--floating-dock-offset,0px))] left-5',
+    br: 'md:[--ai-panel-min:24rem] bottom-[min(10rem_+_var(--floating-dock-offset,0px),100dvh_-_1.25rem_-_min(var(--ai-panel-min,0px),100dvh_-_2.5rem))] right-[calc(1.25rem_+_clamp(0px,(10rem_+_var(--floating-dock-offset,0px)_-_100dvh_+_1.25rem_+_min(var(--ai-panel-min,0px),100dvh_-_2.5rem))_*_1000,5rem))]',
+    bl: 'md:[--ai-panel-min:24rem] bottom-[min(10rem_+_var(--floating-dock-offset,0px),100dvh_-_1.25rem_-_min(var(--ai-panel-min,0px),100dvh_-_2.5rem))] left-[calc(1.25rem_+_clamp(0px,(10rem_+_var(--floating-dock-offset,0px)_-_100dvh_+_1.25rem_+_min(var(--ai-panel-min,0px),100dvh_-_2.5rem))_*_1000,5rem))]',
     tr: 'top-40 right-5',
     tl: 'top-40 left-5',
   },

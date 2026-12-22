@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AssistantDock } from '../src';
+import { ASSISTANT_PANEL_SIZE, AssistantDock } from '../src';
 
 const theme = { surface: '#fff', fg: '#111', muted: '#666', border: '#ddd', accent: '#6f6df3', accentFg: '#fff' };
 
@@ -44,12 +44,18 @@ describe('AssistantDock', () => {
 
   it('anchors the panel bottom-right, clearing the launcher alone or a taller stack', () => {
     const alone = dock();
-    expect(alone.placements.at(-1)).toContain('bottom-[calc(6.5rem');
-    expect(alone.placements.at(-1)).toContain('right-5');
+    expect(alone.placements.at(-1)).toContain('bottom-[min(6.5rem');
+    expect(alone.placements.at(-1)).toContain('right-[calc(1.25rem');
 
     const withReport = dock({ stack: () => <button type="button">Report an issue</button> });
-    expect(withReport.placements.at(-1)).toContain('bottom-[calc(10rem');
+    expect(withReport.placements.at(-1)).toContain('bottom-[min(10rem');
     expect(screen.getByText('Report an issue')).toBeTruthy();
+  });
+
+  it('keeps a readable panel over a tall bar in a short window, on a wide screen only', () => {
+    // jsdom lays nothing out: what holds the rule is the minimum, asked for from md up, and the height that reads it.
+    expect(dock().placements.at(-1)).toMatch(/(^| )md:\[--ai-panel-min:24rem\]/);
+    expect(ASSISTANT_PANEL_SIZE.maxHeight).toContain('min(var(--ai-panel-min, 0px), 100dvh - 2.5rem)');
   });
 
   it('a tap toggles; a drag snaps to the corner it is dropped in, remembers it, and does not toggle', () => {

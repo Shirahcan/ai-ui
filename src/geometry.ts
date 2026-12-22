@@ -123,11 +123,16 @@ export const ASSISTANT_GEOMETRY = {
  * ⚠ `--floating-dock-offset` IS READ, NOT ASSUMED. A product that lifts its
  * floating controls (a cookie bar, a sticky footer) sets that variable, and the
  * panel's maximum height has to come down by the same amount or it runs off the top.
+ *
+ * ⚠ BUT NOT BELOW `--ai-panel-min` (1.180.0). With a tall bar in a short window (a message box, 640px) that sum left
+ * a 150px strip: a header and nothing to read. AssistantDock sets the minimum on a wide window and moves the panel
+ * to make the room; without it the minimum is zero and the sum stands.
  */
 export const ASSISTANT_PANEL_SIZE = {
   width: '34rem',
   height: '40rem',
   maxWidth: 'calc(100vw - 2.5rem)',
-  maxHeight: 'calc(100dvh - 12rem - var(--floating-dock-offset, 0px))',
+  maxHeight:
+    'max(100dvh - 12rem - var(--floating-dock-offset, 0px), min(var(--ai-panel-min, 0px), 100dvh - 2.5rem))',
   borderRadius: '1.75rem',
 } as const;
