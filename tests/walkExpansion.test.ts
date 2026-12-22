@@ -205,10 +205,11 @@ describe('the page is healthy, quick and steady (qa-kit 0.51.0)', () => {
     document.body.innerHTML = `
       <main><p id="content">Text</p></main>
       <div data-walk-overlay><p id="card">Step 3</p></div>
+      <div style="position: sticky; top: 64px"><div data-console-box><p id="console">Test console</p></div></div>
       <div style="position: fixed; bottom: 20px"><button id="dock">Porter</button></div>`;
     const rect = (w: number, h: number) => ({ x: 0, y: 0, width: w, height: h }) as DOMRectReadOnly;
     const src = (id: string | null, w: number, h: number) => ({ node: id ? document.getElementById(id) : null, previousRect: rect(w, h), currentRect: rect(w, h) });
-    expect(shiftFloatingShare([src('card', 400, 400), src('dock', 60, 60)])).toBe(1);
+    expect(shiftFloatingShare([src('card', 400, 400), src('dock', 60, 60), src('console', 390, 40)])).toBe(1);
     expect(shiftFloatingShare([src('dock', 30, 10), src('content', 10, 10)])).toBe(0.75);
     expect(shiftFloatingShare([src(null, 100, 100)])).toBe(0);
     expect(shiftFloatingShare([])).toBe(0);

@@ -383,7 +383,9 @@ function describeMoved(sources: ShiftSource[] | undefined): string[] {
 function floats(node: Node | null | undefined): boolean {
   let el: Element | null = node ? (node.nodeType === 1 ? (node as Element) : node.parentElement) : null;
   if (!el) return false;
-  if (el.closest('[data-walk-overlay]')) return true;
+  // The test console is drawn over the page in a sticky, zero-height anchor, never `fixed`: a phone's top bar changing
+  // height moved the closed console 40px and scored a steady page 0.314 (Portify 2026-12-22).
+  if (el.closest('[data-walk-overlay], [data-console-box]')) return true;
   for (; el && el !== document.body; el = el.parentElement) {
     if (getComputedStyle(el).position === 'fixed') return true;
   }
