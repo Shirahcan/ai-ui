@@ -1,8 +1,7 @@
 import React from 'react';
 
 /**
- * What is left on screen while the walk card is hidden (owner 2026-12-21: the card starts hidden when any walk is
- * launched). A small pill, so the tester can see a walk is running and bring the card back (Pause, Stop, the verdict)
+ * What is left on screen while the walk card is hidden by Escape. A small pill, so the tester can see a walk is running and bring the card back (Pause, Stop, the verdict)
  * with one click or Escape. Never drawn while a demo records: only the hidden marker stays, for the recorder to read.
  */
 export function WalkCardHiddenPill(p: { kind: 'walk' | 'demo'; phase: string; recording?: boolean; onShow(): void }) {

@@ -97,7 +97,6 @@ describe('guided run support', () => {
       await act(async () => {
         render(<GuidedCard walk={walkWith()} adapter={adapter('maria@example.com')} title="t" onEnded={vi.fn()} />);
       });
-      fireEvent.click(screen.getByRole('button', { name: /^1\. As Maria/ }));
       await act(async () => {
         fireEvent.click(screen.getByRole('button', { name: 'Use' }));
       });
@@ -111,25 +110,39 @@ describe('guided run support', () => {
     await act(async () => {
       render(<GuidedCard walk={walkWith()} adapter={adapter('maria@example.com')} title="t" onEnded={vi.fn()} />);
     });
-    fireEvent.click(screen.getByRole('button', { name: /^1\. As Maria/ }));
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Use' }));
     });
     expect(screen.getByText(/“Reason” is not on this page yet/)).toBeTruthy();
   });
 
-  it('parts start folded; opening one shows what to do, and the last part carries the check’s expectations to tick', async () => {
+  it('only the part to do now is open; ticking it folds it and opens the next (owner 2026-12-22)', async () => {
+    await act(async () => {
+      render(<GuidedCard walk={walkWith()} adapter={adapter('maria@example.com')} title="t" onEnded={vi.fn()} />);
+    });
+    const fold = (name: RegExp) => screen.getByRole('button', { name }).getAttribute('aria-expanded');
+    expect([fold(/^1\. As Maria/), fold(/^2\. As Ada/)]).toEqual(['true', 'false']);
+
+    // The tester's own fold is kept, until a part is ticked.
+    fireEvent.click(screen.getByRole('button', { name: /^1\. As Maria/ }));
+    expect(fold(/^1\. As Maria/)).toBe('false');
+    fireEvent.click(screen.getByRole('button', { name: /^1\. As Maria/ }));
+
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText('Part 1 done'));
+    });
+    expect([fold(/^1\. As Maria/), fold(/^2\. As Ada/)]).toEqual(['false', 'true']);
+  });
+
+  it('the part to do shows what to do, and the last part carries the check’s expectations to tick', async () => {
     const w = walkWith();
     w.guided!.expect = ['The request is under review'];
     const a = adapter('maria@example.com');
     await act(async () => {
       render(<GuidedCard walk={w} adapter={a} title="t" onEnded={vi.fn()} />);
     });
-    expect(screen.queryByText('Type “Two payments” in “Reason”')).toBeNull();
     expect(screen.queryByText('The request is under review')).toBeNull();
     expect(screen.queryByText(/^What you should see/)).toBeNull();
-
-    fireEvent.click(screen.getByRole('button', { name: /^1\. As Maria/ }));
     expect(screen.getByText('Type “Two payments” in “Reason”')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /^2\. As Ada/ }));

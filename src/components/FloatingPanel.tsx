@@ -15,6 +15,7 @@
  * The grip and fold controls are chrome (`data-porter-chrome`): a walk never acts on them and a recording leaves them out.
  */
 import * as React from 'react';
+import { useWorksOverDialogs } from './useWorksOverDialogs';
 
 export type FloatingAnchor = 'bottom-left' | 'bottom-center';
 
@@ -149,6 +150,7 @@ export function FloatingPanel({
   const viewport = React.useSyncExternalStore(subscribeResize, viewportSnapshot, serverSnapshot);
   const [vw, vh] = viewport.split('x').map(Number) as [number, number];
   const boxRef = React.useRef<HTMLDivElement | null>(null);
+  useWorksOverDialogs(boxRef);
   const drag = React.useRef<{ pointerId: number; dx: number; dyBottom: number; width: number; height: number; moved: boolean; startX: number; startY: number } | null>(null);
   const dragged = React.useRef<FloatingSpot | null>(null);
   const [dragging, setDragging] = React.useState(false);
@@ -219,11 +221,13 @@ export function FloatingPanel({
   // A kept spot is clamped to THIS window (it may be smaller than the one it was kept in).
   const shown = spot ? clampSpot(spot, { width: vw, height: vh }) : null;
   const where = shown ? '' : ANCHOR_CLASS[anchor];
-  const style: React.CSSProperties | undefined = shown
+  // `pointerEvents: auto` always: an open modal switches presses off for all of <body>, and one on the card fell through
+  // it onto the modal's backdrop, closing the modal (see useWorksOverDialogs).
+  const style: React.CSSProperties = shown
     ? // ⚠ dvh, never vh (owner 2026-12-08, a phone): 100vh is the screen with the browser's bars HIDDEN, so with them
       // showing a bottom-pinned card ran off the top and took its fold control with it. dvh is the screen as seen.
-      { left: shown.left, bottom: shown.bottom, maxHeight: `calc(100dvh - ${shown.bottom}px - 1rem)` }
-    : undefined;
+      { pointerEvents: 'auto', left: shown.left, bottom: shown.bottom, maxHeight: `calc(100dvh - ${shown.bottom}px - 1rem)` }
+    : { pointerEvents: 'auto' };
 
   const grip = (
     <button

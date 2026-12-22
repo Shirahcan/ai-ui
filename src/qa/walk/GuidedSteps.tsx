@@ -7,9 +7,10 @@ import type { GuideItem, GuideLine, GuidePerson, GuideServerResult } from './typ
 
 /**
  * The guided run's checklist (owner 2026-12-07): one part per person and page, from the walk's own steps. Each part
- * folds (closed at first) and holds what to DO and what to EXPECT once it is done; the check's own "What you should
- * see" list is the last part's expectation, ticked as the tester sees each one. The part right after the last completed
- * one offers "Jump to" (it switches person first when the tab is someone else) and says whether the tab is on its page.
+ * folds (only the one to do now is open; ticking it folds it and opens the next) and holds what to DO and what to
+ * EXPECT once it is done; the check's own "What you should see" list is the last part's expectation, ticked as the
+ * tester sees each one. The part right after the last completed one offers "Jump to" (it switches person first when the
+ * tab is someone else) and says whether the tab is on its page.
  * A value to enter has Copy and Use on a row of their own (Use fills it into its field on the page, as a walk does); an
  * upload has Use with the run's test file.
  */
@@ -41,7 +42,9 @@ export function GuidedSteps({ items, people, me, done, files, canJump, outcome, 
 }) {
   // The address changes without a React render here (the product's router), so look at it every second.
   const [path, setPath] = useState(() => (typeof window === 'undefined' ? '' : window.location.pathname));
-  const [open, setOpen] = useState<number[]>([]);
+  // The part to do now is open by itself and every other is folded (owner 2026-12-22); a part the tester opened or
+  // folded keeps their choice until a part is ticked.
+  const [chosen, setChosen] = useState<Record<number, boolean>>({});
   useEffect(() => {
     const t = window.setInterval(() => {
       learnLanding();
@@ -94,7 +97,6 @@ export function GuidedSteps({ items, people, me, done, files, canJump, outcome, 
     }
   };
 
-  const toggleOpen = (i: number) => setOpen((o) => (o.includes(i) ? o.filter((x) => x !== i) : [...o, i]));
   const small = 'whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-[#4361EE]';
   // A page shown without its query string: the ids in it mean nothing to a tester.
   const shown = (p: string) => p.split('?')[0];
@@ -122,7 +124,7 @@ export function GuidedSteps({ items, people, me, done, files, canJump, outcome, 
           }
           const isDone = done.includes(i);
           const isNext = i === next;
-          const isOpen = open.includes(i);
+          const isOpen = chosen[i] ?? isNext;
           const switchFirst = item.person !== null && !samePerson(item.person, me);
           const here = item.path !== null && onPage(item.path) && path !== '';
           const doLines = item.lines.filter((l) => l.kind !== 'see');
@@ -136,7 +138,10 @@ export function GuidedSteps({ items, people, me, done, files, canJump, outcome, 
                   type="checkbox"
                   aria-label={`Part ${i + 1} done`}
                   checked={isDone}
-                  onChange={(e) => onToggle(i, e.target.checked)}
+                  onChange={(e) => {
+                    setChosen({});
+                    onToggle(i, e.target.checked);
+                  }}
                   className="mt-0.5 outline-none focus-visible:ring-2 focus-visible:ring-[#4361EE]"
                 />
                 <div className="min-w-0 flex-1">
@@ -144,7 +149,7 @@ export function GuidedSteps({ items, people, me, done, files, canJump, outcome, 
                     type="button"
                     aria-expanded={isOpen}
                     aria-controls={bodyId}
-                    onClick={() => toggleOpen(i)}
+                    onClick={() => setChosen((c) => ({ ...c, [i]: !isOpen }))}
                     className="flex w-full items-start gap-1 text-left text-xs font-medium text-slate-900 outline-none focus-visible:ring-2 focus-visible:ring-[#4361EE]"
                   >
                     <span aria-hidden="true" className={`mt-px inline-block text-slate-400 transition-transform ${isOpen ? 'rotate-90' : ''}`}>›</span>

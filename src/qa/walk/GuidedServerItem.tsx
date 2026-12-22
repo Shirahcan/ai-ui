@@ -14,11 +14,11 @@ export function GuidedServerItem({ index, item, result, running, isNext, onRun }
   isNext: boolean;
   onRun: ((index: number) => void) | null;
 }) {
-  // Folds like every other part (Portify owner 2026-12-10), closed at first; it opens by itself while it runs and when
-  // a line failed, so a failure is never hidden behind a fold.
+  // Folds like every other part (Portify owner 2026-12-10): open by itself when it is the one to do now (2026-12-22),
+  // while it runs, and when a line failed, so a failure is never hidden behind a fold.
   const [chosen, setChosen] = useState<boolean | null>(null);
   const failed = result?.state === 'failed';
-  const isOpen = chosen ?? (running || failed);
+  const isOpen = chosen ?? (running || failed || (isNext && !result));
   const bodyId = `guided-server-part-${index}`;
   const border = failed ? 'border-red-200 bg-red-50/70' : result ? 'border-emerald-200 bg-emerald-50/60' : isNext ? 'border-[#4361EE]/40 bg-[#4361EE]/5' : 'border-slate-200 bg-white/70';
   const mark = (status: string | undefined) => (status === 'passed' ? '✓' : status === 'failed' ? '✕' : status === 'not_run' ? '–' : '•');
