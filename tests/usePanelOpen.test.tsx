@@ -68,6 +68,34 @@ describe('usePanelOpen', () => {
     expect(result.current[0]).toBe(true);
   });
 
+  it('a click made while the saved state is still loading stands', async () => {
+    const sync = fakeSync(true);
+    let answer: (open: boolean) => void = () => undefined;
+    sync.load = vi.fn(() => new Promise<boolean | null>((resolve) => { answer = resolve; }));
+    window.localStorage.setItem('p.open.alice', '1');
+    const { result } = renderHook(() => usePanelOpen({ deviceKey: 'p.open', accountId: 'alice', sync }));
+
+    act(() => result.current[1](false));
+    await act(async () => answer(true));
+
+    expect(result.current[0]).toBe(false);
+    expect(window.localStorage.getItem('p.open.alice')).toBeNull();
+  });
+
+  it('a click made before there is a store is saved once there is, instead of being overwritten', async () => {
+    const sync = fakeSync(false);
+    const { result, rerender } = renderHook(
+      ({ store }: { store: PanelOpenSync | null }) => usePanelOpen({ deviceKey: 'p.open', accountId: 'alice', sync: store }),
+      { initialProps: { store: null as PanelOpenSync | null } },
+    );
+    act(() => result.current[1](true));
+    await act(async () => rerender({ store: sync }));
+
+    expect(sync.save).toHaveBeenCalledWith(true, expect.any(String));
+    expect(sync.load).not.toHaveBeenCalled();
+    expect(result.current[0]).toBe(true);
+  });
+
   it('a guest never calls the account store', () => {
     const sync = fakeSync(true);
     renderHook(() => usePanelOpen({ deviceKey: 'p.open', accountId: null, sync }));

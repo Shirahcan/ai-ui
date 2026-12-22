@@ -84,15 +84,27 @@ export function usePanelOpen({ deviceKey, accountId, sync }: PanelOpenOptions): 
 
   // Each account (and the guest) starts from its own copy, then its own saved state. Syncing with storage and the
   // product's store is what an effect is for.
+  //
+  // ⚠ THE PERSON'S OWN CLICK WINS OVER A LATE ANSWER (1.174.0). The saved state can arrive seconds after the page (a slow
+  // API, or a product whose switch for the sync loads late). It used to be applied whenever it came, so a panel the
+  // person had just closed opened again by itself. Now any change made meanwhile stands, and one made before there was
+  // a store to save it in is saved once there is.
   const hasSync = Boolean(sync);
+  const changes = useRef(0);
+  const unsaved = useRef<{ key: string; open: boolean } | null>(null);
   useEffect(() => {
     let live = true;
     // The device copy is an external store read after mount; reading it during render would mismatch the server HTML.
     setState({ key, open: read(key) });
     const store = accountId ? syncRef.current : null;
-    if (store) {
+    const waiting = unsaved.current?.key === key ? unsaved.current : null;
+    if (store && waiting) {
+      unsaved.current = null;
+      store.save(waiting.open, origin).catch(() => undefined);
+    } else if (store) {
+      const before = changes.current;
       store.load().then((open) => {
-        if (!live || open === null || open === undefined) return;
+        if (!live || open === null || open === undefined || changes.current !== before) return;
         write(key, open);
         setState({ key, open });
       }).catch(() => undefined);
@@ -101,7 +113,7 @@ export function usePanelOpen({ deviceKey, accountId, sync }: PanelOpenOptions): 
     return () => {
       live = false;
     };
-  }, [key, accountId, hasSync]);
+  }, [key, accountId, hasSync, origin]);
 
   // Other sessions of this account (the push) and other tabs on this device (the storage event).
   useEffect(() => {
@@ -109,6 +121,7 @@ export function usePanelOpen({ deviceKey, accountId, sync }: PanelOpenOptions): 
     const unsubscribe = store
       ? store.subscribe((open, from) => {
         if (from !== null && from === origin) return;
+        changes.current += 1;
         write(key, open);
         setState({ key, open });
       })
@@ -125,9 +138,11 @@ export function usePanelOpen({ deviceKey, accountId, sync }: PanelOpenOptions): 
   }, [key, accountId, sync, origin]);
 
   const setOpen = useCallback((open: boolean) => {
+    changes.current += 1;
     setState({ key, open });
     write(key, open);
     const store = accountId ? syncRef.current : null;
+    unsaved.current = accountId && !store ? { key, open } : null;
     store?.save(open, origin).catch(() => undefined);
   }, [key, accountId, origin]);
 
