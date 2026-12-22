@@ -27,6 +27,9 @@ export type { AssistantStreamOptions } from './useAssistantStream';
 export { useTurnCancel } from './useTurnCancel';
 export type { TurnCancel, TurnCancelOptions } from './useTurnCancel';
 
+export { usePanelOpen, panelOpenKey } from './usePanelOpen';
+export type { PanelOpenOptions, PanelOpenSync } from './usePanelOpen';
+
 export { useAutoscroll } from './useAutoscroll';
 export type { Autoscroll, AutoscrollOptions } from './useAutoscroll';
 
