@@ -50,6 +50,18 @@ describe('expect says in a browser walk (Portify byo.money, 2026-12-14)', () => 
     expect(textOf(out)).not.toContain('Porter is walking');
   });
 
+  it('reads the page, not the pill left while the walk card is hidden (Portify guided intake, 2026-12-22)', () => {
+    document.body.innerHTML = `
+      <main><p>Porter Recommends</p><p>Study permit</p></main>
+      <button data-porter-chrome="" data-walk-card-pill="">Walk running: show the card</button>`;
+
+    const out = readSays({ what: 'says', claim: 'x' }, null);
+
+    expect(out.evidence?.read).toBe('page');
+    expect(textOf(out)).toContain('Study permit');
+    expect(textOf(out)).not.toContain('show the card');
+  });
+
   it('sends nothing for a step that judges the server\'s own record', () => {
     document.body.innerHTML = `<div role="dialog" aria-label="Porter"><p>Hello.</p></div>`;
 

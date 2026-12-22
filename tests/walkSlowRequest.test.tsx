@@ -8,8 +8,8 @@ window.fetch = (() => respond()) as typeof fetch;
 
 describe('a slow request is never called missing (2026-12-01; plan walk-sync-journal 04b)', () => {
   it('is in the journal from the moment it is sent, and is read once it has answered', async () => {
-    // Answering late (an instalment request that notifies every admin). Settle waits for it; the check reads what the
-    // journal holds.
+    // Answering late (an instalment request that notifies every admin). A check that looks while it is still open waits
+    // for the page to settle and reads it again, never "sent and never answered" (Portify 2026-12-22, a tester's run).
     respond = () => new Promise<Response>((resolve) => setTimeout(() => resolve(new Response('{}', { status: 200 })), 300));
     installCapture('w-slow');
     const since = Date.now();
@@ -17,13 +17,41 @@ describe('a slow request is never called missing (2026-12-01; plan walk-sync-jou
     const args = { what: 'request', method: 'POST', path: '/instalment-unlock-request', status: 200 };
 
     const early = await expectTab(args, { walkId: 'w-slow', since });
-    expect(early.status).toBe('failed');
-    expect(early.error).toContain('was sent and never answered');
+    expect(early.status).toBe('passed');
+    expect(early.evidence).toHaveProperty('page_arrived_ms');
 
     await sent;
     const out = await expectTab(args, { walkId: 'w-slow', since });
     expect(out.status).toBe('passed');
     expect(out.evidence).toMatchObject({ request: 'POST /api/proxy/v1/client/cases/c1/journey/instalment-unlock-request -> 200' });
+  });
+
+  it('waits for a page that is still loading before saying words are missing, and never for a settled one', async () => {
+    respond = () => new Promise<Response>((resolve) => setTimeout(() => {
+      document.body.innerHTML = '<main>The guided questions could not be loaded</main>';
+      resolve(new Response('{}', { status: 200 }));
+    }, 200));
+    installCapture('w-loading');
+    document.body.innerHTML = '<main>Getting ready</main>';
+    void window.fetch('/api/config');
+    const words = { what: 'text', words: 'The guided questions could not be loaded' };
+    expect((await expectTab(words, { walkId: 'w-loading', since: Date.now() })).status).toBe('passed');
+
+    const began = Date.now();
+    expect((await expectTab({ what: 'text', words: 'Not here' }, { walkId: 'w-loading', since: began })).status).toBe('failed');
+    expect(Date.now() - began).toBeLessThan(250);
+    document.body.innerHTML = '';
+  });
+
+  it('a refusal the walk checked on purpose does not make the page unhealthy; any other refusal does', async () => {
+    respond = () => Promise.resolve(new Response('{}', { status: 404 }));
+    installCapture('w-refused');
+    const since = Date.now();
+    await window.fetch('/api/intake/resolve-ref/ZZ');
+    const healthy = { what: 'page_healthy' };
+    expect((await expectTab(healthy, { walkId: 'w-refused', since })).status).toBe('failed');
+    expect((await expectTab({ what: 'request', method: 'GET', path: '/resolve-ref/ZZ', status: 404 }, { walkId: 'w-refused', since })).status).toBe('passed');
+    expect((await expectTab(healthy, { walkId: 'w-refused', since })).status).toBe('passed');
   });
 
   it('matches the request the last action sent, never an earlier one to the same address', async () => {

@@ -121,7 +121,7 @@ export function RegisterNodePanel({ node, renderActions, nameOf = (id) => id, on
               <Progress label={PHASE_LABEL.dev} {...dev} strong />
               {(node.cannot_run ?? 0) > 0 && (
                 <p className="text-xs text-slate-500">
-                  {node.cannot_run} of these {node.cannot_run === 1 ? 'is a kind' : 'are kinds'} Porter cannot run yet: run {node.cannot_run === 1 ? 'it' : 'them'} yourself, or wait for Porter to learn {node.cannot_run === 1 ? 'it' : 'them'}.
+                  {node.cannot_run} of these {node.cannot_run === 1 ? 'is' : 'are'} not ready to test yet: the test is still being written, so there is nothing to do for {node.cannot_run === 1 ? 'it' : 'them'}.
                 </p>
               )}
               {ux.atomics > 0 ? (

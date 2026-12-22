@@ -191,6 +191,16 @@ export function pageSettled(): boolean {
 }
 
 /**
+ * Whether something is still on its way NOW: a request open, code arriving, the app busy, or the page showing that it
+ * loads. A click that opens another page can settle on the OLD page (nothing changes while the new one is fetched) and
+ * the new page then starts its own data requests, so a check read at that moment is read too early (Portify 2026-12-22:
+ * a tester's "Get Matched Now" check failed 3 ms in, on "Getting Porter ready…").
+ */
+export function stillArriving(): boolean {
+  return open('request').length > 0 || codeArriving.size > 0 || !appIdle() || loadingShown() !== null;
+}
+
+/**
  * Waits until the page has taken in what step `step` did, or the bound passes. `step` null waits on EVERY request
  * still open (a page that has just loaded: its own data requests belong to no step).
  */

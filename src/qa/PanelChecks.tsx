@@ -46,8 +46,11 @@ export function PanelChecks({ node, phase, onOpen, renderCheckActions, fetchNode
 
   const parts = children.filter((c) => !isAtomicChild(c));
   const behaviour = children.filter((c) => isAtomicChild(c) && c.group === 'behaviour' && c.spec);
-  const access = children.filter((c) => isAtomicChild(c) && c.group === 'access');
-  const other = children.filter((c) => isAtomicChild(c) && !behaviour.includes(c) && !access.includes(c));
+  // Checks nobody can run yet sit apart, folded, and say so (owner 2026-12-22: testers read "Porter cannot run this
+  // yet" beside a row with no way to test it as something that had not passed, and reported it as a fault).
+  const waiting = children.filter((c) => isAtomicChild(c) && !behaviour.includes(c) && awaitsItsTest(c, phase));
+  const access = children.filter((c) => isAtomicChild(c) && c.group === 'access' && !waiting.includes(c));
+  const other = children.filter((c) => isAtomicChild(c) && !behaviour.includes(c) && !access.includes(c) && !waiting.includes(c));
   const exercised = node.exercised_by ?? [];
 
   return (
@@ -121,7 +124,7 @@ export function PanelChecks({ node, phase, onOpen, renderCheckActions, fetchNode
         </div>
       )}
 
-      {(parts.length > 0 || other.length > 0 || (behaviour.length === 0 && access.length === 0)) && (
+      {(parts.length > 0 || other.length > 0 || (behaviour.length === 0 && access.length === 0 && waiting.length === 0)) && (
         <div>
           <h4 className="text-sm font-semibold text-slate-700">{unit.level === 'unit' ? 'Checks' : 'Inside it'}</h4>
           {children.length === 0 ? (
@@ -174,6 +177,25 @@ export function PanelChecks({ node, phase, onOpen, renderCheckActions, fetchNode
         </details>
       )}
 
+      {waiting.length > 0 && (
+        <details className="group rounded-2xl bg-slate-50/60 px-4 py-2">
+          <summary className="cursor-pointer list-none rounded-lg py-1 text-sm font-semibold text-slate-700 outline-none focus-visible:ring-2 focus-visible:ring-[#4361EE]/40">
+            Not ready to test yet <span className="font-normal text-slate-500">({waiting.length})</span>
+          </summary>
+          <p className="mt-1 text-xs leading-relaxed text-slate-500">
+            The test for {waiting.length === 1 ? 'this one is' : 'these is'} still being written, so there is nothing for you to do here. It is not a fault, and you can leave {waiting.length === 1 ? 'it' : 'them'} out.
+          </p>
+          <ul className="mt-1 divide-y divide-slate-100">
+            {waiting.map((c) => (
+              <li key={c.key} className="flex items-center gap-3 py-2">
+                <CheckRow check={c} phase={phase} />
+                {renderCheckActions?.(c, node)}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
       <div className="flex flex-wrap items-center gap-2">
         <p className="text-xs text-slate-400">Showing {last.children_shown}.</p>
         {canMore && (
@@ -192,6 +214,11 @@ export function PanelChecks({ node, phase, onOpen, renderCheckActions, fetchNode
   );
 }
 
+/** A check with no test written for it: nobody has passed it, no walk of it ever ended, and nothing can run it. */
+function awaitsItsTest(check: Child, phase: RegisterPhase): boolean {
+  return phase === 'dev' && !check.excluded && check.runnable === false && check.tested !== true && !check.last_walk;
+}
+
 /** One plain check: its developer state, and its UI/UX state when a person sees it. The viewer's phase reads first. */
 export function CheckRow({ check, phase }: { check: Child; phase: RegisterPhase }): React.JSX.Element {
   const dev = check.tested === true;
@@ -206,8 +233,8 @@ export function CheckRow({ check, phase }: { check: Child; phase: RegisterPhase 
     ? 'Not tested here'
     : ended
       ? ended.word
-      : phase === 'dev' && !dev && check.runnable === false
-        ? 'Porter cannot run this yet'
+      : awaitsItsTest(check, phase)
+        ? 'Not ready to test yet'
         : state.word;
 
   return (
