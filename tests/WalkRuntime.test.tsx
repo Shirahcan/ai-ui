@@ -96,6 +96,47 @@ describe('WalkRuntime', () => {
     expect(adapter.actAs).not.toHaveBeenCalled();
   });
 
+  it('no-wait takes the next step while this one is still under way (2026-12-22: a sending file\'s Cancel was gone)', async () => {
+    document.body.innerHTML = '<main><button id="send">Send file</button><div id="sending"></div><p id="status"></p></main>';
+    document.getElementById('send')!.addEventListener('click', () => {
+      const box = document.getElementById('sending')!;
+      box.innerHTML = '<div aria-busy="true">Sending</div><button>Cancel upload</button>';
+      const done = setTimeout(() => { box.innerHTML = ''; document.getElementById('status')!.textContent = 'Sent'; }, 4000);
+      box.querySelector('button')!.addEventListener('click', () => {
+        clearTimeout(done);
+        box.innerHTML = '';
+        document.getElementById('status')!.textContent = 'Cancelled';
+      });
+    });
+    vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([{}] as unknown as DOMRectList);
+    let walk: Walk = {
+      id: 'w-no-wait', unit_key: 'validation:x#y', engine: 'tab', status: 'running', cursor: 0,
+      steps: [
+        step(1, 'click', { target: ['button', 'Send file'], no_wait: true, no_highlight: true }),
+        step(2, 'click', { target: ['button', 'Cancel upload'], no_highlight: true }),
+        step(3, 'expect', { what: 'text', words: 'Cancelled' }),
+      ],
+      acting_as: null, error: null, saved: {}, finding_id: null, results: [], started_at: null, ended_at: null,
+    };
+    const records: WalkOutcome[] = [];
+    const adapter: WalkAdapter = {
+      live: vi.fn(async () => ({ walk: walk.status === 'running' ? walk : null, writing: null })),
+      record: vi.fn(async (_id, idx, outcome) => {
+        records.push(outcome);
+        walk = { ...walk, cursor: idx + 1, status: outcome.status === 'failed' ? 'failed' : idx + 1 >= walk.steps.length ? 'passed' : 'running' };
+        return walk;
+      }),
+      stop: vi.fn(), specimen: vi.fn(), navigate: vi.fn(), whoAmI: () => null, actAs: vi.fn(), titleOf: () => 'Cancel an upload',
+    };
+    await act(async () => {
+      render(<WalkRuntime adapter={adapter} pollMs={50} />);
+    });
+    await waitFor(() => expect(records.map((r) => r.status)).toEqual(['passed', 'passed', 'passed']), { timeout: 8000 });
+    expect(records[0].evidence).toMatchObject({ no_wait: true });
+    expect(records[0].evidence).not.toHaveProperty('settled_ms');
+    expect(records[1].evidence).toHaveProperty('settled_ms');
+  }, 12000);
+
   it('says a written walk waits for the person\'s review, not that it could not be written (2026-12-06)', async () => {
     const adapter: WalkAdapter = {
       live: vi.fn(async () => ({ walk: null, writing: { unit_key: 'k', engine: 'api' as const, state: 'review' as const,

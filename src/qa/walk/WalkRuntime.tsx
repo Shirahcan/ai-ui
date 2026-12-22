@@ -523,7 +523,11 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
           // idle, the page still. The next check then reads the page once, never racing the click's effect. Opening a
           // page in the app is an action too: its data arrives after the address changes. So is a wait that ended on a
           // live push: the app re-reads its data when one arrives.
-          if ((ACTIONS.includes(step.verb) || step.verb === 'goto' || step.verb === 'wait_for') && ran.status === 'passed') {
+          // `no-wait` (qa-kit 0.76.0): the walk means to act while this one is still under way (press Cancel on a file
+          // that is sending), so nothing is waited for.
+          if (step.args.no_wait === true && ran.status === 'passed') {
+            ran = { ...ran, evidence: { ...ran.evidence, no_wait: true } };
+          } else if ((ACTIONS.includes(step.verb) || step.verb === 'goto' || step.verb === 'wait_for') && ran.status === 'passed') {
             const settled = await settle(idx);
             ran = settled.settled
               ? { ...ran, evidence: { ...ran.evidence, settled_ms: settled.waited_ms } }
