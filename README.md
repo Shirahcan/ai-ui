@@ -484,6 +484,29 @@ import { RichTextEditor } from '@shirahcan/ai-ui/editor';
   `--ai-editor-fg`, `--ai-editor-muted`, plus `--ai-accent` / `--ai-accent-fg` for the Save link button. Each falls
   back to a finished grey-and-white editor.
 
+## The video player: `@shirahcan/ai-ui/player` (1.178)
+
+One player for every demo, how-to and other video a product shows: play, seek, skip ten seconds, volume, captions with a
+size, speed, full screen, and a keyboard (Space or K, arrows, J / L, M, C, F, 0 to 9). Its own entry, so a client's page
+does not load the walk runner in `/qa`.
+
+```tsx
+import { VideoPlayer } from '@shirahcan/ai-ui/player';
+
+<div style={{ aspectRatio: '1440 / 900' }}>
+  <VideoPlayer src={video.url} label="The how-to video, made on a desktop" captionsVtt={video.captions_vtt}
+    durationHint={video.duration_seconds} errorHint="Reload the page to get a fresh link." />
+</div>
+```
+
+* It fills its parent. Give the parent the shape.
+* ⚠ Pass `durationHint` for anything recorded in a browser: a MediaRecorder WebM does not know its own length.
+* ⚠ The server must answer Range requests, or nobody can seek.
+* Captions, their size, speed and volume are kept per `storageKey` (one per product) for the viewer's next video. Mute
+  is not kept: a video that opens silent looks broken.
+* An iPhone lets only the bare video fill the screen, so full screen there is Apple's player, with its own captions.
+* Colour: `--ai-player-accent`, else `--ai-accent`, else white.
+
 ## Testing
 
 `readSseFrames` and `parseFrame` are exported because the three lessons in them are the
