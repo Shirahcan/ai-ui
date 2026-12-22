@@ -6,5 +6,8 @@
  */
 export { VideoPlayer } from './VideoPlayer';
 export type { VideoPlayerProps } from './VideoPlayer';
+export type { PlayerScene, PlayerSceneClock } from './useProgramme';
+/** For the scene a product draws (here or in a live demo): keeps its CSS animations to the clock it is given. */
+export { useSceneTimeline } from '../scene/useSceneTimeline';
 export type { VideoResolution } from './SettingsPanel';
 export type { CaptionSize, PlayerPreferences } from './preferences';

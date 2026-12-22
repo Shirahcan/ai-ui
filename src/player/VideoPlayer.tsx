@@ -9,7 +9,9 @@ import { SeekBar } from './SeekBar';
 import { SettingsPanel, type VideoResolution } from './SettingsPanel';
 import { useCaptionLines } from './useCaptionLines';
 import { usePlayback } from './usePlayback';
+import { useProgramme, type PlayerScene } from './useProgramme';
 import { useStage } from './useStage';
+import { useLeaving } from '../scene/useLeaving';
 
 export interface VideoPlayerProps {
   src: string;
@@ -32,6 +34,13 @@ export interface VideoPlayerProps {
   /** The `value` of the one on show. */
   resolution?: string;
   onResolution?: (value: string) => void;
+  /**
+   * An opening and an ending the product draws live round the video. They are part of its length and its seek bar, and
+   * never of the file, so they suit any resolution and can change without a new recording. Keep the objects steady
+   * (`useMemo`).
+   */
+  opening?: PlayerScene | null;
+  ending?: PlayerScene | null;
   /** What to try when it does not load, in the product's words: "Reload the page to get a fresh link." */
   errorHint?: string;
   /** Told when it does not load, with the words the viewer sees, so a product can report it its own way. */
@@ -85,10 +94,11 @@ function ControlButton({ label, onClick, pressed, expanded, hint, big, buttonRef
  */
 export function VideoPlayer({
   src, label, captionsVtt, captionsLang = 'en', captionsDefault = true, durationHint, poster, resolutions = [], resolution = '', onResolution,
-  errorHint, onLoadError, storageKey = 'shirahcan.video_player', className = '', style,
+  opening, ending, errorHint, onLoadError, storageKey = 'shirahcan.video_player', className = '', style,
 }: VideoPlayerProps) {
   const root = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
+  const audio = useRef<HTMLAudioElement>(null);
   const track = useRef<HTMLTrackElement>(null);
   const settingsButton = useRef<HTMLButtonElement>(null);
   const pointer = useRef('mouse');
@@ -101,7 +111,10 @@ export function VideoPlayer({
     return plays ? `The video could not load. ${errorHint ?? 'Check your connection and try again.'}` : 'This browser cannot play this video. Try a newer version of it, or another browser.';
   }, [src, errorHint]);
   const failed = useCallback((code: number) => onLoadError?.(words(code)), [onLoadError, words]);
-  const p = usePlayback(video, { src, durationHint, preferences, setPreferences, onError: failed });
+  const p = useProgramme(usePlayback(video, { src, durationHint, preferences, setPreferences, onError: failed }), video, audio, { src, opening, ending, rate: preferences.rate });
+  // The poster stands until Play; without one, the opening does, already drawn.
+  const scene = p.part !== 'video' && (p.started || !poster) ? p.part : null;
+  const leaving = useLeaving(scene);
   const stage = useStage(root, video);
   const { wake, rest, compact } = stage;
 
@@ -187,7 +200,20 @@ export function VideoPlayer({
         {captionsVtt ? <track key={src} ref={track} kind="captions" srcLang={captionsLang} label="Captions" src={`data:text/vtt;charset=utf-8,${encodeURIComponent(captionsVtt)}`} /> : null}
       </video>
 
-      {lines.length > 0 && p.error === null ? (
+      {opening || ending ? <audio ref={audio} preload="auto" data-player-narration="" /> : null}
+      {/* Presses go through to the video beneath, so a tap on a scene does what a tap on the picture does. */}
+      {(['opening', 'ending'] as const).map((which) => {
+        const s = which === 'opening' ? opening : ending;
+        if (!s || p.error !== null || (scene !== which && leaving !== which)) return null;
+        const here = scene === which;
+        return (
+          <div key={which} data-player-scene={which} className="pointer-events-none absolute inset-0 overflow-hidden">
+            {s.render({ time: here && p.started ? p.sceneTime : s.duration, playing: here && p.playing, rate: preferences.rate, leaving: !here })}
+          </div>
+        );
+      })}
+
+      {lines.length > 0 && p.error === null && p.part === 'video' ? (
         <div
           data-player-captions=""
           className="pointer-events-none absolute inset-x-3 z-10 text-center font-medium leading-snug text-white transition-[bottom]"

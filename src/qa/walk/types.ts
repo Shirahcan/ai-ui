@@ -313,6 +313,12 @@ export interface WalkAdapter {
    */
   demoRecording?(): boolean;
   /**
+   * Draws a caption that carries a `scene` (a demo's opening or ending) over the whole page, behind the demo card. It is
+   * read aloud and moved on like any caption. `leaving` is true for the moment it clears after its turn: fade it out.
+   * Without it, or when it answers null, the caption shows on the card like the others.
+   */
+  demoScene?(caption: import('./demo').DemoCaption, state: { playing: boolean; leaving: boolean }): import('react').ReactNode;
+  /**
    * The voice "Read aloud" uses (2026-12-04): the product's studio voice when it has one; a `studio` clip that cannot be
    * made falls back to the browser voice by itself. Without it, the browser voice.
    */

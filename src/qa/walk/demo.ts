@@ -19,6 +19,11 @@ export interface DemoCaption {
   scenario?: { index: number; total: number };
   /** A `while say` (qa-kit 0.66.0): its steps play WHILE it is read, so the demo moves on at once instead of after it. */
   alongside?: boolean;
+  /**
+   * A caption the product shows as a full-screen scene of its own (a demo's opening and ending), and what it needs to
+   * draw it: whatever the `say` step carries as `scene`. Drawn by {@link WalkAdapter.demoScene}.
+   */
+  scene?: Record<string, unknown>;
 }
 
 /** The `say` a `while say` runs alongside its steps (qa-kit 0.66.0), or null. */
@@ -48,9 +53,11 @@ export function captionOf(step: WalkStep | undefined, idx: number, steps?: WalkS
   }
   const said = step?.verb === 'say' ? (step.args as Record<string, unknown>) : whileSay(step);
   if (!said) return null;
-  const a = said as { caption?: unknown; detail?: unknown; target?: unknown };
+  const a = said as { caption?: unknown; detail?: unknown; target?: unknown; scene?: unknown };
   const target = Array.isArray(a.target) && a.target.length === 2 ? (a.target as WalkTarget) : null;
-  return { idx, caption: String(a.caption ?? ''), detail: a.detail ? String(a.detail) : null, target, ...(step?.verb === 'while' ? { alongside: true } : {}) };
+  // Never on a `while say`: its steps play while it is read, and a scene would cover them.
+  const scene = step?.verb === 'say' && a.scene && typeof a.scene === 'object' && !Array.isArray(a.scene) ? { scene: a.scene as Record<string, unknown> } : {};
+  return { idx, caption: String(a.caption ?? ''), detail: a.detail ? String(a.detail) : null, target, ...scene, ...(step?.verb === 'while' ? { alongside: true } : {}) };
 }
 
 /** Every caption up to and including `cursor`, oldest first: what Back steps through (it never undoes a step). */

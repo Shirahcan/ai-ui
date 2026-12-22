@@ -35,6 +35,8 @@ export interface DemoBarProps {
   recording?: boolean;
   /** The viewer pressed Escape (an odd number of times), or the hidden card's pill: the card is shown. */
   toggled?: boolean;
+  /** The caption is drawn full screen behind the card ({@link WalkAdapter.demoScene}), so the card keeps to its controls. */
+  sceneShowing?: boolean;
   /** The hidden card's pill was pressed: flip the card (the same as Escape). */
   onShow?(): void;
 }
@@ -104,8 +106,11 @@ export function DemoBar(p: DemoBarProps) {
             {p.scenario?.scenario ? (
               <p className="mt-1 text-xs font-medium text-[#4361EE]">Scenario {p.scenario.scenario.index} of {p.scenario.scenario.total}: {p.scenario.caption}</p>
             ) : null}
-            <p className="mt-1 text-lg font-semibold leading-snug text-slate-900">{p.caption.caption}</p>
-            {p.caption.detail ? <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{p.caption.detail}</p> : null}
+            {/* The scene behind the card is already saying it large: here the words are for a screen reader only. */}
+            <div className={p.sceneShowing ? 'sr-only' : undefined}>
+              <p className="mt-1 text-lg font-semibold leading-snug text-slate-900">{p.caption.caption}</p>
+              {p.caption.detail ? <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{p.caption.detail}</p> : null}
+            </div>
           </>
         ) : (
           <p className="mt-1 text-base font-medium text-slate-800">{status ?? 'Getting ready…'}</p>

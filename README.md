@@ -484,7 +484,7 @@ import { RichTextEditor } from '@shirahcan/ai-ui/editor';
   `--ai-editor-fg`, `--ai-editor-muted`, plus `--ai-accent` / `--ai-accent-fg` for the Save link button. Each falls
   back to a finished grey-and-white editor.
 
-## The video player: `@shirahcan/ai-ui/player` (1.179)
+## The video player: `@shirahcan/ai-ui/player` (1.181)
 
 One player for every demo, how-to and other video a product shows: play, seek, skip ten seconds, volume, captions with a
 size, speed, resolution (the device it was recorded on), full screen, and a keyboard (Space or K, arrows, J / L, M, C, F, 0 to 9). Its own entry, so a client's page
@@ -509,6 +509,11 @@ import { VideoPlayer } from '@shirahcan/ai-ui/player';
   in the settings and it goes on from the same place. Give the page no device buttons of its own.
 * ⚠ Never key the player by its `src`, and keep the same boxes round it for every shape: a player that is built again
   leaves full screen.
+* An opening and an ending (1.181): pass `opening` / `ending` (`{ duration, audioSrc?, render(clock) }`) and the player
+  plays them round the video as one thing to watch, with one length and one seek bar. They are drawn live and never
+  recorded. `render` fills the player at any size; write its motion as CSS and hand the clock to `useSceneTimeline`, which
+  pauses, speeds up and seeks it. Its words belong in the scene itself: it is its own caption.
+* The same scenes in a live demo: a `say` step whose args carry `scene`, and `WalkAdapter.demoScene` to draw it.
 * Full screen is the whole player, controls and captions included, and turns a phone on its side for a wide video where
   the phone allows it. An iPhone lets only the bare video fill the screen, so there it is Apple's player, with its own
   captions, and the resolution is chosen before or after.

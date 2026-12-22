@@ -18,7 +18,8 @@ import { NoteComposer } from './NoteComposer';
 import { DemoBar, demoBarShows } from './DemoBar';
 import { NarrationReadiness } from '../narration/NarrationReadiness';
 import { DemoEmails } from './DemoEmails';
-import { captionCount, captionsUpTo, demoHoldsHere, demoWaits, highlight, highlightManyFor, HIGHLIGHT_KINDS, scenarioAt, whileSay, type HighlightKind } from './demo';
+import { captionCount, captionsUpTo, demoHoldsHere, demoWaits, highlight, highlightManyFor, HIGHLIGHT_KINDS, scenarioAt, whileSay, type DemoCaption, type HighlightKind } from './demo';
+import { useLeaving } from '../../scene/useLeaving';
 import { hush, narrate, readingMs, soundBlocked, spokenText, type Narration } from './narrate';
 import { onServer } from './types';
 import { currentViewport, stepViewports, takenHere } from './viewport';
@@ -701,6 +702,10 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
   const isDemo = walk?.mode === 'demo';
   const captions = isDemo && walk ? captionsUpTo(walk.steps, walk.cursor) : [];
   const shown = lookBack !== null ? captions[lookBack] ?? null : captions[captions.length - 1] ?? null;
+  // A caption that is a scene of its own is drawn full screen while the demo is AT it (or Back is on it), then clears.
+  const sceneNow = shown?.scene && phase !== 'ended' && (lookBack !== null || shown.idx === walk?.cursor) ? shown : null;
+  const leavingIdx = useLeaving(sceneNow?.idx ?? null);
+  const sceneLeaving = leavingIdx !== null ? captions.find((c) => c.idx === leavingIdx && c.scene) ?? null : null;
   // While Porter acts between captions the ring follows what it acts on; at a caption, the caption's own target.
   const following = isDemo && phase !== 'ended' && phase !== 'waiting' && lookBack === null ? acting : null;
   const ringTarget = isDemo && phase !== 'ended' ? following ?? shown?.target ?? null : null;
@@ -1027,9 +1032,16 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
     const demoPhase = phase === 'ended' ? 'ended' : missing ? 'missing' : phase === 'waiting' ? 'waiting' : phase === 'server' ? 'server' : phase === 'switching' ? 'switching' : phase === 'paused' ? 'paused' : 'acting';
     const position = shown ? captions.indexOf(shown) + 1 : 0;
     const recordingNow = adapter.demoRecording?.() === true;
+    const scene = sceneNow ? adapter.demoScene?.(sceneNow, { playing: phase !== 'paused', leaving: false }) : null;
+    const leavingScene = sceneLeaving ? adapter.demoScene?.(sceneLeaving, { playing: false, leaving: true }) : null;
     return createPortal(
       <div data-walk-overlay="">
+        {/* Over the page and the ring, under the card. Keyed by its caption, so one that is leaving is the same element. */}
+        {[[sceneNow, scene], [sceneLeaving, leavingScene]].map(([of, drawn]) => (of && drawn ? (
+          <div key={(of as DemoCaption).idx} data-demo-scene="" className="fixed inset-0" style={{ zIndex: 2147482500 }}>{drawn as React.ReactNode}</div>
+        ) : null))}
         <DemoBar
+          sceneShowing={Boolean(scene)}
           title={title(walk.unit_key)}
           caption={shown}
           scenario={shown ? scenarioAt(walk.steps, shown.idx) : null}
