@@ -15,7 +15,7 @@ import { missing } from './actions';
 import { pageHealthy, quick, readA11y, readCount, readFirstPerson, readFocus, readMoney, readOrder, readReachable, readSays, stable } from './checks';
 import { consoleErrors } from './capture';
 import { duration, since as journalSince, update as journalUpdate, type JournalEntry } from './journal';
-import { loadingSeen } from './settle';
+import { loadingSeen, settle, stillArriving } from './settle';
 import { find as findTarget, nearby, norm } from './targets';
 import { walkExpressions, WalkExpressionError, workOut } from './types';
 import type { WalkOutcome, WalkTarget } from './types';
@@ -350,7 +350,28 @@ function happened(what: string, out: WalkOutcome): string | null {
   return null;
 }
 
+/** Checks that measure the moment itself (how fast, how steady, what loaded): never read a second time. */
+const MEASURES = ['quick', 'stable', 'loading', 'console_errors'];
+/** How long a check that did not hold waits for a page that is still arriving, before it is read again. */
+const ARRIVING_BOUND_MS = 15_000;
+
+/**
+ * Reads the check once. When it does not hold AND the page is visibly still arriving, the page settles and the check is
+ * read once more: the answer then is the page's, not its loading screen's. A settled page is never waited for, so a
+ * check that fails still fails at once.
+ */
 export async function expectTab(args: Record<string, unknown>, ctx: ExpectContext): Promise<WalkOutcome> {
+  const what = String(args.what);
+  // Text for the judge is always read from a page that has arrived: a loading page's words would be judged as the answer.
+  if (what === 'says' && !args.from && stillArriving()) await settle(null, { bound: ARRIVING_BOUND_MS });
+  const first = await readOnce(args, ctx);
+  if (first.status !== 'failed' || what === 'says' || MEASURES.includes(what) || !stillArriving()) return first;
+  const waited = await settle(null, { bound: ARRIVING_BOUND_MS });
+  const again = await readOnce(args, ctx);
+  return { ...again, evidence: { ...again.evidence, page_arrived_ms: waited.waited_ms } };
+}
+
+async function readOnce(args: Record<string, unknown>, ctx: ExpectContext): Promise<WalkOutcome> {
   const what = String(args.what);
   const negated = Boolean(args.negated);
   if (what === 'value') return checkValue(args, ctx);
@@ -429,11 +450,15 @@ function checkEvent(args: Record<string, unknown>, ctx: ExpectContext): WalkOutc
         return { status: 'failed', evidence: { looked_for: `${method} …${path}`, sent: sent.filter((r) => r.data?.method !== 'GET').map(sentAs), ...trouble },
           error: `The page sent no ${method} …${path}.` + (trouble.form_says?.length ? ` The form says: ${trouble.form_says.join(' / ')}.` : '') };
       }
-      // The action already settled, and settle waits on every request its step sent: one still open is a real fault.
+      // Still open: expectTab waits for the page to settle and reads this again; one open after that was never answered.
       if (last.ended === undefined) {
         return { status: 'failed', evidence: { request: sentAs(last), waited_ms: duration(last) }, error: `${method} ${String(last.data?.path ?? '')} was sent and never answered.` };
       }
       const got = Number(last.data?.status);
+      // A refusal the walk checked on purpose (`-> 404` for a dead link) is not a fault for `expect page_healthy`.
+      if (got === status && status >= 400 && status < 500) {
+        for (const r of hits) if (Number(r.data?.status) === status) journalUpdate(r.id, { data: { expected: true } });
+      }
       return got === status
         ? { status: 'passed', evidence: { request: sentAs(last), took_ms: duration(last) } }
         : { status: 'failed', evidence: { request: sentAs(last) }, error: `${method} ${String(last.data?.path ?? '')} answered ${got}, not ${status}.` };

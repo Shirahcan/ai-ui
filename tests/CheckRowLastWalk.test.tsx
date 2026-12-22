@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { CheckRow, type RegisterNode } from '../src/qa';
+import { CheckRow, PanelChecks, type RegisterNode } from '../src/qa';
 
 type Child = RegisterNode['children'][number];
 
@@ -42,6 +42,30 @@ describe('CheckRow and the last walk', () => {
     rowFor(pageCheck({ last_walk: null }));
 
     expect(screen.getByText('Not tested yet')).toBeTruthy();
+  });
+
+  it('says a check with no test written is not ready, never that Porter cannot run it (owner 2026-12-22)', () => {
+    rowFor(pageCheck({ runnable: false, last_walk: null }));
+
+    expect(screen.getByText('Not ready to test yet')).toBeTruthy();
+    expect(screen.queryByText(/cannot run/i)).toBeNull();
+  });
+
+  it('sets the checks with no test written apart, folded, saying there is nothing to do', () => {
+    const node = {
+      unit: { key: 'page:/marketplace', title: 'Marketplace', level: 'unit' }, coverage: {},
+      children: [
+        pageCheck({ title: 'Has a test' }),
+        pageCheck({ key: 'page:/marketplace#state:empty', title: 'Has no test', runnable: false }),
+      ],
+      children_shown: '2 of 2',
+    } as unknown as RegisterNode;
+    render(<PanelChecks node={node} phase="dev" />);
+
+    const group = screen.getByText('Has no test').closest('details');
+    expect(group?.textContent).toContain('nothing for you to do here');
+    expect(group?.textContent).not.toContain('Has a test');
+    expect(group?.open).toBe(false);
   });
 
   // Owner 2026-12-18: "the register should match the last walk", in every tester's view.

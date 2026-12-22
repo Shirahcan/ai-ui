@@ -190,11 +190,18 @@ export function readOrder(first: string, second: string, root: ParentNode | null
   };
 }
 
-/** A scope's text without any walk overlay nested in it (innerText when there is none, so line breaks stay). */
+/**
+ * The walk's own parts on the page: its card, and the small pill left while the card is hidden. The pill carries
+ * `data-porter-chrome` but not the overlay mark, so with the card hidden it was the only "assistant" on a public page
+ * and its label ("Walk running: show the card") was judged as Porter's answer (Portify 2026-12-22, four guided intake checks).
+ */
+const WALK_OWN = '[data-walk-overlay], [data-walk-card-pill]';
+
+/** A scope's text without any of the walk's own parts nested in it (innerText when there is none, so line breaks stay). */
 function spokenText(scope: Element): string {
-  if (!scope.querySelector('[data-walk-overlay]')) return (scope as HTMLElement).innerText ?? scope.textContent ?? '';
+  if (!scope.querySelector(WALK_OWN)) return (scope as HTMLElement).innerText ?? scope.textContent ?? '';
   const copy = scope.cloneNode(true) as Element;
-  copy.querySelectorAll('[data-walk-overlay]').forEach((el) => el.remove());
+  copy.querySelectorAll(WALK_OWN).forEach((el) => el.remove());
   return copy.textContent ?? '';
 }
 
@@ -213,7 +220,7 @@ export function readFirstPerson(root: ParentNode | null): Reading {
   const scopes: Element[] = (root && root !== document
     ? [root as Element]
     : Array.from(document.querySelectorAll('[data-porter-chrome], [role=region][aria-label*="Porter" i], [role=dialog][aria-label*="Porter" i]')))
-    .filter((s) => !s.closest('[data-walk-overlay]'));
+    .filter((s) => !s.closest(WALK_OWN));
   if (scopes.length === 0) {
     return { holds: null, evidence: {}, unreadable: { status: 'not_checked', evidence: { why: 'No assistant panel is open on this page: open it, or say in region "<its name>".' } } };
   }
@@ -250,7 +257,7 @@ export function readSays(args: Record<string, unknown>, scope: ParentNode | null
     }
     return saysText(spokenText(scope as Element), 'section');
   }
-  const live = (sel: string) => Array.from(document.querySelectorAll(sel)).filter((s) => !s.closest('[data-walk-overlay]'));
+  const live = (sel: string) => Array.from(document.querySelectorAll(sel)).filter((s) => !s.closest(WALK_OWN));
   const panel = live('[role=region][aria-label*="Porter" i], [role=dialog][aria-label*="Porter" i]');
   if (panel.length > 0) return saysText(panel.map(spokenText).join('\n\n'), 'assistant');
   const chrome = live('[data-porter-chrome]');
@@ -303,8 +310,8 @@ const ERROR_SCREENS = ['something went wrong', 'application error', 'unhandled r
 
 /**
  * `expect page_healthy` (EVENT + STATE): no console error since the walk started, no request answered 500+ since the
- * walk started, no 4xx since the step before, no error message shown that the walk did not expect, and no error
- * screen now.
+ * walk started, no 4xx since the step before that the walk did not expect, no error message shown that the walk did
+ * not expect, and no error screen now.
  */
 export function pageHealthy(walkId: string, since: number): WalkOutcome {
   const faults: string[] = [];
@@ -315,7 +322,7 @@ export function pageHealthy(walkId: string, since: number): WalkOutcome {
   if (broken.length) faults.push(`server error(s): ${broken.slice(0, 3).map(asked).join(', ')}`);
   const refused = journalSince(since, 'request').filter((r) => {
     const s = Number(r.data?.status ?? 0);
-    return s >= 400 && s < 500;
+    return s >= 400 && s < 500 && r.data?.expected !== true;
   });
   if (refused.length) faults.push(`refused request(s) since the step before: ${refused.slice(0, 3).map(asked).join(', ')}`);
   // An error message the person saw (a Porter notice, an error toast) is a fault the console and status codes can miss:
