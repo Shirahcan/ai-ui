@@ -4,7 +4,7 @@
  * reloads the walk and carries on.
  */
 import { choose, click, DELAY_MAX_MS, drag, press, setChecked, sign, type, upload, waitDelay, waitFor, waitForEvent } from './actions';
-import { amountNear, noteInput } from './checks';
+import { amountNear, noteInput, noteSwap } from './checks';
 import { expectTab, region } from './expect';
 import { chaos, clickTwice, typeSlowly } from './fidget';
 import { setNetwork } from './network';
@@ -185,9 +185,11 @@ async function takeTabStep(step: WalkStep, ctx: StepContext): Promise<WalkOutcom
         const sent = Date.now();
         const arrived = await new Promise<boolean>((resolve) => {
           const end = Date.now() + 20000;
-          const tick = () => (window.location.pathname === path.split('?')[0] ? resolve(true) : Date.now() > end ? resolve(false) : setTimeout(tick, 150));
+          // Every 25ms, so the moment of arrival is known closely: `expect stable` counts from it (noteSwap).
+          const tick = () => (window.location.pathname === path.split('?')[0] ? resolve(true) : Date.now() > end ? resolve(false) : setTimeout(tick, 25));
           tick();
         });
+        if (arrived && !here) noteSwap(sent, Date.now());
         forgetSent(sentKey);
         if (!arrived) {
           return { status: 'failed', evidence: { wanted: path, at: window.location.pathname, redirected: true }, error: redirectedText(path) };

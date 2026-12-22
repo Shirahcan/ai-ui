@@ -454,6 +454,24 @@ export function noteInput(at: number = Date.now()): void {
 
 const afterInput = (at: number): boolean => inputs.some((t) => at >= t - 50 && at - t < INPUT_WINDOW_MS);
 
+/**
+ * When a `goto` moved inside the app: sent, and the new page on screen. The app keeps its shell across such a move, so
+ * a shell that changes with the page (Portify 2026-12-22: the consultant's sidebar folds to icons on Messages) reads as
+ * a shift, though it is one page replacing another. A person's click there is input; a walk's `goto` stands for that
+ * click. Only the swap is left out: whatever moves once the new page is up still counts.
+ */
+const swaps: { from: number; to: number }[] = [];
+/** The address changes as the new page is committed; its first paint, with the shift, follows within a frame or two. */
+export const SWAP_PAINT_MS = 100;
+
+/** The runner calls this when an in-app `goto` has arrived. A full page load never does: nothing of the old page is left. */
+export function noteSwap(sent: number, arrived: number): void {
+  swaps.push({ from: sent, to: arrived + SWAP_PAINT_MS });
+  if (swaps.length > 50) swaps.shift();
+}
+
+const inSwap = (at: number): boolean => swaps.some((s) => at >= s.from && at <= s.to);
+
 /** Tests only: a shift as the browser reports it. */
 export function noteShift(at: number, value: number, input = false, floatShare = 0, sources?: ShiftSource[]): void {
   shiftsWatched = true;
@@ -468,15 +486,21 @@ export const STABLE_LIMIT = 0.1;
 /**
  * `expect stable` (EVENT): the shifts no person caused since the step before add up to under 0.1 (a shift within 500ms
  * of the walk's own press counts as the person's, as Chrome counts a real one). Floating chrome
- * moving over the page (see floatingShare) is not the page jumping: its part is only counted in the evidence.
+ * moving over the page (see floatingShare) is not the page jumping: its part is only counted in the evidence. After a
+ * `goto` the count starts when the new page is up (see noteSwap); what moved in the swap itself is in the evidence too.
  */
 export function stable(since: number): WalkOutcome {
   if (!watchShifts()) return { status: 'not_checked', evidence: { why: 'This browser cannot measure layout shifts (Chrome and Edge can).' } };
-  const mine = shifts.filter((s) => s.at >= since && !s.input && !afterInput(s.at));
+  const unprompted = shifts.filter((s) => s.at >= since && !s.input && !afterInput(s.at));
+  const mine = unprompted.filter((s) => !inSwap(s.at));
+  const swapped = unprompted.filter((s) => inSwap(s.at)).reduce((n, s) => n + s.value * (1 - s.floatShare), 0);
   const score = mine.reduce((n, s) => n + s.value * (1 - s.floatShare), 0);
   const floated = mine.reduce((n, s) => n + s.value * s.floatShare, 0);
   const rounded = Math.round(score * 1000) / 1000;
-  const extra = floated > 0 ? { floating_moved: Math.round(floated * 1000) / 1000 } : {};
+  const extra = {
+    ...(floated > 0 ? { floating_moved: Math.round(floated * 1000) / 1000 } : {}),
+    ...(swapped > 0 ? { moved_as_the_page_opened: Math.round(swapped * 1000) / 1000 } : {}),
+  };
   if (score < STABLE_LIMIT) return { status: 'passed', evidence: { layout_shift: rounded, ...extra } };
   // The biggest jumps first, each with what moved, so the failure names what to look at.
   const biggest = [...mine].sort((a, b) => b.value - a.value).slice(0, 4)
