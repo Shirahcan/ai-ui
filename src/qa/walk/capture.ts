@@ -41,6 +41,9 @@ const ownXhr = new WeakSet<XMLHttpRequest>();
 /** What each XHR was opened for, journalled when it is sent. */
 const opened = new WeakMap<XMLHttpRequest, { method: string; url: string }>();
 
+/** Requests `network slow` is holding back, with the timer that will send each. */
+const held = new WeakMap<XMLHttpRequest, ReturnType<typeof setTimeout>>();
+
 function pathOf(url: string): string {
   try {
     return new URL(url, window.location.href).pathname;
@@ -252,10 +255,24 @@ export function installCapture(forWalk: string): void {
       return;
     }
     if (net.mode === 'slow') {
-      setTimeout(() => send.call(this, body), net.ms);
+      held.set(this, setTimeout(() => {
+        held.delete(this);
+        send.call(this, body);
+      }, net.ms));
       return;
     }
     return send.call(this, body);
+  };
+  // A request cancelled while it is held never leaves, as in a real browser. The browser's own abort does nothing to a
+  // request it was not given yet, so the timer sent it anyway and a cancelled upload still arrived (2026-12-22).
+  const abort = XMLHttpRequest.prototype.abort;
+  XMLHttpRequest.prototype.abort = function (this: XMLHttpRequest) {
+    const timer = held.get(this);
+    if (timer === undefined) return abort.call(this);
+    clearTimeout(timer);
+    held.delete(this);
+    abort.call(this);
+    ['abort', 'loadend'].forEach((type) => this.dispatchEvent(new ProgressEvent(type)));
   };
   const setHeader = XMLHttpRequest.prototype.setRequestHeader;
   XMLHttpRequest.prototype.setRequestHeader = function (this: XMLHttpRequest, name: string, value: string) {
