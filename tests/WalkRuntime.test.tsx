@@ -132,9 +132,9 @@ describe('WalkRuntime', () => {
       render(<WalkRuntime adapter={adapter} pollMs={50} />);
     });
     await waitFor(() => expect(records.map((r) => r.status)).toEqual(['passed', 'passed', 'passed']), { timeout: 8000 });
-    expect(records[0].evidence).toMatchObject({ no_wait: true });
-    expect(records[0].evidence).not.toHaveProperty('settled_ms');
-    expect(records[1].evidence).toHaveProperty('settled_ms');
+    expect(records[0]?.evidence).toMatchObject({ no_wait: true });
+    expect(records[0]?.evidence).not.toHaveProperty('settled_ms');
+    expect(records[1]?.evidence).toHaveProperty('settled_ms');
   }, 12000);
 
   it('says a written walk waits for the person\'s review, not that it could not be written (2026-12-06)', async () => {
