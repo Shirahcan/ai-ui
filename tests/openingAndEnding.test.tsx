@@ -75,6 +75,19 @@ describe('round a video', () => {
     expect(el.currentTime).toBe(0);
   });
 
+  it('fetches the video while the opening plays, and does not make it start over at the handover', async () => {
+    const { el } = open();
+    expect(el.preload).toBe('metadata');
+    const seeks = vi.fn();
+    Object.defineProperty(el, 'currentTime', { configurable: true, get: () => 0, set: seeks });
+    fireEvent.click(button('Play'));
+    expect(el.preload).toBe('auto');
+    expect(el.load).toHaveBeenCalledOnce();
+    await wait(4200);
+    expect(el.play).toHaveBeenCalledOnce();
+    expect(seeks).not.toHaveBeenCalled();
+  });
+
   it('pauses in the opening and holds its place', async () => {
     open();
     fireEvent.click(button('Play'));

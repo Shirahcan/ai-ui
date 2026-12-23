@@ -125,14 +125,15 @@ export function useProgramme(
     if (part === 'opening') {
       setPart('video');
       setScene({ time: 0, playing: false });
-      // Always its start: a viewer who came back to the opening from the end left it standing there.
-      seekVideo(0);
+      // Always its start: a viewer who came back to the opening from the end left it standing there. ⚠ Only when it is
+      // not there already: a seek to where it stands makes the browser drop what it had fetched and ask again.
+      if ((video.current?.currentTime ?? 0) > 0) seekVideo(0);
       playVideo();
     } else {
       setScene((s) => ({ ...s, playing: false }));
       setOver(true);
     }
-  }, [done, part, playVideo, seekVideo]);
+  }, [done, part, playVideo, seekVideo, video]);
 
   // The video reached its end: the ending takes over. An iPhone's own full screen shows only the video, so it closes.
   const videoEnded = part === 'video' && p.ended && ending != null;
@@ -182,7 +183,12 @@ export function useProgramme(
     }
     if (!readied.current) {
       readied.current = true;
-      if (opening) video.current?.load();
+      if (opening && video.current) {
+        // The viewer has asked for it, so it arrives while the opening plays instead of after (test box: a still
+        // picture for up to two seconds between the two).
+        video.current.preload = 'auto';
+        video.current.load();
+      }
       audio.current?.load();
     }
     setBegun(true);
