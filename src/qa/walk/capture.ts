@@ -99,6 +99,9 @@ function keepError(args: unknown[]): void {
   if (Date.now() <= blockedUntil) return;
   const said = args.map((a) => (a instanceof Error ? a.message : typeof a === 'string' ? a : JSON.stringify(a))).join(' ');
   if (NOT_A_FAULT.some((re) => re.test(said.trim()))) return;
+  // The walk's own `network offline`: a page that logs the dropped request is doing right. Any other error (a crash on
+  // the missing data) is still kept.
+  if (network().mode === 'offline' && /failed to fetch|network ?error|ERR_NETWORK|load failed/i.test(said)) return;
   // In the journal too, against the step it came in, so a judge can tell which step caused it.
   const now = Date.now();
   begin('console', { text: said.slice(0, 500), tone: 'error', at: now, ended: now });
@@ -165,7 +168,7 @@ function noteFlash(el: Element): void {
   // A flash the app reports itself (taps.ts tapFlash) is one entry, never a second one read off the DOM.
   if (standing.has(el) || showing.has(el) || el.closest('[data-walk-overlay]') || reportedByApp(el)) return;
   const tone = toneOf(el);
-  const id = begin('flash', { text: messageWords(el), ...(tone ? { tone } : {}), data: { source: 'page' } });
+  const id = begin('flash', { text: messageWords(el), ...(tone ? { tone } : {}), data: { source: 'page', ...(network().mode === 'offline' ? { offline: true } : {}) } });
   if (id) showing.set(el, id);
 }
 

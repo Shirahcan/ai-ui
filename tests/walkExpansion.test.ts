@@ -144,6 +144,22 @@ describe('the page is healthy, quick and steady (qa-kit 0.51.0)', () => {
     expect((await expectTab({ what: 'page_healthy' }, ctx('w-notice', 0))).status).toBe('passed');
   });
 
+  it('a dropped connection the walk made itself is not a fault, a crash during it is (2026-12-23)', async () => {
+    installCapture('w-dropped');
+    const { tapFlash } = await import('../src/qa/walk/taps');
+    setNetwork({ mode: 'offline' });
+    tapFlash('dk-2', { source: 'porter', tone: 'error', text: 'No answer from the server' });
+    console.error('Failed to load activities', new TypeError('Failed to fetch'));
+    setNetwork({ mode: 'normal' });
+    const dropped = await expectTab({ what: 'page_healthy' }, ctx('w-dropped', 0));
+    expect(dropped.error ?? '').not.toContain('No answer from the server');
+    expect(dropped.error ?? '').not.toContain('console error');
+    setNetwork({ mode: 'offline' });
+    console.error("Cannot read properties of undefined (reading 'map')");
+    setNetwork({ mode: 'normal' });
+    expect((await expectTab({ what: 'page_healthy' }, ctx('w-dropped', 0))).error).toContain('1 console error');
+  });
+
   it('a request slower than the limit fails quick, naming it', async () => {
     installCapture('w-quick');
     const since = Date.now();

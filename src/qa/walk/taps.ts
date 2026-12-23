@@ -9,6 +9,7 @@
  * more.
  */
 import { begin, end, update, type JournalTone } from './journal';
+import { network } from './network';
 import { READY_EVENT } from './pageLoad';
 import { noteActivity, setLoadingSelector } from './settle';
 
@@ -314,7 +315,7 @@ export function tapFlash(appId: string, fields: FlashFields): void {
     update(known, { ...(fields.text ? { text: fields.text } : {}), ...(fields.tone ? { tone: fields.tone } : {}) });
     return;
   }
-  const id = begin('flash', { ...(fields.text ? { text: fields.text } : {}), ...(fields.tone ? { tone: fields.tone } : {}), data: { source: fields.source, app_id: appId } });
+  const id = begin('flash', { ...(fields.text ? { text: fields.text } : {}), ...(fields.tone ? { tone: fields.tone } : {}), data: { source: fields.source, app_id: appId, ...(network().mode === 'offline' ? { offline: true } : {}) } });
   if (id) flashIds.set(key, id);
 }
 

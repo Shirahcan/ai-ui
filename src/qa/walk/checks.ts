@@ -350,8 +350,9 @@ export function pageHealthy(walkId: string, since: number): WalkOutcome {
   if (refused.length) faults.push(`refused request(s) since the step before: ${refused.slice(0, 3).map(asked).join(', ')}`);
   // An error message the person saw (a Porter notice, an error toast) is a fault the console and status codes can miss:
   // a demo passed while Porter said "Action could not complete" (2026-12-18). One the walk checked with `expect toast`
-  // is meant (a refusal it shows on purpose) and does not count.
-  const shownErrors = journalSince(0, 'flash').filter((f) => f.tone === 'error' && f.data?.expected !== true);
+  // is meant (a refusal it shows on purpose) and does not count. Nor does one shown while the walk itself had dropped the
+  // connection (`network offline`): the page saying so is what it should do (Portify 2026-12-23).
+  const shownErrors = journalSince(0, 'flash').filter((f) => f.tone === 'error' && f.data?.expected !== true && f.data?.offline !== true);
   if (shownErrors.length) {
     faults.push(`an error message showed: ${shownErrors.slice(0, 2).map((f) => `"${(f.text ?? []).join(' / ').slice(0, 160)}"`).join(', ')}`);
   }
