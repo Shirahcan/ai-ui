@@ -61,6 +61,17 @@ describe('TranslatedDocument', () => {
     expect(screen.getByTitle('acte.pdf')).toBeTruthy();
   });
 
+  it('a reader who may not change the words can still report a problem and set the language right', async () => {
+    const { api } = await open(fake({ passages: undefined, correctPassage: undefined }));
+    await press('View in English');
+    expect(screen.queryByRole('button', { name: 'Correct a passage' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Not right?' })).toBeTruthy();
+    await press('Report a problem');
+    fireEvent.change(screen.getByRole('textbox', { name: 'What is wrong?' }), { target: { value: 'The dates' } });
+    await press('Send report');
+    expect(api.report).toHaveBeenCalledWith('en', 'The dates');
+  });
+
   it('offers only the list when none of the reader\'s languages is left, never the first one by name', async () => {
     const languages = [L('am', 'Amharic', 'አማርኛ'), L('fr', 'French', 'Français')];
     await open(fake({ state: vi.fn(async () => ({ ...french, language: 'en', language_name: 'English', languages })) }));

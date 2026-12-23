@@ -5,11 +5,11 @@ import type { TranslatedPassage } from './types';
 
 const FIELD = 'block w-full rounded-2xl border bg-white px-3 py-2 text-sm text-slate-900 outline-none focus-visible:ring-2';
 
-/** Something in the translation is wrong: set a passage right, or tell the team. */
+/** Something in the translation is wrong: set a passage right (a reader who may), or tell the team. */
 export function Mistakes({ language, load, onCorrect, onReport, onError }: {
   language: string;
   load: () => Promise<TranslatedPassage[]>;
-  onCorrect: (original: string, text: string | null) => Promise<boolean>;
+  onCorrect?: (original: string, text: string | null) => Promise<boolean>;
   onReport: (note: string) => Promise<boolean>;
   onError: (error: unknown) => void;
 }) {
@@ -19,16 +19,16 @@ export function Mistakes({ language, load, onCorrect, onReport, onError }: {
     <section aria-label="Mistakes in the translation" className="space-y-3">
       <div className="flex flex-wrap items-center gap-x-3 text-sm text-slate-700">
         <span>Something wrong in the {language}?</span>
-        <TextButton aria-expanded={open === 'correct'} onClick={() => setOpen(open === 'correct' ? null : 'correct')}>Correct a passage</TextButton>
+        {onCorrect && <TextButton aria-expanded={open === 'correct'} onClick={() => setOpen(open === 'correct' ? null : 'correct')}>Correct a passage</TextButton>}
         <TextButton aria-expanded={open === 'report'} onClick={() => setOpen(open === 'report' ? null : 'report')}>Report a problem</TextButton>
       </div>
-      {open === 'correct' && <Passages load={load} onCorrect={onCorrect} onError={onError} />}
+      {onCorrect && open === 'correct' && <Passages load={load} onCorrect={onCorrect} onError={onError} />}
       {open === 'report' && <Report onReport={onReport} />}
     </section>
   );
 }
 
-function Passages({ load, onCorrect, onError }: Pick<Parameters<typeof Mistakes>[0], 'load' | 'onCorrect' | 'onError'>) {
+function Passages({ load, onCorrect, onError }: Required<Pick<Parameters<typeof Mistakes>[0], 'load' | 'onCorrect' | 'onError'>>) {
   const [passages, setPassages] = useState<TranslatedPassage[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [find, setFind] = useState('');

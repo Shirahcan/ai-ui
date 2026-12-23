@@ -501,6 +501,8 @@ const api = useMemo(() => translatedDocumentApi(doc.id), [doc.id]);   // ⚠ mem
 * ⚠ AI runs only when the reader presses something. A language picked in the list waits for its button.
 * With none of the reader's languages left (an English reader, an English document) only the list is offered (1.184).
 * "Open in a new tab" is always there; a browser that draws no PDF in a page (Android) gets a line saying so (1.184).
+* A reader who may not change the words everyone else reads (a client): leave `passages` and `correctPassage` out of the
+  api. They read, set the document's language right and report a problem; "Correct a passage" is not drawn (1.185).
 * ⚠ It always says the translation is a working one; `notice` says what it may not be used for.
 * Set `--ai-accent` on a parent for the product's colour.
 
