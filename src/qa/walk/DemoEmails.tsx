@@ -26,6 +26,8 @@ export function DemoEmails({ adapter, walkId, pollMs = 4000, openId = null, sour
   const [emails, setEmails] = useState<DemoEmail[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<{ subject: string; to: string; html: string | null; text: string | null } | null>(null);
+  // Why the demo's own email could not be opened: said above the list, which hides an ordinary error once it has rows.
+  const [unopened, setUnopened] = useState<string | null>(null);
   useEffect(() => {
     const list = source ?? (adapter.demoEmails ? adapter.demoEmails.bind(adapter) : null);
     if (!list) return undefined;
@@ -62,15 +64,28 @@ export function DemoEmails({ adapter, walkId, pollMs = 4000, openId = null, sour
   // A `show email` step: fetch that email and open it (an outside read, so it belongs in an effect).
   useEffect(() => {
     if (!openId || !adapter.demoEmail) return undefined;
+    const read = adapter.demoEmail.bind(adapter);
     let alive = true;
-    adapter
-      .demoEmail(openId)
-      .then((e) => alive && setOpen(e))
-      .catch((e: unknown) => alive && setError(e instanceof Error ? e.message : String(e)));
+    let timer: ReturnType<typeof setTimeout>;
+    const load = async () => {
+      try {
+        const got = await read(openId);
+        if (!alive) return;
+        setOpen(got);
+        setUnopened(null);
+      } catch (e) {
+        if (!alive) return;
+        setUnopened(e instanceof Error ? e.message : String(e));
+        timer = setTimeout(load, pollMs);
+      }
+    };
+    void load();
     return () => {
       alive = false;
+      clearTimeout(timer);
+      setUnopened(null);
     };
-  }, [adapter, openId]);
+  }, [adapter, openId, pollMs]);
 
   return (
     <aside
@@ -85,6 +100,7 @@ export function DemoEmails({ adapter, walkId, pollMs = 4000, openId = null, sour
         </button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+        {unopened && !open ? <p role="alert" className="mb-2 text-xs text-red-700">This email could not be opened: {unopened}</p> : null}
         {open ? (
           <>
             <p className="text-xs text-slate-500">To {open.to}</p>

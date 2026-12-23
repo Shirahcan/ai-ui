@@ -181,6 +181,22 @@ describe('in a live demo', () => {
     expect(demoEmail).not.toHaveBeenCalled();
   });
 
+  it('keeps an email through the captions about it, and puts it away once the demo has moved past it', async () => {
+    const demoEmail = vi.fn(async () => ({ id: '9', subject: 'Your code', to: 'a@b.test', html: '<p>Hi</p>', text: null, at: null }));
+    const steps = [step(1, 'show', {}), step(2, 'say', { caption: 'Here is the email' }), step(3, 'type', {}), step(4, 'say', { caption: 'Signed in' })];
+    const passed = (idx: number) => ({ idx, status: 'passed' as const, evidence: idx === 0 ? { email_id: '9' } : null, error: null });
+    const at = (cursor: number): Walk => ({ id: 'ws', unit_key: 'demo:1', engine: 'tab', status: 'running', cursor, steps, mode: 'demo', acting_as: null, error: null, saved: {}, finding_id: null, results: steps.slice(0, cursor).map((_, i) => passed(i)), started_at: null, ended_at: null });
+    const live = (cursor: number) => ({ live: async () => ({ walk: at(cursor), writing: null }), demoEmails: async () => [], demoEmail }) as unknown as Partial<WalkAdapter>;
+    await run(steps, live(1));
+    await waitFor(() => expect(screen.getByTitle('Your code')).toBeTruthy(), { timeout: 3000 });
+    cleanup();
+    demoEmail.mockClear();
+    await run(steps, live(3));
+    await waitFor(() => expect(screen.getByText('Signed in')).toBeTruthy(), { timeout: 3000 });
+    expect(screen.queryByTitle('Your code')).toBeNull();
+    expect(demoEmail).not.toHaveBeenCalled();
+  });
+
   it('waits for the tab to become its person, which reloads the page', async () => {
     const actAs = vi.fn(async () => undefined);
     const demoScene = vi.fn(() => <p>The opening</p>);

@@ -42,6 +42,27 @@ describe('DemoEmails', () => {
     await waitFor(() => expect(screen.getByTitle('Your request was approved')).toBeTruthy());
     expect(adapter.demoEmail).toHaveBeenCalledWith('e7');
   });
+
+  it('says why that email cannot be opened, even beside other mail, and opens it once it can', async () => {
+    let refuse = true;
+    const adapter = {
+      demoEmails: vi.fn(async () => [{ id: 'e1', to: 'ada.demo@qa.portify.test', subject: 'Welcome', at: null }]),
+      demoEmail: vi.fn(async () => {
+        if (refuse) throw new Error('That email is not in your Test inbox.');
+        return { subject: 'Your code', to: 'ada.demo@qa.portify.test', html: '<p>123456</p>', text: null };
+      }),
+    } as unknown as WalkAdapter;
+
+    await act(async () => {
+      render(<DemoEmails adapter={adapter} walkId="wd" pollMs={20} openId="e7" onClose={() => undefined} />);
+    });
+
+    await waitFor(() => expect(screen.getByText('Welcome')).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('This email could not be opened: That email is not in your Test inbox.'));
+    refuse = false;
+    await waitFor(() => expect(screen.getByTitle('Your code')).toBeTruthy());
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
 });
 
 describe('reload and show in a tab walk (2026-12-04)', () => {

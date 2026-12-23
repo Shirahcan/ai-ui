@@ -1010,7 +1010,10 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
   // The newest email a `show email` step found (its evidence names it), opened until the presenter closes it.
   const showResult = walk ? [...walk.results].reverse().find((r) => walk.steps[r.idx]?.verb === 'show' && r.status === 'passed' && typeof r.evidence?.email_id === 'string') : undefined;
   // A full-screen scene is the next thing to watch, so an email the step before it opened gives way to it (1.183).
-  const shownEmail = walk && showResult && !(sceneNow && adapter.demoScene) ? { key: `${walk.id}:${showResult.idx}`, id: String(showResult.evidence?.email_id) } : null;
+  // It is there while the captions after it talk about it; once the demo has done something else, it is put away
+  // (2026-12-23: one opened at the very end of a sign-up video, over the admin's own name and address).
+  const movedPastEmail = Boolean(walk && showResult && walk.results.some((r) => r.idx > showResult.idx && walk.steps[r.idx]?.verb !== 'say'));
+  const shownEmail = walk && showResult && !movedPastEmail && !(sceneNow && adapter.demoScene) ? { key: `${walk.id}:${showResult.idx}`, id: String(showResult.evidence?.email_id) } : null;
 
   // ONE getting-ready screen (owner 2026-12-19): the people and data set up underneath while the narration gets its
   // voice; the first caption waits for both. A step it could not take, or the end, shows the demo card instead.
