@@ -153,6 +153,21 @@ describe('in a live demo', () => {
     expect(screen.getByTestId('scene').textContent).toBe('opening here');
   });
 
+  it('an email the step before opened gives way to the ending', async () => {
+    const demoEmails = vi.fn(async () => []);
+    const demoEmail = vi.fn(async () => ({ id: '9', subject: 'Approved', to: 'a@b.test', html: '<p>Hi</p>', at: null }));
+    const steps = [step(1, 'show', {}), step(2, 'say', { caption: 'All done', detail: null, scene: { kind: 'ending' } })];
+    const at = (cursor: number): Walk => ({ id: 'ws', unit_key: 'demo:1', engine: 'tab', status: 'running', cursor, steps, mode: 'demo', acting_as: null, error: null, saved: {}, finding_id: null, results: [{ idx: 0, status: 'passed', evidence: { email_id: '9' }, error: null }], started_at: null, ended_at: null });
+    const live = { live: async () => ({ walk: at(1), writing: null }), demoEmails, demoEmail } as unknown as Partial<WalkAdapter>;
+    await run(steps, live);
+    await waitFor(() => expect(demoEmail).toHaveBeenCalledWith('9'), { timeout: 3000 });
+    cleanup();
+    demoEmail.mockClear();
+    await run(steps, { ...live, demoScene: () => <p>The ending</p> });
+    await waitFor(() => expect(screen.getByText('The ending')).toBeTruthy(), { timeout: 3000 });
+    expect(demoEmail).not.toHaveBeenCalled();
+  });
+
   it('is an ordinary caption for a product that draws no scenes', async () => {
     await run(STEPS, {});
     await waitFor(() => expect(screen.getByText('Why this matters')).toBeTruthy(), { timeout: 3000 });
