@@ -91,6 +91,17 @@ describe('expect says in a browser walk (Portify byo.money, 2026-12-14)', () => 
     expect(textOf(open)).toContain('new session');
   });
 
+  it('keeps words apart and leaves hidden parts out when a closed panel sits inside the page', () => {
+    document.body.innerHTML = `
+      <main><button>Search</button><button>Help</button><p style="display: none">Not shown.</p>
+        <aside data-ai-terminal="" inert=""><p>new session</p></aside><p>That claim cannot go on a picture.</p></main>`;
+
+    const words = textOf(readSays({ what: 'says', claim: 'x' }, null));
+    expect(words).toMatch(/Search\s+Help\s+That claim cannot go on a picture\./);
+    expect(words).not.toContain('Not shown');
+    expect(words).not.toContain('new session');
+  });
+
   it('sends nothing for a step that judges the server\'s own record', () => {
     document.body.innerHTML = `<div role="dialog" aria-label="Porter"><p>Hello.</p></div>`;
 

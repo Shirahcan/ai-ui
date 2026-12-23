@@ -204,12 +204,20 @@ const WALK_OWN = '[data-walk-overlay], [data-walk-card-pill]';
  */
 const UNREAD = `${WALK_OWN}, [inert]`;
 
-/** A scope's text without its unread parts (innerText when there is none, so line breaks stay). */
+/**
+ * A scope's text without its unread parts, read piece by piece from the page itself. A copy taken off the page has no
+ * layout: its innerText is its raw text, words run together ("SearchCtrl KHelp99+") and hidden parts included.
+ */
 function spokenText(scope: Element): string {
   if (!scope.querySelector(UNREAD)) return (scope as HTMLElement).innerText ?? scope.textContent ?? '';
-  const copy = scope.cloneNode(true) as Element;
-  copy.querySelectorAll(UNREAD).forEach((el) => el.remove());
-  return copy.textContent ?? '';
+  return Array.from(scope.childNodes)
+    .map((node) => {
+      if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? '';
+      if (!(node instanceof Element) || node.matches(UNREAD)) return '';
+      return getComputedStyle(node).display === 'none' ? '' : spokenText(node);
+    })
+    .filter((text) => text.trim() !== '')
+    .join('\n');
 }
 
 /** Assistant chrome that holds only a closed panel says nothing, so it is not an open assistant. */
