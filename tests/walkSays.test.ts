@@ -74,6 +74,23 @@ describe('expect says in a browser walk (Portify byo.money, 2026-12-14)', () => 
     expect(textOf(out)).not.toContain('empty new session');
   });
 
+  it('reads the page when the console is closed inside its holder, and the console once it is open (walk 01a2a109, 2026-12-23)', () => {
+    const page = (state: string) => `
+      <main><p>That claim cannot go on a picture.</p></main>
+      <div data-porter-chrome=""><aside data-ai-terminal="" aria-label="Test console" ${state}><p>new session</p></aside></div>`;
+
+    document.body.innerHTML = page('aria-hidden="true" inert=""');
+    const closed = readSays({ what: 'says', claim: 'x' }, null);
+    expect(closed.evidence?.read).toBe('page');
+    expect(textOf(closed)).toContain('cannot go on a picture');
+    expect(textOf(closed)).not.toContain('new session');
+
+    document.body.innerHTML = page('');
+    const open = readSays({ what: 'says', claim: 'x' }, null);
+    expect(open.evidence?.read).toBe('assistant');
+    expect(textOf(open)).toContain('new session');
+  });
+
   it('sends nothing for a step that judges the server\'s own record', () => {
     document.body.innerHTML = `<div role="dialog" aria-label="Porter"><p>Hello.</p></div>`;
 

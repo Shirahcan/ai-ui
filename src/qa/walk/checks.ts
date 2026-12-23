@@ -197,13 +197,23 @@ export function readOrder(first: string, second: string, root: ParentNode | null
  */
 const WALK_OWN = '[data-walk-overlay], [data-walk-card-pill]';
 
-/** A scope's text without any of the walk's own parts nested in it (innerText when there is none, so line breaks stay). */
+/**
+ * What nobody reads in a scope: the walk's own parts, and a closed panel that stays mounted (`inert`). The console's
+ * holder on the page (`ConsoleHost`) is always shown and holds its console closed, so testing the holder alone let the
+ * closed console's words through (Portify walk 01a2a109, 2026-12-23).
+ */
+const UNREAD = `${WALK_OWN}, [inert]`;
+
+/** A scope's text without its unread parts (innerText when there is none, so line breaks stay). */
 function spokenText(scope: Element): string {
-  if (!scope.querySelector(WALK_OWN)) return (scope as HTMLElement).innerText ?? scope.textContent ?? '';
+  if (!scope.querySelector(UNREAD)) return (scope as HTMLElement).innerText ?? scope.textContent ?? '';
   const copy = scope.cloneNode(true) as Element;
-  copy.querySelectorAll(WALK_OWN).forEach((el) => el.remove());
+  copy.querySelectorAll(UNREAD).forEach((el) => el.remove());
   return copy.textContent ?? '';
 }
+
+/** Assistant chrome that holds only a closed panel says nothing, so it is not an open assistant. */
+const speaks = (el: Element): boolean => !el.matches('[data-porter-chrome]') || spokenText(el).trim() !== '';
 
 /** An assistant naming itself: "Porter will", "Mira can", "Reeve is" ... (the first-person directive). */
 const THIRD_PERSON = /\b(Porter|Mira|Reeve)\s+(will|can|could|is|has|would|won't|cannot|can't|was|did|does|should|may|might|'ll|'s going to)\b/gi;
@@ -222,7 +232,7 @@ export function readFirstPerson(root: ParentNode | null): Reading {
     : Array.from(document.querySelectorAll('[data-porter-chrome], [role=region][aria-label*="Porter" i], [role=dialog][aria-label*="Porter" i]'))
       // A closed panel can stay on the page, hidden: its words are not what a person sees (see readSays).
       .filter(visible))
-    .filter((s) => !s.closest(WALK_OWN));
+    .filter((s) => !s.closest(WALK_OWN) && (s === root || speaks(s)));
   if (scopes.length === 0) {
     return { holds: null, evidence: {}, unreadable: { status: 'not_checked', evidence: { why: 'No assistant panel is open on this page: open it, or say in region "<its name>".' } } };
   }
@@ -265,7 +275,7 @@ export function readSays(args: Record<string, unknown>, scope: ParentNode | null
   const live = (sel: string) => Array.from(document.querySelectorAll(sel)).filter((s) => !s.closest(WALK_OWN) && visible(s));
   const panel = live('[role=region][aria-label*="Porter" i], [role=dialog][aria-label*="Porter" i]');
   if (panel.length > 0) return saysText(panel.map(spokenText).join('\n\n'), 'assistant');
-  const chrome = live('[data-porter-chrome]');
+  const chrome = live('[data-porter-chrome]').filter(speaks);
   if (chrome.length > 0) return saysText(chrome.map(spokenText).join('\n\n'), 'assistant');
   const main = document.querySelector('main') ?? document.body;
   return saysText(spokenText(main), 'page');

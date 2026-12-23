@@ -41,6 +41,12 @@ describe('expect first_person', () => {
     expect(readFirstPerson(null).holds).toBeNull();
   });
 
+  it('says it cannot check when the only chrome is a holder with its console closed inside (2026-12-23)', () => {
+    document.body.innerHTML = `<div data-porter-chrome=""><aside aria-hidden="true" inert=""><p>Porter will check it.</p></aside></div>`;
+
+    expect(readFirstPerson(null).holds).toBeNull();
+  });
+
   it('says it cannot check when only the walk banner is on the page', () => {
     document.body.innerHTML = `<div data-walk-overlay data-porter-chrome>Porter is walking: step 1</div>`;
 
