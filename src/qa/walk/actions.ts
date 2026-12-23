@@ -299,8 +299,38 @@ function fileInputOf(el: HTMLElement): HTMLInputElement | null {
   return null;
 }
 
+/**
+ * What an `upload button "..."` step means: the button of that name, or a file field that carries the name itself. A
+ * browser announces a file field as a button, so that is what the walk calls it, but it is no <button> (Portify
+ * 2026-12-23: `<label><input type=file aria-label="Upload Refusal letter">Upload</label>` was never found, and the repair
+ * went looking for it in a dialog). A real button always wins, and only the field's whole name counts.
+ */
+async function resolveUpload(target: WalkTarget): Promise<HTMLElement | null> {
+  if (target[0] !== 'button') return resolve(target);
+  const named = () => {
+    const field = find('file', target[1]);
+    return field instanceof HTMLElement && norm(nameOf(field)) === norm(target[1]) ? field : null;
+  };
+  const until = Date.now() + 20000;
+  for (;;) {
+    if (find('button', target[1])) return resolve(target);
+    const field = named();
+    if (field) {
+      await untilLive(field);
+      // React may have replaced it while taking over, as in resolve().
+      const live = field.isConnected ? field : named();
+      if (live) {
+        live.scrollIntoView?.({ block: 'center', inline: 'nearest' });
+        return live;
+      }
+    }
+    if (Date.now() >= until) return null;
+    await sleep(200);
+  }
+}
+
 export async function upload(target: WalkTarget, file: File): Promise<WalkOutcome> {
-  const found = await resolve(target);
+  const found = await resolveUpload(target);
   if (!found) return missing(target);
   const input = fileInputOf(found);
   if (!input) return { status: 'failed', evidence: {}, error: `"${target[1]}" has no file picker.` };

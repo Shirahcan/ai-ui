@@ -22,6 +22,7 @@ const IMPLICIT: Record<string, string> = {
   cell: 'td, th, [role=cell], [role=gridcell], [role=columnheader]',
   img: 'img, svg[aria-label], [role=img]',
   label: 'label',
+  file: 'input[type=file]',
 };
 
 export const norm = (s: string | null | undefined): string => (s ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
