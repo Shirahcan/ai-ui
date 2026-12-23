@@ -106,8 +106,9 @@ export async function keepKokoroDownloaded(): Promise<boolean> {
 }
 
 type RawAudioLike = { audio: Float32Array; sampling_rate: number; toBlob(): Blob };
+type SplitterLike = { push(...text: string[]): void; close(): void };
 type KokoroLike = {
-  stream(text: string, options: { voice: string; speed: number }): AsyncIterable<{ audio: RawAudioLike }>;
+  stream(text: SplitterLike, options: { voice: string; speed: number }): AsyncIterable<{ audio: RawAudioLike }>;
 };
 
 function join(parts: RawAudioLike[]): { samples: Float32Array; rate: number } {
@@ -146,10 +147,10 @@ export function wavBlob(samples: Float32Array, rate: number): Blob {
  * One loaded model, kept for a whole Process narration run (load it once, never per caption).
  */
 export class KokoroBrowserVoice {
-  private constructor(private readonly tts: KokoroLike, readonly device: KokoroDevice) {}
+  private constructor(private readonly tts: KokoroLike, private readonly Splitter: new () => SplitterLike, readonly device: KokoroDevice) {}
 
   static async load(device: KokoroDevice, onProgress?: (p: KokoroLoadProgress) => void): Promise<KokoroBrowserVoice> {
-    const [{ KokoroTTS }, transformers] = await Promise.all([import('kokoro-js'), import('@huggingface/transformers')]);
+    const [{ KokoroTTS, TextSplitterStream }, transformers] = await Promise.all([import('kokoro-js'), import('@huggingface/transformers')]);
     // WebAssembly runs in onnxruntime's own worker, so the page never freezes while a caption is made.
     const wasm = transformers.env.backends.onnx.wasm as { proxy?: boolean } | undefined;
     if (device === 'wasm' && wasm) wasm.proxy = true;
@@ -172,17 +173,23 @@ export class KokoroBrowserVoice {
       transformers.AutoTokenizer.from_pretrained(KOKORO_BROWSER_MODEL.id, options),
     ]);
     const Ctor = KokoroTTS as unknown as new (m: unknown, t: unknown) => KokoroLike;
-    return new KokoroBrowserVoice(new Ctor(model, tokenizer), device);
+    return new KokoroBrowserVoice(new Ctor(model, tokenizer), TextSplitterStream, device);
   }
 
   /**
    * One caption, spoken sentence by sentence (kokoro-js silently cuts a single input at ~510 tokens) and joined.
    * `voice` is the profile's Kokoro voice id, e.g. "af_bella".
+   *
+   * ⚠ Never hand `stream()` the plain text: kokoro-js 1.2.1 puts it in a splitter it never closes, then waits for more
+   * for ever, so no caption was ever finished in a browser (2026-12-23). A splitter of our own is closed here.
    */
   async speak(text: string, voice: string, speed = 1): Promise<KokoroClip> {
     const started = performance.now();
     const parts: RawAudioLike[] = [];
-    for await (const chunk of this.tts.stream(text, { voice, speed })) parts.push(chunk.audio);
+    const whole = new this.Splitter();
+    whole.push(text);
+    whole.close();
+    for await (const chunk of this.tts.stream(whole, { voice, speed })) parts.push(chunk.audio);
     if (parts.length === 0) throw new Error('The voice model returned no audio for this caption.');
     const { samples, rate } = join(parts);
     return { blob: wavBlob(samples, rate), seconds: samples.length / rate, tookMs: performance.now() - started };

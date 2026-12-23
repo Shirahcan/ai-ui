@@ -10,7 +10,23 @@ vi.mock('@huggingface/transformers', () => ({
   StyleTextToSpeech2Model: { from_pretrained: (...a: unknown[]) => fromModel(...a) },
   AutoTokenizer: { from_pretrained: (...a: unknown[]) => fromTokenizer(...a) },
 }));
+// The library cannot load here (its phonemizer needs a real browser). This splitter waits as kokoro-js 1.2.1's does:
+// after the last sentence it goes on waiting for more until somebody closes it.
 vi.mock('kokoro-js', () => ({
+  TextSplitterStream: class {
+    private sentences: string[] = [];
+    private closed = false;
+    push(...text: string[]) {
+      this.sentences.push(...text.join('').split(/(?<=\.) /));
+    }
+    close() {
+      this.closed = true;
+    }
+    async *[Symbol.asyncIterator]() {
+      yield* this.sentences;
+      if (!this.closed) await new Promise(() => undefined);
+    }
+  },
   KokoroTTS: class {
     stream = stream;
   },
@@ -74,10 +90,25 @@ describe('Kokoro in the creator browser (free-voice-narration 02b)', () => {
     const voice = await KokoroBrowserVoice.load('webgpu');
     const clip = await voice.speak('First sentence. Second one.', 'af_bella', 1.1);
 
-    expect(stream).toHaveBeenCalledWith('First sentence. Second one.', { voice: 'af_bella', speed: 1.1 });
+    expect(stream).toHaveBeenCalledWith(expect.anything(), { voice: 'af_bella', speed: 1.1 });
     expect(clip.seconds).toBeCloseTo(1.5);
     expect(clip.blob.type).toBe('audio/wav');
     expect(clip.blob.size).toBe(44 + 36000 * 2);
+  });
+
+  it('finishes a caption: the text it hands the library has an end, so the library stops waiting for more', async () => {
+    const said: string[] = [];
+    stream.mockImplementation(async function* (text: AsyncIterable<string>) {
+      for await (const sentence of text) {
+        said.push(sentence);
+        yield { audio: audio(24000) };
+      }
+    });
+    const voice = await KokoroBrowserVoice.load('wasm');
+    const clip = await voice.speak('First sentence. Second one, with no full stop', 'af_heart');
+
+    expect(said).toEqual(['First sentence.', 'Second one, with no full stop']);
+    expect(clip.seconds).toBeCloseTo(2);
   });
 
   it('refuses an empty result rather than keeping a silent clip', async () => {
