@@ -101,7 +101,7 @@ function keepError(args: unknown[]): void {
   if (NOT_A_FAULT.some((re) => re.test(said.trim()))) return;
   // The walk's own `network offline`: a page that logs the dropped request is doing right. Any other error (a crash on
   // the missing data) is still kept.
-  if (network().mode === 'offline' && /failed to fetch|network ?error|ERR_NETWORK|load failed/i.test(said)) return;
+  if (network().mode === 'offline' && /failed to fetch|network ?error|ERR_NETWORK|load failed|no response (received )?from|(network|internet) connection/i.test(said)) return;
   // In the journal too, against the step it came in, so a judge can tell which step caused it.
   const now = Date.now();
   begin('console', { text: said.slice(0, 500), tone: 'error', at: now, ended: now });

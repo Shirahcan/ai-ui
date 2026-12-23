@@ -150,6 +150,7 @@ describe('the page is healthy, quick and steady (qa-kit 0.51.0)', () => {
     setNetwork({ mode: 'offline' });
     tapFlash('dk-2', { source: 'porter', tone: 'error', text: 'No answer from the server' });
     console.error('Failed to load activities', new TypeError('Failed to fetch'));
+    console.error('Failed to load profile', new Error('No response received from server. Please check your network connection.'));
     setNetwork({ mode: 'normal' });
     const dropped = await expectTab({ what: 'page_healthy' }, ctx('w-dropped', 0));
     expect(dropped.error ?? '').not.toContain('No answer from the server');
