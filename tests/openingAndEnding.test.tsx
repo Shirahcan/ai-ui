@@ -168,6 +168,23 @@ describe('in a live demo', () => {
     expect(demoEmail).not.toHaveBeenCalled();
   });
 
+  it('waits for the tab to become its person, which reloads the page', async () => {
+    const actAs = vi.fn(async () => undefined);
+    const demoScene = vi.fn(() => <p>The opening</p>);
+    const walk: Walk = { id: 'wp', unit_key: 'demo:1', engine: 'tab', status: 'running', cursor: 0, steps: STEPS, mode: 'demo', acting_as: 'client@b.test', error: null, saved: {}, finding_id: null, results: [], started_at: null, ended_at: null };
+    await run(STEPS, { live: async () => ({ walk, writing: null }), actAs, demoScene } as unknown as Partial<WalkAdapter>);
+    await waitFor(() => expect(actAs).toHaveBeenCalledWith('client@b.test'), { timeout: 3000 });
+    expect(demoScene).not.toHaveBeenCalled();
+  });
+
+  it('Stop gives the tab back to whoever pressed Play', async () => {
+    const leave = vi.fn(async () => undefined);
+    await run(STEPS, { leave });
+    await waitFor(() => expect(button('Stop')).toBeTruthy(), { timeout: 3000 });
+    await act(async () => { fireEvent.click(button('Stop')); });
+    await waitFor(() => expect(leave).toHaveBeenCalledTimes(1), { timeout: 3000 });
+  });
+
   it('is an ordinary caption for a product that draws no scenes', async () => {
     await run(STEPS, {});
     await waitFor(() => expect(screen.getByText('Why this matters')).toBeTruthy(), { timeout: 3000 });

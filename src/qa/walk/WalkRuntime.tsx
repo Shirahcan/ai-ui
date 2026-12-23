@@ -703,7 +703,8 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
   const captions = isDemo && walk ? captionsUpTo(walk.steps, walk.cursor) : [];
   const shown = lookBack !== null ? captions[lookBack] ?? null : captions[captions.length - 1] ?? null;
   // A caption that is a scene of its own is drawn full screen while the demo is AT it (or Back is on it), then clears.
-  const sceneNow = shown?.scene && phase !== 'ended' && (lookBack !== null || shown.idx === walk?.cursor) ? shown : null;
+  // Not while the tab changes person: that reloads the page, so the scene would start, be cut off, and start again.
+  const sceneNow = shown?.scene && phase !== 'ended' && phase !== 'switching' && (lookBack !== null || shown.idx === walk?.cursor) ? shown : null;
   const leavingIdx = useLeaving(sceneNow?.idx ?? null);
   const sceneLeaving = leavingIdx !== null ? captions.find((c) => c.idx === leavingIdx && c.scene) ?? null : null;
   // While Porter acts between captions the ring follows what it acts on; at a caption, the caption's own target.
@@ -795,7 +796,8 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
       setPhase('ended');
       forgetWalk(ended.id);
       releaseWalk(ended.id);
-      if (liveTabWalk.current === ended.id) liveTabWalk.current = null;
+      const wasHere = liveTabWalk.current === ended.id;
+      if (wasHere) liveTabWalk.current = null;
       // The stopped run's getting-ready mark goes with it, so nothing of it is kept for the next run.
       if (readiedRef.current === ended.id) {
         readiedRef.current = null;
@@ -805,6 +807,9 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
           // nothing kept
         }
       }
+      // The next tick no longer knows this tab was taking it, so the person it became is left here: without this the
+      // tester stayed signed in as the run's test person after every Stop (test box, 2026-12-23).
+      if (wasHere) await adapter.leave?.();
     } catch (e) {
       setNote(e instanceof Error ? e.message : String(e));
     }
