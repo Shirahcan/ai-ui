@@ -55,9 +55,10 @@ export function SettingsPanel({ trigger, resolutions, resolution, onResolution, 
   onClose: () => void;
 }) {
   const panel = useRef<HTMLDivElement>(null);
+  const list = useId();
 
   useEffect(() => {
-    panel.current?.querySelector<HTMLInputElement>('input:checked')?.focus({ preventScroll: true });
+    panel.current?.querySelector<HTMLElement>('select, input:checked')?.focus({ preventScroll: true });
     const away = (e: PointerEvent) => {
       const t = e.target as Node;
       if (!panel.current?.contains(t) && !trigger.current?.contains(t)) onClose();
@@ -87,16 +88,23 @@ export function SettingsPanel({ trigger, resolutions, resolution, onResolution, 
       className="absolute bottom-[4.75rem] right-2 z-30 max-h-[calc(100%-5.5rem)] w-72 max-w-[calc(100%-1rem)] space-y-3 overflow-y-auto rounded-2xl bg-black/85 p-3 text-white shadow-xl backdrop-blur"
     >
       {resolutions.length > 1 ? (
-        <Choices
-          legend="Resolution"
-          options={resolutions.map((r) => r.value)}
-          value={resolution}
-          name={(v) => {
-            const r = resolutions.find((o) => o.value === v);
-            return r?.detail ? <span>{r.name} <span className="text-xs font-normal opacity-70">{r.detail}</span></span> : r?.name;
-          }}
-          onPick={onResolution}
-        />
+        <div>
+          <label htmlFor={list} className="mb-1.5 block text-xs font-medium text-white/70">Resolution</label>
+          {/* The browser's own list: it opens over a full screen video and is the phone's own picker on a phone. */}
+          <span className="relative block">
+            <select
+              id={list}
+              value={resolution}
+              onChange={(e) => onResolution(e.target.value)}
+              className="block min-h-10 w-full cursor-pointer appearance-none truncate rounded-xl border border-white/25 bg-white/10 pl-3 pr-9 text-base text-white outline-none hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-white sm:text-sm"
+            >
+              {resolutions.map((r) => (
+                <option key={r.value} value={r.value} className="bg-slate-900 text-white">{r.detail ? `${r.name} (${r.detail})` : r.name}</option>
+              ))}
+            </select>
+            <svg aria-hidden="true" viewBox="0 0 20 20" className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m5 8 5 5 5-5" /></svg>
+          </span>
+        </div>
       ) : null}
       <Choices legend="Speed" options={RATES} value={rate} name={(r) => `${r}x`} onPick={onRate} />
       {captionSize ? <Choices legend="Caption size" options={CAPTION_SIZES} value={captionSize} name={(s) => SIZE_NAME[s]} onPick={onCaptionSize} /> : null}

@@ -163,6 +163,8 @@ describe('resolution', () => {
         resolutions={RESOLUTIONS} resolution={at} onResolution={setAt} onLoadError={onLoadError} />
     );
   }
+  const resolution = () => screen.getByRole('combobox', { name: 'Resolution' });
+  const pick = (value: string) => fireEvent.change(resolution(), { target: { value } });
   function openTwo() {
     const { container } = render(<Two />);
     const el = container.querySelector('video')!;
@@ -176,7 +178,7 @@ describe('resolution', () => {
     el.currentTime = 40;
     fireEvent.timeUpdate(el);
     fireEvent.click(button('Settings'));
-    fireEvent.click(screen.getByLabelText(/Phone/));
+    pick('p');
 
     expect(container.querySelector('video')).toBe(el);
     expect(screen.getByRole('region', { name: 'The demo video' })).toBe(region);
@@ -189,13 +191,22 @@ describe('resolution', () => {
     media(el, 50);
     expect(el.currentTime).toBe(20);
     expect(el.play).toHaveBeenCalled();
-    expect((screen.getByLabelText(/Phone/) as HTMLInputElement).checked).toBe(true);
+    expect((resolution() as HTMLSelectElement).selectedOptions[0]!.text).toBe('Phone (390 × 844)');
+  });
+
+  it('is one list, focused as the settings open, whose keys are its own', () => {
+    const { el } = openTwo();
+    fireEvent.click(button('Settings'));
+    expect(document.activeElement).toBe(resolution());
+    el.currentTime = 40;
+    fireEvent.keyDown(resolution(), { key: 'ArrowRight' });
+    expect(el.currentTime).toBe(40);
   });
 
   it('stays paused when it was paused, and opens at the start when it had not begun', () => {
     const { el } = openTwo();
     fireEvent.click(button('Settings'));
-    fireEvent.click(screen.getByLabelText(/Phone/));
+    pick('p');
     media(el, 50);
     expect(el.play).not.toHaveBeenCalled();
     expect(button('Play')).toBeTruthy();
