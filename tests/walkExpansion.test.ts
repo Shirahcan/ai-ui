@@ -349,6 +349,21 @@ describe('expect loading (qa-kit 0.58.0, Portify plan porter-runs-page-checks)',
     expect(out.error).toContain('network slow 5s');
   });
 
+  it('counts a page that says "Loading..." in words, or draws its own pulsing bars', async () => {
+    laidOut();
+    document.body.innerHTML = '<main><h1>Payments</h1><p>Loading payments...</p></main>';
+    expect((await expectTab({ what: 'loading' }, ctx())).evidence).toMatchObject({ loading_shown: 'Loading payments...' });
+    forgetLoadingSeen();
+    document.body.innerHTML = '<main><i class="animate-pulse"></i><i class="animate-pulse"></i></main>';
+    expect((await expectTab({ what: 'loading' }, ctx())).status).toBe('passed');
+  });
+
+  it('does not count a sentence about loading, or one pulsing dot', async () => {
+    laidOut();
+    document.body.innerHTML = '<main><p>Loading times are shown in seconds.</p><i class="animate-pulse"></i></main>';
+    expect((await expectTab({ what: 'loading' }, ctx())).status).toBe('failed');
+  });
+
   it('forgets what was seen when the next page-changing step begins', async () => {
     laidOut();
     document.body.innerHTML = '<div aria-busy="true"></div>';

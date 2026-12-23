@@ -125,6 +125,31 @@ function loadingShown(): string | null {
   } catch {
     // A selector the browser refuses reads as nothing loading, never as a page that never settles.
   }
+  seenLoading ??= loadingSaid();
+  return null;
+}
+
+/** "Loading", "Loading payments...", on its own: words that say the page is waiting, not a sentence about loading. */
+const LOADING_WORDS = /^loading(\s[^.\u2026]{1,50})?(\.{3}|\u2026)$|^loading$/i;
+
+/**
+ * Loading a person can see but no selector names (Portify 2026-12-23: 114 screens say "Loading..." in plain words, 49
+ * draw their own pulsing bars, and a walk said each showed nothing). It counts for `expect loading` only. Settle does
+ * NOT wait on it: words that stay on a finished page would hold every walk there.
+ */
+function loadingSaid(): string | null {
+  const page = document.querySelector('main') ?? document.body;
+  if (!page) return null;
+  const shown = (el: Element | null) => el !== null && !el.closest(OVERLAY) && el.getClientRects().length > 0;
+  let bars = 0;
+  for (const el of Array.from(page.querySelectorAll('.animate-pulse'))) {
+    if ((el.textContent ?? '').trim() === '' && shown(el) && ++bars >= 2) return 'pulsing bars';
+  }
+  const texts = document.createTreeWalker(page, NodeFilter.SHOW_TEXT);
+  while (texts.nextNode()) {
+    const said = (texts.currentNode.nodeValue ?? '').trim();
+    if (LOADING_WORDS.test(said) && shown(texts.currentNode.parentElement)) return said;
+  }
   return null;
 }
 
