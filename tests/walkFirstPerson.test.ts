@@ -35,6 +35,12 @@ describe('expect first_person', () => {
     expect(reading.evidence).toEqual({ slips: ['Porter will'] });
   });
 
+  it('says it cannot check when the only panel is closed and still mounted: nobody sees its words (2026-12-23)', () => {
+    document.body.innerHTML = `<div role="region" aria-label="Porter console" aria-hidden="true" inert><p>I have checked it.</p></div>`;
+
+    expect(readFirstPerson(null).holds).toBeNull();
+  });
+
   it('says it cannot check when only the walk banner is on the page', () => {
     document.body.innerHTML = `<div data-walk-overlay data-porter-chrome>Porter is walking: step 1</div>`;
 

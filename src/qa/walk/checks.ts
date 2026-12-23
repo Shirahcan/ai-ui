@@ -219,7 +219,9 @@ const THIRD_PERSON = /\b(Porter|Mira|Reeve)\s+(will|can|could|is|has|would|won't
 export function readFirstPerson(root: ParentNode | null): Reading {
   const scopes: Element[] = (root && root !== document
     ? [root as Element]
-    : Array.from(document.querySelectorAll('[data-porter-chrome], [role=region][aria-label*="Porter" i], [role=dialog][aria-label*="Porter" i]')))
+    : Array.from(document.querySelectorAll('[data-porter-chrome], [role=region][aria-label*="Porter" i], [role=dialog][aria-label*="Porter" i]'))
+      // A closed panel can stay on the page, hidden: its words are not what a person sees (see readSays).
+      .filter(visible))
     .filter((s) => !s.closest(WALK_OWN));
   if (scopes.length === 0) {
     return { holds: null, evidence: {}, unreadable: { status: 'not_checked', evidence: { why: 'No assistant panel is open on this page: open it, or say in region "<its name>".' } } };
@@ -246,6 +248,9 @@ export const SAYS_TEXT_MAX = 20000;
  *
  * ⚠ Before this (Portify byo.money, 2026-12-14) a browser `says` was handed to the server with no text, the server
  * could judge only an API answer, and every such walk ended "partial" with its meaning never checked.
+ *
+ * ⚠ A closed panel that stays on the page (the test console: aria-hidden and inert) is not open. Its empty text was
+ * judged in place of the page (Portify marketplace.sharing, 2026-12-23), so only what is shown is read.
  */
 export function readSays(args: Record<string, unknown>, scope: ParentNode | null): WalkOutcome {
   if (typeof args.from === 'string' && args.from !== '') {
@@ -257,7 +262,7 @@ export function readSays(args: Record<string, unknown>, scope: ParentNode | null
     }
     return saysText(spokenText(scope as Element), 'section');
   }
-  const live = (sel: string) => Array.from(document.querySelectorAll(sel)).filter((s) => !s.closest(WALK_OWN));
+  const live = (sel: string) => Array.from(document.querySelectorAll(sel)).filter((s) => !s.closest(WALK_OWN) && visible(s));
   const panel = live('[role=region][aria-label*="Porter" i], [role=dialog][aria-label*="Porter" i]');
   if (panel.length > 0) return saysText(panel.map(spokenText).join('\n\n'), 'assistant');
   const chrome = live('[data-porter-chrome]');

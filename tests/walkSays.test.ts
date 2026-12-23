@@ -62,6 +62,18 @@ describe('expect says in a browser walk (Portify byo.money, 2026-12-14)', () => 
     expect(textOf(out)).not.toContain('show the card');
   });
 
+  it('reads the page when the assistant panel is closed but still mounted (Portify marketplace.sharing, 2026-12-23)', () => {
+    document.body.innerHTML = `
+      <main><p>That claim cannot go on a picture.</p></main>
+      <div role="region" aria-label="Porter console" data-porter-chrome aria-hidden="true" inert><p>An empty new session.</p></div>`;
+
+    const out = readSays({ what: 'says', claim: 'x' }, null);
+
+    expect(out.evidence?.read).toBe('page');
+    expect(textOf(out)).toContain('cannot go on a picture');
+    expect(textOf(out)).not.toContain('empty new session');
+  });
+
   it('sends nothing for a step that judges the server\'s own record', () => {
     document.body.innerHTML = `<div role="dialog" aria-label="Porter"><p>Hello.</p></div>`;
 
