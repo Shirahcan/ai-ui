@@ -61,6 +61,30 @@ describe('TranslatedDocument', () => {
     expect(screen.getByTitle('acte.pdf')).toBeTruthy();
   });
 
+  it('offers only the list when none of the reader\'s languages is left, never the first one by name', async () => {
+    const languages = [L('am', 'Amharic', 'አማርኛ'), L('fr', 'French', 'Français')];
+    await open(fake({ state: vi.fn(async () => ({ ...french, language: 'en', language_name: 'English', languages })) }));
+    const group = screen.getByRole('group', { name: 'View in' });
+    expect(within(group).queryAllByRole('button')).toEqual([]);
+    fireEvent.change(within(group).getByRole('combobox', { name: 'Another language' }), { target: { value: 'fr' } });
+    expect(within(group).getAllByRole('button').map((b) => b.textContent)).toEqual(['View in French']);
+  });
+
+  it('opens in a new tab, and says so instead of an empty frame where a browser draws no PDF in a page', async () => {
+    await open();
+    expect(screen.getByRole('link', { name: 'Open in a new tab' }).getAttribute('href')).toMatch(/^blob:/);
+    cleanup();
+    Object.defineProperty(navigator, 'pdfViewerEnabled', { value: false, configurable: true });
+    try {
+      await open();
+      expect(screen.queryByTitle('acte.pdf')).toBeNull();
+      expect(screen.getByText(/does not show a PDF inside a page/)).toBeTruthy();
+      expect(screen.getByRole('link', { name: 'Open in a new tab' })).toBeTruthy();
+    } finally {
+      delete (navigator as { pdfViewerEnabled?: boolean }).pdfViewerEnabled;
+    }
+  });
+
   it('a language picked in the list waits for its button, then becomes the one shown', async () => {
     const { api } = await open();
     fireEvent.change(screen.getByRole('combobox', { name: 'Another language' }), { target: { value: 'es' } });

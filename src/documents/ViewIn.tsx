@@ -20,8 +20,9 @@ export function ViewIn({ state, shown, busy, onChoose }: {
   onChoose: (code: string) => void;
 }) {
   const [picked, setPicked] = useState('');
-  const theirs = state.languages.filter((l) => l.likely).slice(0, BUTTONS);
-  const buttons = theirs.length > 0 ? theirs : state.languages.slice(0, 1);
+  // No language of theirs left (an English reader, an English document): only the list. A button would be a guess, and
+  // the first by name is Amharic.
+  const buttons = state.languages.filter((l) => l.likely).slice(0, BUTTONS);
   const other = state.languages.find((l) => l.code === shown && !buttons.includes(l));
   if (other) buttons.push(other);
   const rest = state.languages.filter((l) => !buttons.includes(l));

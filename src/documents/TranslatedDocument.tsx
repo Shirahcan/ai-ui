@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { aiVar } from '../theme';
 import { LanguageLine } from './LanguageLine';
 import { Mistakes } from './Mistakes';
 import { Note, Pill, Spinner } from './parts';
@@ -123,13 +124,22 @@ export function TranslatedDocument({ api, fileName, notice, onError = quiet }: T
         </>
       )}
 
-      <div className="relative min-h-[320px]">
+      <div className={`relative ${file && navigator.pdfViewerEnabled === false ? '' : 'min-h-[320px]'}`}>
         {(loading || (again && view === 'translation')) && (
           <div className="absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-white/70 text-slate-500" role="status" aria-label="Loading the pages"><Spinner /></div>
         )}
         {file && (file.type.startsWith('image/')
           ? <img src={file.url} alt={fileName} className="mx-auto max-w-full rounded-2xl" />
-          : <iframe src={file.url} title={view === 'translation' ? `${fileName} in ${language}` : fileName} className="h-[65vh] min-h-[320px] w-full rounded-2xl border border-slate-100" />)}
+          : navigator.pdfViewerEnabled === false
+            // Phones on Android draw no PDF inside a page: the frame would be an empty box.
+            ? <Note>This browser does not show a PDF inside a page. Open it in a new tab to read it.</Note>
+            : <iframe src={file.url} title={view === 'translation' ? `${fileName} in ${language}` : fileName} className="h-[65vh] min-h-[320px] w-full rounded-2xl border border-slate-100" />)}
+        {/* Always: an iPhone shows only the first page of a PDF in a frame. */}
+        {file && (
+          <a href={file.url} target="_blank" rel="noopener" className="mt-2 inline-flex min-h-9 items-center rounded px-1 text-sm font-medium underline underline-offset-2 outline-none hover:no-underline focus-visible:ring-2" style={{ color: aiVar('--ai-accent') }}>
+            Open in a new tab
+          </a>
+        )}
       </div>
 
       {(ready || again) && target !== null && (

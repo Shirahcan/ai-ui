@@ -499,6 +499,8 @@ const api = useMemo(() => translatedDocumentApi(doc.id), [doc.id]);   // ⚠ mem
 
 * The product brings its routes (`TranslatedDocumentApi`) and the box: a dialog, a page, a side panel.
 * ⚠ AI runs only when the reader presses something. A language picked in the list waits for its button.
+* With none of the reader's languages left (an English reader, an English document) only the list is offered (1.184).
+* "Open in a new tab" is always there; a browser that draws no PDF in a page (Android) gets a line saying so (1.184).
 * ⚠ It always says the translation is a working one; `notice` says what it may not be used for.
 * Set `--ai-accent` on a parent for the product's colour.
 
