@@ -50,7 +50,8 @@ export function TranslatedDocument({ api, fileName, notice, onError = quiet }: T
   const version = view === 'translation' ? `${target}:${translation?.version}` : 'original';
   const { file, loading } = useFile(load, version, onError);
 
-  const passages = useCallback(() => (target === null ? Promise.resolve([]) : api.passages(target)), [api, target]);
+  const passages = useCallback(() => (target === null || !api.passages ? Promise.resolve([]) : api.passages(target)), [api, target]);
+  const correct = api.passages && api.correctPassage;
 
   if (state === null) {
     return failed
@@ -148,7 +149,7 @@ export function TranslatedDocument({ api, fileName, notice, onError = quiet }: T
           language={language}
           load={passages}
           onError={onError}
-          onCorrect={(original, text) => ask(() => api.correctPassage(target, original, text))}
+          onCorrect={correct ? (original, text) => ask(() => correct(target, original, text)) : undefined}
           onReport={(note) => api.report(target, note).then(() => true, (e) => { onError(e); return false; })}
         />
       )}

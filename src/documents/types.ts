@@ -48,9 +48,13 @@ export interface TranslatedDocumentApi {
   /** View it in this language: starts the translation, or finds the one already made. */
   choose(target: string): Promise<TranslatedDocumentState>;
   correctLanguage(code: string, target: string | null): Promise<TranslatedDocumentState>;
-  passages(target: string): Promise<TranslatedPassage[]>;
+  /**
+   * Leave out `passages` and `correctPassage` for a reader who may not change the words everyone else reads: they still
+   * read, set the document's language right and report a problem.
+   */
+  passages?(target: string): Promise<TranslatedPassage[]>;
   /** `text` null: back to the first wording. */
-  correctPassage(target: string, original: string, text: string | null): Promise<TranslatedDocumentState>;
+  correctPassage?(target: string, original: string, text: string | null): Promise<TranslatedDocumentState>;
   report(target: string, note: string): Promise<void>;
   file(target: string): Promise<Blob>;
   original(): Promise<Blob>;
