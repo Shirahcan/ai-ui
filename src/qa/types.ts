@@ -94,6 +94,8 @@ export interface BehaviourSpec {
   do: string[];
   expect: Array<{ kind: ExpectKind | string; text: string }>;
   variant?: string;
+  /** Why no walk is written for this check, on purpose (1.187.0): told to the tester in place of a run. */
+  walk_held?: string;
 }
 
 /** behaviour: what it must do; access: who may reach it (roles, 403/404/422); check: anything else the code says. */

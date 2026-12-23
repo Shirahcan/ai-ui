@@ -56,7 +56,10 @@ export function BehaviourCheck({ title, spec, buildsOn = [], dev, ux, overseer =
   // Every view shows how the last walk ended (owner 2026-12-18): a person's view used to keep "Ready to try" under a
   // walk that had just failed. A counted pass leaves each view its own word.
   const ended = walkEnding(lastWalk, dev);
-  const word = ended?.word ?? (person ? state.word : dev ? 'Passed' : 'Not tested yet');
+  // Held on purpose (testers, 2026-12-23): it has no walk and nothing can run it, so "Not tested yet" read as work the
+  // tester had missed. Its written reason shows on the row. A walk or a pass that exists after all wins.
+  const held = !ended && !dev && walkVerified !== true ? (spec.walk_held ?? '').trim() : '';
+  const word = held !== '' ? 'Nothing to run' : ended?.word ?? (person ? state.word : dev ? 'Passed' : 'Not tested yet');
 
   return (
     <div className="w-full">
@@ -71,7 +74,7 @@ export function BehaviourCheck({ title, spec, buildsOn = [], dev, ux, overseer =
         >
           <span className="block text-sm font-medium text-slate-800">
             {title}
-            {walkVerified !== undefined && (
+            {walkVerified !== undefined && held === '' && (
               <span
                 className={`ml-2 inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 align-middle text-[11px] font-medium ${walkVerified ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' : 'bg-amber-50 text-amber-700 ring-1 ring-amber-200'}`}
                 title={walkVerified ? 'Its walk is known to work: written from the code or passed' : 'Its walk is not verified yet: a stop on a step may not be a fault of the product'}
@@ -84,6 +87,7 @@ export function BehaviourCheck({ title, spec, buildsOn = [], dev, ux, overseer =
             {spec.variant ? `${VARIANT[spec.variant] ?? spec.variant} · ` : ''}
             {spec.expect.length} thing{spec.expect.length === 1 ? '' : 's'} to expect{buildsOn.length > 0 ? ' · builds on another check' : ''}
           </span>
+          {held !== '' && <span className="mt-0.5 block text-xs leading-relaxed text-slate-600">You can leave this one out. {held}</span>}
         </button>
         <span className={`mt-0.5 shrink-0 whitespace-nowrap text-xs ${ended?.tone ?? 'text-slate-500'}`} title={ended?.why ?? undefined}>{word}</span>
         {actions}

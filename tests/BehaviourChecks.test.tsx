@@ -34,6 +34,21 @@ const route: RegisterNode = {
 };
 
 describe('behaviour checks in the panel', () => {
+  it('says why a check held on purpose has nothing to run, and drops the reason once it has passed', () => {
+    const reason = 'Zoom is set up on the shared service.';
+    const first = group.children[0]!;
+    const child = { ...first, walk_proven: false, spec: { ...first.spec!, walk_held: reason } };
+    const view = render(<RegisterNodePanel node={{ ...group, children: [child] }} />);
+
+    expect(screen.getByText('Nothing to run')).toBeTruthy();
+    expect(screen.getByText(new RegExp(reason))).toBeTruthy();
+    expect(screen.queryByText('Not tested yet')).toBeNull();
+    expect(screen.queryByText('Walk not verified')).toBeNull();
+
+    view.rerender(<RegisterNodePanel node={{ ...group, children: [{ ...child, tested: true }] }} />);
+    expect(screen.queryByText('Nothing to run')).toBeNull();
+  });
+
   it('reads each check as a test: start, where, do, expect, and what it builds on', () => {
     const onOpen = vi.fn();
     const actions = vi.fn(() => <button type="button">Actions</button>);
