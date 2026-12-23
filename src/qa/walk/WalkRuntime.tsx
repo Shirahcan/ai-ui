@@ -105,6 +105,8 @@ export function demoIgnoresHealth(demo: boolean, step: { verb: string; args: Rec
 const LIVE = ['queued', 'running', 'paused', 'guided'];
 /** How long a `says` step waits before reading again while the server's judge has not answered. */
 const SAYS_RECHECK_MS = 4000;
+/** How long the tab stays the person, once the walk has ended, for its last picture to go. */
+const LAST_PICTURE_MS = 4000;
 
 /**
  * ONE walk loop per tab, shared by every mounted copy of the runtime (a layout swap during impersonation can mount two
@@ -375,6 +377,7 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
       }
       // Take the tab's steps one after another, until the server's turn, a pause, or the end.
       let current: Walk = w;
+      let picture: Promise<unknown> = Promise.resolve();
       while (alive.current && LIVE.includes(current.status)) {
         // A guided run's setup is done: the tester takes it from here, on the card.
         if (current.status === 'guided') {
@@ -630,6 +633,7 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
           const shot = shoot()
             .then((image) => (image ? keep(walkId, idx, image) : undefined))
             .catch(() => undefined);
+          picture = shot;
           const next = current.steps[current.cursor];
           if (!autoplayRef.current && next && LIVE.includes(current.status) && !flows(current.steps, current.cursor)) await shot;
         }
@@ -653,6 +657,9 @@ export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: Walk
         setPhase('ended');
         forgetWalk(current.id);
         liveTabWalk.current = null;
+        // The last step's picture is the one a failed walk is read by: it goes while the tab is still the person, who
+        // may send it. Leaving first had it refused (Portify 2026-12-23). Bounded, so a stuck upload never holds the tab.
+        await Promise.race([picture, new Promise((resolve) => setTimeout(resolve, LAST_PICTURE_MS))]);
         await adapter.leave?.();
       }
     } catch (e) {
