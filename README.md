@@ -506,6 +506,34 @@ const api = useMemo(() => translatedDocumentApi(doc.id), [doc.id]);   // ⚠ mem
 * ⚠ It always says the translation is a working one; `notice` says what it may not be used for.
 * Set `--ai-accent` on a parent for the product's colour.
 
+## Any document, filled in and signed: `@shirahcan/ai-ui/fillable` (1.190)
+
+Headless: behaviour, rules and accessibility; the product draws everything. Pairs with ai-client's `Laravel\Fillable`
+(1.108). Positions are points on the page, drawn as percentages, so any picture size and zoom line up.
+
+```tsx
+const e = useLayoutEditor({ pages, roles, blanks });          // checking what the AI read
+<div {...e.pageProps(0)} style={{ position: 'relative', aspectRatio: `${pages[0].width} / ${pages[0].height}` }}>
+  <img src={pagePicture} alt="" draggable={false} />
+  {e.layout.blanks.map((b) => <div key={b.id} {...e.blankProps(b.id)}><i {...e.handleProps(b.id, 'se')} /></div>)}
+</div>
+
+const f = useFiller({ blanks, role: 'client', answers, suggested, api: { save, finish }, onError });   // one person's part
+f.asked.map((b) => <input {...f.inputProps(b)} style={placed(b, pages[b.page])} />);                    // tickProps for a tick box
+const pad = useSignaturePad();                                 // <canvas {...pad.canvasProps} />, then f.set(id, pad.take())
+```
+
+* Editor: drag, corners, draw (`setTool`), arrows (Shift: ten points, Alt: resize), Delete, undo and redo. `toPlace` is
+  what only the AI saw; ask about each before saving.
+* Filler: saves as they go, keeps everything when a save fails (`retry`), and `finish()` saves first and refuses while
+  something is missing. `goToMissing()` is the "Next" button.
+* ⚠ Keep room for `problem()` text at all times. A message that appears when a box is pressed pushes the box away from
+  under the finger, and the press is lost.
+* ⚠ On a phone a printed line is a few pixels tall: draw the page to look at, and the answer in a field of its own.
+* ⚠ Offer a typed signature (`{ typed: name }`) beside the pad, for whoever cannot draw.
+* `rules.ts` is the browser's copy of ai-client's `AnswerSheet`. Both run `tests/fixtures/fillable-rules.json`: change
+  that file in both packages together.
+
 ## The video player: `@shirahcan/ai-ui/player` (1.181)
 
 One player for every demo, how-to and other video a product shows: play, seek, skip ten seconds, volume, captions with a

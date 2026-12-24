@@ -1,0 +1,73 @@
+/** A layout with undo. A whole drag is one step back, not one per pixel. No React, so it is tested as plain values. */
+import type { Blank, FillableLayout, FillableRole } from './types';
+
+export type History = {
+  now: FillableLayout;
+  past: FillableLayout[];
+  future: FillableLayout[];
+  /** The layout as it was when the drag under way began. */
+  held: FillableLayout | null;
+};
+
+export type Change =
+  | { do: 'add'; blank: Blank }
+  | { do: 'set'; ids: string[]; with: Partial<Omit<Blank, 'id'>> }
+  | { do: 'remove'; ids: string[] }
+  | { do: 'roles'; roles: FillableRole[] }
+  | { do: 'hold' }
+  | { do: 'drop' }
+  | { do: 'undo' }
+  | { do: 'redo' }
+  | { do: 'load'; layout: FillableLayout };
+
+const DEPTH = 100;
+
+export const begin = (layout: FillableLayout): History => ({ now: layout, past: [], future: [], held: null });
+
+export function change(h: History, c: Change): History {
+  switch (c.do) {
+    case 'load': return begin(c.layout);
+    case 'hold': return h.held ? h : { ...h, held: h.now };
+    case 'drop': return h.held === null ? h : h.held === h.now ? { ...h, held: null }
+      : { now: h.now, past: [...h.past, h.held].slice(-DEPTH), future: [], held: null };
+    case 'undo': {
+      const last = h.past[h.past.length - 1];
+      return !last || h.held ? h : { now: last, past: h.past.slice(0, -1), future: [h.now, ...h.future], held: null };
+    }
+    case 'redo': {
+      const [next, ...rest] = h.future;
+      return !next || h.held ? h : { now: next, past: [...h.past, h.now], future: rest, held: null };
+    }
+    default: {
+      const now = applied(h.now, c);
+      if (now === h.now) return h;
+      return h.held ? { ...h, now } : { now, past: [...h.past, h.now].slice(-DEPTH), future: [], held: null };
+    }
+  }
+}
+
+function applied(layout: FillableLayout, c: Extract<Change, { do: 'add' | 'set' | 'remove' | 'roles' }>): FillableLayout {
+  switch (c.do) {
+    case 'add': return { ...layout, blanks: [...layout.blanks, c.blank] };
+    case 'set': return !layout.blanks.some((b) => c.ids.includes(b.id)) ? layout
+      : { ...layout, blanks: layout.blanks.map((b) => (c.ids.includes(b.id) ? { ...b, ...c.with } : b)) };
+    case 'remove': {
+      if (!layout.blanks.some((b) => c.ids.includes(b.id))) return layout;
+      // A blank that depended on a removed one is asked always, rather than never again.
+      return { ...layout, blanks: layout.blanks.filter((b) => !c.ids.includes(b.id))
+        .map((b) => (b.show_when && c.ids.includes(b.show_when.blank) ? { ...b, show_when: null } : b)) };
+    }
+    case 'roles': {
+      // A person taken off the list leaves their blanks behind, unassigned, for somebody else to be given.
+      const keys = c.roles.map((r) => r.key);
+      return { ...layout, roles: c.roles, blanks: layout.blanks.map((b) => (b.role && !keys.includes(b.role) ? { ...b, role: null } : b)) };
+    }
+  }
+}
+
+export function freshId(blanks: Blank[]): string {
+  const taken = new Set(blanks.map((b) => b.id));
+  let n = blanks.length + 1;
+  while (taken.has(`p${n}`)) n += 1;
+  return `p${n}`;
+}
