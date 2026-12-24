@@ -4,8 +4,15 @@ import { describe, expect, it, vi } from 'vitest';
  * The step picture is of the viewport, so what lies wholly below it is never cloned (2026-12-12: cloning a 390-card
  * finance list froze the tab for ~55 s and failed the next step's settle).
  */
-const toJpeg = vi.fn(async (_node: unknown, _options: { filter: (n: Node) => boolean }) => 'data:image/jpeg;base64,AAAA');
-vi.mock('html-to-image', () => ({ toJpeg: (node: unknown, options: { filter: (n: Node) => boolean }) => toJpeg(node, options) }));
+const SVG = `data:image/svg+xml;charset=utf-8,${encodeURIComponent('<svg><foreignObject><body>Pay</body></foreignObject></svg>')}`;
+const toSvg = vi.fn(async (_node: unknown, _options: { filter: (n: Node) => boolean }) => SVG);
+vi.mock('html-to-image', () => ({ toSvg: (node: unknown, options: { filter: (n: Node) => boolean }) => toSvg(node, options) }));
+
+// jsdom neither decodes nor draws: what is drawn is all this file asks about.
+const drawImage = vi.fn((_image: HTMLImageElement) => undefined);
+HTMLImageElement.prototype.decode = async () => undefined;
+HTMLCanvasElement.prototype.getContext = (() => ({ fillRect: () => undefined, drawImage })) as never;
+HTMLCanvasElement.prototype.toBlob = (done) => done(new Blob(['jpeg'], { type: 'image/jpeg' }));
 
 function placed(el: HTMLElement, top: number, height: number): HTMLElement {
   el.getBoundingClientRect = () => ({ top, bottom: top + height, height, left: 0, right: 100, width: 100, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
@@ -25,7 +32,9 @@ describe('walk step picture', () => {
     document.body.append(onScreen, spanning, below, empty, overlay);
 
     expect(await shoot()).not.toBeNull();
-    const filter = toJpeg.mock.calls[0]![1].filter;
+    // The copy is laid out a fraction off, and drew a sideways scrollbar the page never had.
+    expect(decodeURIComponent(drawImage.mock.calls[0]![0].src)).toContain('<svg><style>*{scrollbar-width:none!important}</style><foreignObject>');
+    const filter = toSvg.mock.calls[0]![1].filter;
     expect(filter(onScreen)).toBe(true);
     expect(filter(spanning)).toBe(true);
     expect(filter(empty)).toBe(true);
@@ -33,6 +42,6 @@ describe('walk step picture', () => {
     expect(filter(overlay)).toBe(false);
     expect(filter(document.createTextNode('words'))).toBe(true);
     // Next's images differ only in their query: without this each was drawn as the first one read.
-    expect(toJpeg.mock.calls[0]![1]).toMatchObject({ includeQueryParams: true });
+    expect(toSvg.mock.calls[0]![1]).toMatchObject({ includeQueryParams: true });
   });
 });

@@ -3,7 +3,7 @@
  * JPEG, at most 1280 wide, without the walk's own overlay. Best effort: a capture that fails returns null and never
  * fails the step (a cross-origin image or a canvas can refuse to be drawn).
  */
-import { toJpeg } from 'html-to-image';
+import { toSvg } from 'html-to-image';
 
 const MAX_WIDTH = 1280;
 /** A 1x1 transparent GIF, drawn where an image could not be loaded. */
@@ -34,13 +34,29 @@ function belowView(node: Node, height: number): boolean {
   return r.height > 0 && r.top >= height;
 }
 
-function dataUrlToBlob(url: string): Blob {
-  const [head, body = ''] = url.split(',');
-  const type = /data:([^;]+)/.exec(head ?? '')?.[1] ?? 'image/jpeg';
-  const bytes = atob(body);
-  const out = new Uint8Array(bytes.length);
-  for (let i = 0; i < bytes.length; i++) out[i] = bytes.charCodeAt(i);
-  return new Blob([out], { type });
+/**
+ * The copy draws no scrollbars. ⚠ Every area that can scroll is laid out again in the copy, a fraction off, and got a
+ * sideways bar the page never had: one was reported and "fixed" on a payment step that had none (Portify 2026-12-24).
+ */
+const NO_BARS = encodeURIComponent('<style>*{scrollbar-width:none!important}</style>');
+
+function withoutScrollbars(svgUrl: string): string {
+  return svgUrl.replace('%3CforeignObject', `${NO_BARS}%3CforeignObject`);
+}
+
+async function toJpeg(svgUrl: string, width: number, height: number): Promise<Blob | null> {
+  const image = new Image();
+  image.src = svgUrl;
+  await image.decode();
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d');
+  if (!context) return null;
+  context.fillStyle = '#ffffff';
+  context.fillRect(0, 0, width, height);
+  context.drawImage(image, 0, 0, width, height);
+  return new Promise((done) => canvas.toBlob(done, 'image/jpeg', 0.6));
 }
 
 export async function shoot(): Promise<Blob | null> {
@@ -49,13 +65,9 @@ export async function shoot(): Promise<Blob | null> {
     const width = window.innerWidth;
     const height = window.innerHeight;
     const scale = Math.min(1, MAX_WIDTH / Math.max(1, width));
-    const url = await toJpeg(document.body, {
-      quality: 0.6,
+    const svg = await toSvg(document.body, {
       width,
       height,
-      canvasWidth: Math.round(width * scale),
-      canvasHeight: Math.round(height * scale),
-      pixelRatio: 1,
       skipFonts: true,
       cacheBust: false,
       // Next's images share one address and differ only in the query: without it each was drawn as the first one read
@@ -68,7 +80,7 @@ export async function shoot(): Promise<Blob | null> {
       filter: (node) => !(node instanceof Element && node.hasAttribute('data-walk-overlay')) && !crossOrigin(node)
         && !belowView(node, height),
     });
-    return dataUrlToBlob(url);
+    return await toJpeg(withoutScrollbars(svg), Math.round(width * scale), Math.round(height * scale));
   } catch (e) {
     // Said, not thrown: a missing picture must be explainable, but it never fails the step.
     console.warn('[walk] no screenshot for this step:', e instanceof Error ? e.message : String(e));
