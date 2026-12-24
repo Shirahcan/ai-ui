@@ -158,6 +158,16 @@ describe('checking a layout', () => {
     act(() => editor.undo());
     expect([editor.layout.blanks.map((b) => b.id), editor.canUndo]).toEqual([['a', 'b'], false]);
   });
+
+  it('keeps suggestions that repeat one another one question, whichever of them are taken', () => {
+    const add = (id: string, same_as: string | null) => ({ do: 'add' as const, why: '', blank: blank(id, { role: null, same_as }) });
+    const now = () => editor.layout.blanks.slice(2).map((b) => [b.id, b.role, b.same_as]);
+    act(() => editor.accept([add('n1', null), add('n2', 'n1'), add('n3', 'a')]));
+    expect(now()).toEqual([['p3', null, null], ['p4', null, 'p3'], ['p5', 'client', 'a']]);
+    act(() => editor.undo());
+    act(() => editor.accept([add('n2', 'n1'), add('n3', 'n1')]));
+    expect(now()).toEqual([['p3', null, null], ['p4', null, 'p3']]);
+  });
 });
 
 describe('filling in', () => {

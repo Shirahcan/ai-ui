@@ -49,7 +49,10 @@ export function change(h: History, c: Change): History {
 
 function applied(layout: FillableLayout, c: Extract<Change, { do: 'add' | 'set' | 'remove' | 'roles' | 'accept' }>): FillableLayout {
   switch (c.do) {
-    case 'accept': return c.proposals.reduce((now, p) => accepted(now, p, c.people), layout);
+    case 'accept': {
+      const became = new Map<string, string>();
+      return c.proposals.reduce((now, p) => accepted(now, p, c.people, became), layout);
+    }
     case 'add': return { ...layout, blanks: [...layout.blanks, c.blank] };
     case 'set': return !layout.blanks.some((b) => c.ids.includes(b.id)) ? layout
       : { ...layout, blanks: layout.blanks.map((b) => {
@@ -86,8 +89,11 @@ const followed = (repeat: Blank, more: Partial<Blank>): Blank => {
   return { ...repeat, ...('role' in more ? { role: more.role } : {}), ...('required' in more ? { required: more.required } : {}) };
 };
 
-/** One suggestion taken, with the person it needs. One about a blank that has gone since changes nothing. */
-function accepted(layout: FillableLayout, p: Proposal, people: FillableRole[]): FillableLayout {
+/**
+ * One suggestion taken, with the person it needs. One about a blank that has gone since changes nothing. `became`: the id
+ * each new blank was given, by the id it was suggested under, so suggestions that repeat one another still do.
+ */
+function accepted(layout: FillableLayout, p: Proposal, people: FillableRole[], became: Map<string, string>): FillableLayout {
   if (p.do !== 'add' && !layout.blanks.some((b) => b.id === p.id)) return layout;
   if (p.do === 'remove') return applied(layout, { do: 'remove', ids: [p.id] });
   const role = p.do === 'add' ? p.blank.role : p.with.role;
@@ -96,8 +102,14 @@ function accepted(layout: FillableLayout, p: Proposal, people: FillableRole[]): 
   const now = known || !person ? layout : { ...layout, roles: [...layout.roles, person] };
   // Somebody neither side knows: the blank is left for the person checking to give out.
   const nobody = known || person ? {} : { role: null };
-  return applied(now, p.do === 'add' ? { do: 'add', blank: { ...p.blank, ...nobody, id: freshId(now.blanks) } }
-    : { do: 'set', ids: [p.id], with: { ...p.with, ...nobody } });
+  if (p.do === 'change') return applied(now, { do: 'set', ids: [p.id], with: { ...p.with, ...nobody } });
+  const id = freshId(now.blanks);
+  const said = p.blank.same_as;
+  const first = said ? now.blanks.find((b) => b.id === (became.get(said) ?? said)) : undefined;
+  became.set(p.blank.id, id);
+  // The one it repeats was not taken: this one is asked instead, and the others repeat it.
+  if (said && !first) became.set(said, id);
+  return applied(now, { do: 'add', blank: { ...p.blank, ...nobody, id, ...(first ? { same_as: first.id, role: first.role } : said ? { same_as: null } : {}) } });
 }
 
 export function freshId(blanks: Blank[]): string {
