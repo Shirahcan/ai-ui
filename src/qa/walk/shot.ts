@@ -58,6 +58,9 @@ export async function shoot(): Promise<Blob | null> {
       pixelRatio: 1,
       skipFonts: true,
       cacheBust: false,
+      // Next's images share one address and differ only in the query: without it each was drawn as the first one read
+      // (a phone's logo came out white on white).
+      includeQueryParams: true,
       backgroundColor: '#ffffff',
       // A broken image (a 404 avatar) otherwise rejects the WHOLE capture: draw a blank in its place instead.
       imagePlaceholder: BLANK,
