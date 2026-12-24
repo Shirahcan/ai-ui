@@ -98,6 +98,37 @@ export function isAppNavigation(input: RequestInfo | URL, init?: RequestInit): b
   }
 }
 
+/** Longest a page's data is waited for once it began to answer: a page that streams on and on never holds a walk. */
+export const PAGE_BODY_BOUND_MS = 15_000;
+
+/** A router request that opens a page now, and not one the router makes ahead of a press. */
+export function opensAPage(input: RequestInfo | URL, init?: RequestInit): boolean {
+  if (!isAppNavigation(input, init)) return false;
+  try {
+    const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+    return !headers.has('Next-Router-Prefetch') && !headers.has('Next-Router-Segment-Prefetch');
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Resolves when a page's data has arrived in full. `fetch` answers at the headers, while the router keeps the OLD page
+ * on screen until the body is there: a press on a link settled after 407 ms on the page it was leaving, and the next
+ * check read that page (Portify, 2026-12-24). The copy is read, so the router's own answer is untouched.
+ */
+export async function wholeBody(res: Response): Promise<void> {
+  let bound: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const read = res.clone().arrayBuffer();
+    await Promise.race([read, new Promise((r) => { bound = setTimeout(r, PAGE_BODY_BOUND_MS); })]);
+  } catch {
+    // Cancelled or cut off: nothing more is coming.
+  } finally {
+    clearTimeout(bound);
+  }
+}
+
 /** The error a fetch gives on a dropped connection, word for word as browsers give it. */
 export function offlineError(): TypeError {
   return new TypeError('Failed to fetch');

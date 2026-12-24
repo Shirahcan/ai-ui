@@ -6,10 +6,10 @@
  */
 import { framedByOwnPage } from './tabLease';
 import { begin, closeJournal, end, keptJournalWalk, openJournal, update } from './journal';
-import { delay, forgetNetwork, isAppNavigation, keptShapedWalk, network, networkOwner, offlineError } from './network';
+import { delay, forgetNetwork, isAppNavigation, keptShapedWalk, network, networkOwner, offlineError, opensAPage, wholeBody } from './network';
 import { watchShifts } from './checks';
 import { recordLoad } from './pageLoad';
-import { watchCode } from './settle';
+import { noteActivity, watchCode } from './settle';
 import { reportedByApp } from './taps';
 
 let installed = false;
@@ -224,6 +224,7 @@ export function installCapture(forWalk: string): void {
     if (ownFetch(input, init)) return realFetch(input, init);
     const flight = started(method, url);
     let status = 0;
+    let arriving = false;
     try {
       // The bad connection (qa-kit 0.51.0): held, or dropped as a real one drops.
       // The app's own navigation data is never shaped, slow included (2026-12-14): a slowed router fetch made a `goto`
@@ -233,9 +234,18 @@ export function installCapture(forWalk: string): void {
       if (net.mode === 'slow') await delay(net.ms);
       const res = await realFetch(input, init);
       status = res.status;
+      // The next page is still on its way until its data is all here: the old one stays on screen meanwhile. Its arrival
+      // restarts the quiet beat, so the page is read once it has been drawn.
+      if (opensAPage(input, init)) {
+        arriving = true;
+        void wholeBody(res).then(() => {
+          answered(flight, res.status);
+          noteActivity('the next page arriving');
+        });
+      }
       return res;
     } finally {
-      answered(flight, status);
+      if (!arriving) answered(flight, status);
     }
   };
 
