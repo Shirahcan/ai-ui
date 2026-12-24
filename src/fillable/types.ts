@@ -19,6 +19,8 @@ export type Blank = {
   /** Tick boxes that answer one question share a group. */
   group?: string | null;
   group_takes?: 'one' | 'many' | null;
+  /** The question a group answers. */
+  group_label?: string | null;
   options?: string[] | null;
   /** The product's own key for something it already knows. */
   fact?: string | null;
@@ -30,6 +32,13 @@ export type Blank = {
 };
 
 export type FillableLayout = { pages: FillablePage[]; roles: FillableRole[]; blanks: Blank[] };
+
+/** One change the AI suggests after a second look (ai-client `reviseFillable`). Nothing happens until a person says yes. */
+export type Proposal = { why: string } & (
+  | { do: 'add'; blank: Blank }
+  | { do: 'change'; id: string; with: Partial<Omit<Blank, 'id' | 'page' | 'rect'>> }
+  | { do: 'remove'; id: string }
+);
 
 /** A signature or initials: drawn (base64 PNG, no data-URL prefix) or a typed name. */
 export type Mark = { image: string } | { typed: string };

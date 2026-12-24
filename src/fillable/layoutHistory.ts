@@ -1,5 +1,5 @@
 /** A layout with undo. A whole drag is one step back, not one per pixel. No React, so it is tested as plain values. */
-import type { Blank, FillableLayout, FillableRole } from './types';
+import type { Blank, FillableLayout, FillableRole, Proposal } from './types';
 
 export type History = {
   now: FillableLayout;
@@ -14,6 +14,7 @@ export type Change =
   | { do: 'set'; ids: string[]; with: Partial<Omit<Blank, 'id'>> }
   | { do: 'remove'; ids: string[] }
   | { do: 'roles'; roles: FillableRole[] }
+  | { do: 'accept'; proposals: Proposal[]; people: FillableRole[] }
   | { do: 'hold' }
   | { do: 'drop' }
   | { do: 'undo' }
@@ -46,8 +47,9 @@ export function change(h: History, c: Change): History {
   }
 }
 
-function applied(layout: FillableLayout, c: Extract<Change, { do: 'add' | 'set' | 'remove' | 'roles' }>): FillableLayout {
+function applied(layout: FillableLayout, c: Extract<Change, { do: 'add' | 'set' | 'remove' | 'roles' | 'accept' }>): FillableLayout {
   switch (c.do) {
+    case 'accept': return c.proposals.reduce((now, p) => accepted(now, p, c.people), layout);
     case 'add': return { ...layout, blanks: [...layout.blanks, c.blank] };
     case 'set': return !layout.blanks.some((b) => c.ids.includes(b.id)) ? layout
       : { ...layout, blanks: layout.blanks.map((b) => (c.ids.includes(b.id) ? { ...b, ...c.with } : b)) };
@@ -63,6 +65,20 @@ function applied(layout: FillableLayout, c: Extract<Change, { do: 'add' | 'set' 
       return { ...layout, roles: c.roles, blanks: layout.blanks.map((b) => (b.role && !keys.includes(b.role) ? { ...b, role: null } : b)) };
     }
   }
+}
+
+/** One suggestion taken, with the person it needs. One about a blank that has gone since changes nothing. */
+function accepted(layout: FillableLayout, p: Proposal, people: FillableRole[]): FillableLayout {
+  if (p.do !== 'add' && !layout.blanks.some((b) => b.id === p.id)) return layout;
+  if (p.do === 'remove') return applied(layout, { do: 'remove', ids: [p.id] });
+  const role = p.do === 'add' ? p.blank.role : p.with.role;
+  const known = !role || layout.roles.some((r) => r.key === role);
+  const person = people.find((r) => r.key === role);
+  const now = known || !person ? layout : { ...layout, roles: [...layout.roles, person] };
+  // Somebody neither side knows: the blank is left for the person checking to give out.
+  const nobody = known || person ? {} : { role: null };
+  return applied(now, p.do === 'add' ? { do: 'add', blank: { ...p.blank, ...nobody, id: freshId(now.blanks) } }
+    : { do: 'set', ids: [p.id], with: { ...p.with, ...nobody } });
 }
 
 export function freshId(blanks: Blank[]): string {

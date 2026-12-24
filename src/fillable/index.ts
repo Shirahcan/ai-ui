@@ -11,4 +11,4 @@ export { useSignaturePad } from './useSignaturePad';
 export { placed, SIZES } from './geometry';
 export type { Corner } from './geometry';
 export { fault, isAsked, missing, readingOrder, rivals } from './rules';
-export type { Answer, Answers, Blank, BlankType, FillableLayout, FillablePage, FillableRole, Mark, Rect } from './types';
+export type { Answer, Answers, Blank, BlankType, FillableLayout, FillablePage, FillableRole, Mark, Proposal, Rect } from './types';

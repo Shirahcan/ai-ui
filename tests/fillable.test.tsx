@@ -130,6 +130,21 @@ describe('checking a layout', () => {
     act(() => editor.undo());
     expect(editor.layout.blanks.map((b) => b.role)).toEqual([null, null]);
   });
+
+  it('takes the suggestions a person said yes to in one step, with only the people they need', () => {
+    const people = [{ key: 'witness', name: 'Witness' }, { key: 'other', name: 'Other' }];
+    act(() => editor.accept([
+      { do: 'add', blank: blank('n1', { role: 'witness', rect: [10, 10, 60, 20] }), why: 'missed' },
+      { do: 'add', blank: blank('n1', { role: 'stranger' }), why: '' },
+      { do: 'change', id: 'a', with: { required: false }, why: '' },
+      { do: 'remove', id: 'b', why: '' },
+      { do: 'change', id: 'b', with: { label: 'gone by now', role: 'other' }, why: '' },
+    ], people));
+    expect(editor.layout.blanks.map((b) => [b.id, b.role, b.required])).toEqual([['a', 'client', false], ['p3', 'witness', true], ['p4', null, true]]);
+    expect(editor.layout.roles.map((r) => r.key)).toEqual(['client', 'witness']);
+    act(() => editor.undo());
+    expect([editor.layout.blanks.map((b) => b.id), editor.canUndo]).toEqual([['a', 'b'], false]);
+  });
 });
 
 describe('filling in', () => {

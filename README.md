@@ -525,6 +525,9 @@ const pad = useSignaturePad();                                 // <canvas {...pa
 
 * Editor: drag, corners, draw (`setTool`), arrows (Shift: ten points, Alt: resize), Delete, undo and redo. `toPlace` is
   what only the AI saw; ask about each before saving.
+* A second look by AI (1.191; ai-client `reviseFillable`): list its `changes` with their `why`, then `e.accept(chosen,
+  proposal.roles)` for the ones a person said yes to. One step to undo. ⚠ Never accept them for the person.
+* A place the AI judged not to be a blank (`ignored`) comes back with `e.add(b.type, b.page, b.rect, { label })`.
 * Filler: saves as they go, keeps everything when a save fails (`retry`), and `finish()` saves first and refuses while
   something is missing. `goToMissing()` is the "Next" button.
 * ⚠ Keep room for `problem()` text at all times. A message that appears when a box is pressed pushes the box away from

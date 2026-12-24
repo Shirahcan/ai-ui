@@ -1,7 +1,7 @@
 import { useCallback, useReducer, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { drawn, moved, placed, resized, type Corner } from './geometry';
 import { begin, change, freshId } from './layoutHistory';
-import type { Blank, BlankType, FillableLayout, FillableRole, Rect } from './types';
+import type { Blank, BlankType, FillableLayout, FillableRole, Proposal, Rect } from './types';
 
 type Drag =
   | { kind: 'move' | Corner; id: string; from: [number, number]; rect: Rect; page: number }
@@ -127,6 +127,8 @@ export function useLayoutEditor(reading: FillableLayout) {
     /** The same thing for several at once, one step to undo ("these six are the client's"). */
     updateMany: (ids: string[], more: Partial<Omit<Blank, 'id'>>) => send({ do: 'set', ids, with: more }),
     setRoles: (next: FillableRole[]) => send({ do: 'roles', roles: next }),
+    /** The AI's suggestions a person said yes to, one step to undo. `people` are the new people it suggested. */
+    accept: (proposals: Proposal[], people: FillableRole[] = []) => send({ do: 'accept', proposals, people }),
     undo: () => send({ do: 'undo' }),
     redo: () => send({ do: 'redo' }),
     canUndo: history.past.length > 0,
