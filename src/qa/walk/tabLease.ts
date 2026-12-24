@@ -21,6 +21,22 @@ export const LEASE_STALE_MS = 90_000;
 
 let fallbackTab: string | null = null;
 
+/**
+ * Whether this document is a frame inside another page of the SAME product (a page builder's preview). It shares its
+ * parent's sessionStorage, so it reads as the same tab and passes every check below, though the parent already drives:
+ * the frame then took the step too and marked its own moment as the walk's last action, and the parent's
+ * `expect request` looked only after that and found nothing (Portify 2026-12-24,
+ * operations.website#admin-creates-a-page-and-marks-it-ready). A product framed by ANOTHER site is the only copy, and
+ * may drive.
+ */
+export function framedByOwnPage(win: Window = window): boolean {
+  try {
+    return win.parent !== win && win.parent.location.origin === win.location.origin;
+  } catch {
+    return false; // Another site's page: its address may not be read.
+  }
+}
+
 /** This tab's id for walks, kept for the tab's life (full loads included). */
 export function walkTabId(): string {
   try {

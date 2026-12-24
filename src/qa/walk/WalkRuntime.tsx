@@ -23,7 +23,7 @@ import { useLeaving } from '../../scene/useLeaving';
 import { hush, narrate, readingMs, soundBlocked, spokenText, type Narration } from './narrate';
 import { onServer } from './types';
 import { currentViewport, stepViewports, takenHere } from './viewport';
-import { driveWalkHere, LEASE_RENEW_MS, releaseWalk, renewWalk, tabAlive, takeWalkHere } from './tabLease';
+import { driveWalkHere, framedByOwnPage, LEASE_RENEW_MS, releaseWalk, renewWalk, tabAlive, takeWalkHere } from './tabLease';
 import type { Walk, WalkAdapter, WalkOutcome, WalkStep, WalkTarget, WalkWriting } from './types';
 import { WalkCardHiddenPill } from './WalkCardHiddenPill';
 
@@ -184,8 +184,14 @@ const ENDED: Record<string, string> = {
  * an `as` step becomes the product's own impersonation, after which the walk resumes here.
  *
  * Renders nothing until a walk is live or being written. Pause holds this tab between steps; Stop ends the walk.
+ * A page shown in a frame of the product's own page never drives: the page around it does ({@link framedByOwnPage}).
  */
-export function WalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: WalkRuntimeProps) {
+export function WalkRuntime(props: WalkRuntimeProps) {
+  const [framed] = useState(() => typeof window !== 'undefined' && framedByOwnPage());
+  return framed ? null : <TabWalkRuntime {...props} />;
+}
+
+function TabWalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: WalkRuntimeProps) {
   const [walk, setWalk] = useState<Walk | null>(null);
   const [writing, setWriting] = useState<WalkWriting | null>(null);
   const [phase, setPhase] = useState<Phase>('idle');

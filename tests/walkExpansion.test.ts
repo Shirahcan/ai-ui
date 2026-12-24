@@ -199,7 +199,7 @@ describe('the page is healthy, quick and steady (qa-kit 0.51.0)', () => {
   });
 
   it('stable does not count floating chrome moving over the page (Portify 2026-12-09: a dock lifted 286px)', async () => {
-    const since = Date.now() + 10_000;
+    const since = Date.now() + 15_000;
     noteShift(since + 1, 0.11, false, 1); // the dock and the walk card rising above a composer
     noteShift(since + 2, 0.2, false, 0.9); // the same, with a little of the page's top bar
     noteShift(since + 3, 0.02);

@@ -4,6 +4,7 @@
  * what they return. Console errors are kept per walk in sessionStorage, so "since the walk started" survives the full
  * reload an impersonation does.
  */
+import { framedByOwnPage } from './tabLease';
 import { begin, closeJournal, end, keptJournalWalk, openJournal, update } from './journal';
 import { delay, forgetNetwork, isAppNavigation, keptShapedWalk, network, networkOwner, offlineError } from './network';
 import { watchShifts } from './checks';
@@ -395,7 +396,8 @@ export function confirmEarlyCapture(): void {
   early = null;
 }
 
-if (typeof window !== 'undefined') {
+// Never in a frame of the product's own page: it shares the walk's storage, and would write its record over the page's.
+if (typeof window !== 'undefined' && !framedByOwnPage()) {
   // A kept slow/offline mode, else the walk whose journal this tab has open: either way the page's first requests are
   // recorded, not only those after the runtime's own read (keptJournalWalk).
   const kept = keptShapedWalk() ?? keptJournalWalk();
