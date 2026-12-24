@@ -32,5 +32,7 @@ describe('walk step picture', () => {
     expect(filter(below)).toBe(false);
     expect(filter(overlay)).toBe(false);
     expect(filter(document.createTextNode('words'))).toBe(true);
+    // Next's images differ only in their query: without this each was drawn as the first one read.
+    expect(toJpeg.mock.calls[0]![1]).toMatchObject({ includeQueryParams: true });
   });
 });

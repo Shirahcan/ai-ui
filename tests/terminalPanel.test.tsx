@@ -57,6 +57,15 @@ beforeAll(() => {
 const input = () => screen.getByRole('textbox', { name: /describe what you want/i }) as HTMLTextAreaElement;
 
 describe('AssistantTerminal', () => {
+  it('casts a shadow only while it is open', () => {
+    const { container, rerender } = render(<Harness />);
+    const panel = () => container.querySelector('[data-ai-terminal]')?.className ?? '';
+
+    expect(panel()).toContain('shadow-[');
+    rerender(<Harness open={false} />);
+    expect(panel()).not.toContain('shadow-[');
+  });
+
   it('draws the session line by line, the thinking included', () => {
     render(<Harness />);
 

@@ -550,7 +550,8 @@ export function AssistantTerminal(props: AssistantTerminalProps): React.JSX.Elem
       onKeyDown={onKeyDown}
       onFocus={recaps.returned}
       onPointerDown={recaps.touch}
-      className={`flex flex-col overflow-hidden rounded-xl border border-[var(--term-border)] bg-[var(--term-bg)] text-[13px] leading-6 text-[var(--term-text)] shadow-[0_24px_64px_rgba(2,6,23,0.45)] motion-safe:transition-transform motion-safe:duration-200 ${open ? 'translate-x-0' : 'pointer-events-none -translate-x-[calc(100%+2rem)]'} ${className}`}
+      // No shadow while parked: it reaches past the 2rem and darkened the left edge of every page on a phone.
+      className={`flex flex-col overflow-hidden rounded-xl border border-[var(--term-border)] bg-[var(--term-bg)] text-[13px] leading-6 text-[var(--term-text)] motion-safe:transition-transform motion-safe:duration-200 ${open ? 'translate-x-0 shadow-[0_24px_64px_rgba(2,6,23,0.45)]' : 'pointer-events-none -translate-x-[calc(100%+2rem)]'} ${className}`}
       style={{ ...themeToTerminalVars(active), width: dock.width, fontFamily: MONO } as React.CSSProperties}
     >
       <header className="flex shrink-0 items-center gap-2 border-b border-[var(--term-border)] bg-[var(--term-bar)] px-3 py-2">
