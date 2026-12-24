@@ -10,5 +10,5 @@ export type { Filler, FillerApi, Saving } from './useFiller';
 export { useSignaturePad } from './useSignaturePad';
 export { placed, SIZES } from './geometry';
 export type { Corner } from './geometry';
-export { fault, isAsked, missing, readingOrder, rivals } from './rules';
+export { fault, firstOf, isAsked, missing, readingOrder, rivals } from './rules';
 export type { Answer, Answers, Blank, BlankType, FillableLayout, FillablePage, FillableRole, Mark, Proposal, Rect } from './types';

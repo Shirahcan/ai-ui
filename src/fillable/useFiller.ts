@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { fault, isAsked, missing, readingOrder, rivals } from './rules';
+import { fault, firstOf, isAsked,missing, readingOrder, rivals } from './rules';
 import type { Answer, Answers, Blank } from './types';
 
 export type FillerApi = {
@@ -67,7 +67,9 @@ export function useFiller({ blanks, role, answers: start, suggested: unconfirmed
   // Leaving the page: what was typed in the last moment still goes.
   useEffect(() => () => { void flush(); }, [flush]);
 
-  const mine = readingOrder(blanks).filter((b) => (b.role ?? null) === role);
+  // A repeat is not asked again: it shows the first one's answer, and typing in it answers the first one.
+  const mine = readingOrder(blanks).filter((b) => (b.role ?? null) === role && !b.same_as);
+  const answerOf = (id: string) => answers[firstOf(blanks, id)];
   const asked = mine.filter((b) => isAsked(blanks, answers, b.id));
   const todo = missing(blanks, answers, role, suggested);
   const wrong = Object.fromEntries(asked.flatMap((b) => {
@@ -75,7 +77,8 @@ export function useFiller({ blanks, role, answers: start, suggested: unconfirmed
     return said ? [[b.id, said]] : [];
   }));
 
-  const set = (id: string, value: Answer) => {
+  const set = (at: string, value: Answer) => {
+    const id = firstOf(blanks, at);
     const blank = mine.find((b) => b.id === id);
     if (!blank || finishing) return;
     const changed: Answers = { [id]: value };
@@ -130,16 +133,20 @@ export function useFiller({ blanks, role, answers: start, suggested: unconfirmed
     }
   };
 
-  const problem = (id: string) => (tried || left.includes(id) ? wrong[id] : undefined) ?? (tried ? todo[id] : undefined) ?? null;
+  const problem = (at: string) => {
+    const id = firstOf(blanks, at);
+    return (tried || left.includes(id) ? wrong[id] : undefined) ?? (tried ? todo[id] : undefined) ?? null;
+  };
 
   const common = (blank: Blank) => ({
     'aria-label': blank.label,
     'aria-required': blank.required ?? false,
     'aria-invalid': problem(blank.id) !== null,
     disabled: finishing,
-    onFocus: () => setCurrent(blank.id),
+    onFocus: () => setCurrent(firstOf(blanks, blank.id)),
     onBlur: () => {
-      setLeft((l) => (l.includes(blank.id) ? l : [...l, blank.id]));
+      const id = firstOf(blanks, blank.id);
+      setLeft((l) => (l.includes(id) ? l : [...l, id]));
       void flush();
     },
   });
@@ -148,6 +155,8 @@ export function useFiller({ blanks, role, answers: start, suggested: unconfirmed
 
   return {
     answers,
+    /** What a blank shows, a repeat included. Draw every blank on the page with this. */
+    answerOf,
     set,
     /** Their own blanks that are asked, in reading order; one shown only after an answer appears once it applies. */
     asked,
@@ -172,7 +181,7 @@ export function useFiller({ blanks, role, answers: start, suggested: unconfirmed
     /** For an input, textarea or select. A signature uses `set` with what useSignaturePad gives. */
     inputProps: (blank: Blank) => ({
       ...common(blank),
-      value: typeof answers[blank.id] === 'string' ? (answers[blank.id] as string) : '',
+      value: typeof answerOf(blank.id) === 'string' ? (answerOf(blank.id) as string) : '',
       onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => set(blank.id, e.target.value === '' ? null : e.target.value),
     }),
     tickProps: (blank: Blank) => ({

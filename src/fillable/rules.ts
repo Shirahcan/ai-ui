@@ -7,11 +7,17 @@ import type { Answer, Answers, Blank } from './types';
 
 const empty = (value: Answer | undefined) => value === undefined || value === null || value === '';
 
-export function isAsked(blanks: Blank[], answers: Answers, id: string, seen: string[] = []): boolean {
+/** The blank whose answer this one shows: itself, unless it repeats another. */
+export function firstOf(blanks: Blank[], id: string): string {
+  return blanks.find((b) => b.id === id)?.same_as ?? id;
+}
+
+export function isAsked(blanks: Blank[], answers: Answers, asked: string, seen: string[] = []): boolean {
+  const id = firstOf(blanks, asked);
   const when = blanks.find((b) => b.id === id)?.show_when;
   if (!when) return true;
   if (seen.includes(id)) return false;
-  return isAsked(blanks, answers, when.blank, [...seen, id]) && (answers[when.blank] ?? false) === when.is;
+  return isAsked(blanks, answers, when.blank, [...seen, id]) && (answers[firstOf(blanks, when.blank)] ?? false) === when.is;
 }
 
 /** The other tick boxes a tick here must clear. */
@@ -60,14 +66,14 @@ function isMark(value: Answer | undefined): boolean {
 export function missing(blanks: Blank[], answers: Answers, role: string | null, suggested: string[] = []): Record<string, string> {
   const said: Record<string, string> = {};
   const counted: Answers = Object.fromEntries(Object.entries(answers).filter(([id]) => !suggested.includes(id)));
-  const groups = new Map<string, { first: string; ticked: number; required: boolean; one: boolean }>();
+  const groups = new Map<string, { first: string; ticked: number; required: boolean; one: boolean; asks: string }>();
   for (const blank of blanks) {
-    if ((blank.role ?? null) !== role || !isAsked(blanks, counted, blank.id)) continue;
+    if ((blank.role ?? null) !== role || blank.same_as ||!isAsked(blanks, counted, blank.id)) continue;
     const value = counted[blank.id];
     if (suggested.includes(blank.id)) {
       said[blank.id] = `Check the suggestion for "${blank.label}".`;
     } else if (blank.type === 'checkbox' && blank.group) {
-      const group = groups.get(blank.group) ?? { first: blank.id, ticked: 0, required: false, one: blank.group_takes === 'one' };
+      const group = groups.get(blank.group) ?? { first: blank.id, ticked: 0, required: false, one: blank.group_takes === 'one', asks: blank.group_label || blank.group };
       group.ticked += value === true ? 1 : 0;
       group.required ||= blank.required ?? false;
       groups.set(blank.group, group);
@@ -75,9 +81,9 @@ export function missing(blanks: Blank[], answers: Answers, role: string | null, 
       said[blank.id] = blank.type === 'checkbox' ? `Tick "${blank.label}".` : `Fill in "${blank.label}".`;
     }
   }
-  groups.forEach((group, name) => {
-    if (group.required && group.ticked === 0) said[group.first] = `Choose an answer for "${name}".`;
-    else if (group.one && group.ticked > 1) said[group.first] = `Choose only one answer for "${name}".`;
+  groups.forEach((group) => {
+    if (group.required && group.ticked === 0) said[group.first] = `Choose an answer for "${group.asks}".`;
+    else if (group.one && group.ticked > 1) said[group.first] = `Choose only one answer for "${group.asks}".`;
   });
   return said;
 }

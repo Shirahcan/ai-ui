@@ -131,6 +131,19 @@ describe('checking a layout', () => {
     expect(editor.layout.blanks.map((b) => b.role)).toEqual([null, null]);
   });
 
+  it('repeats follow the first one, and one given to somebody else becomes a question of its own', () => {
+    const now = () => editor.layout.blanks.map((b) => [b.id, b.role, b.same_as ?? null]);
+    act(() => { editor.add('text', 0, [10, 10, 60, 20], { same_as: 'a' }); });
+    act(() => { editor.add('text', 0, [10, 30, 60, 40], { same_as: 'a' }); });
+    act(() => editor.update('a', { role: null }));
+    expect(now()).toEqual([['a', null, null], ['b', 'client', null], ['p3', null, 'a'], ['p4', null, 'a']]);
+    act(() => editor.update('p4', { role: 'client' }));
+    expect(now()[3]).toEqual(['p4', 'client', null]);
+    act(() => editor.undo());
+    act(() => editor.remove('a'));
+    expect(now()).toEqual([['b', 'client', null], ['p3', null, null], ['p4', null, 'p3']]);
+  });
+
   it('takes the suggestions a person said yes to in one step, with only the people they need', () => {
     const people = [{ key: 'witness', name: 'Witness' }, { key: 'other', name: 'Other' }];
     act(() => editor.accept([
@@ -171,6 +184,16 @@ describe('filling in', () => {
     await settle();
     expect(api.save.mock.calls).toEqual([[{ name: 'Ana', no: false, yes: true }]]);
     expect([f().saving, f().asked.some((b) => b.id === 'why')]).toEqual(['saved', true]);
+  });
+
+  it('a repeated answer is asked once, shown everywhere, and can be typed in either place', async () => {
+    const { api, f } = start();
+    act(() => f().set('name2', 'Bo'));
+    const again = (cases.blanks as Blank[]).find((b) => b.id === 'name2')!;
+    expect([f().answerOf('name'), f().answerOf('name2'), f().inputProps(again).value]).toEqual(['Bo', 'Bo', 'Bo']);
+    expect(f().asked.map((b) => b.id)).toEqual(['name', 'nick', 'yes', 'no', 'alias', 'agree']);
+    await settle();
+    expect(api.save).toHaveBeenCalledWith({ name: 'Bo' });
   });
 
   it('somebody else\'s blank cannot be changed', async () => {

@@ -527,6 +527,8 @@ const pad = useSignaturePad();                                 // <canvas {...pa
   what only the AI saw; ask about each before saving.
 * A second look by AI (1.191; ai-client `reviseFillable`): list its `changes` with their `why`, then `e.accept(chosen,
   proposal.roles)` for the ones a person said yes to. One step to undo. ⚠ Never accept them for the person.
+* `same_as` (1.192): a name printed ten times is asked once. The editor keeps repeats with their first one; the filler
+  leaves them out of `asked`. ⚠ Draw a blank's answer with `f.answerOf(id)`, never `f.answers[id]`, or repeats stay empty.
 * A place the AI judged not to be a blank (`ignored`) comes back with `e.add(b.type, b.page, b.rect, { label })`.
 * Filler: saves as they go, keeps everything when a save fails (`retry`), and `finish()` saves first and refuses while
   something is missing. `goToMissing()` is the "Next" button.

@@ -52,12 +52,25 @@ function applied(layout: FillableLayout, c: Extract<Change, { do: 'add' | 'set' 
     case 'accept': return c.proposals.reduce((now, p) => accepted(now, p, c.people), layout);
     case 'add': return { ...layout, blanks: [...layout.blanks, c.blank] };
     case 'set': return !layout.blanks.some((b) => c.ids.includes(b.id)) ? layout
-      : { ...layout, blanks: layout.blanks.map((b) => (c.ids.includes(b.id) ? { ...b, ...c.with } : b)) };
+      : { ...layout, blanks: layout.blanks.map((b) => {
+        if (c.ids.includes(b.id)) {
+          // A repeat given to somebody else, or made another kind of answer, is a question of its own from now on.
+          const own = b.same_as && !('same_as' in c.with) && !c.ids.includes(b.same_as) && ('role' in c.with || 'type' in c.with);
+          return { ...b, ...c.with, ...(own ? { same_as: null } : {}) };
+        }
+        return b.same_as && c.ids.includes(b.same_as) ? followed(b, c.with) : b;
+      }) };
     case 'remove': {
       if (!layout.blanks.some((b) => c.ids.includes(b.id))) return layout;
+      const left = layout.blanks.filter((b) => !c.ids.includes(b.id));
+      // The first repeat of a removed blank is asked in its place, and the others repeat that one.
+      const next = (id: string) => left.find((b) => b.same_as === id)?.id ?? null;
       // A blank that depended on a removed one is asked always, rather than never again.
-      return { ...layout, blanks: layout.blanks.filter((b) => !c.ids.includes(b.id))
-        .map((b) => (b.show_when && c.ids.includes(b.show_when.blank) ? { ...b, show_when: null } : b)) };
+      return { ...layout, blanks: left.map((b) => {
+        const to = b.same_as && c.ids.includes(b.same_as) ? next(b.same_as) : undefined;
+        const alone = b.show_when && c.ids.includes(b.show_when.blank);
+        return to === undefined && !alone ? b : { ...b, ...(to === undefined ? {} : { same_as: to === b.id ? null : to }), ...(alone ? { show_when: null } : {}) };
+      }) };
     }
     case 'roles': {
       // A person taken off the list leaves their blanks behind, unassigned, for somebody else to be given.
@@ -66,6 +79,12 @@ function applied(layout: FillableLayout, c: Extract<Change, { do: 'add' | 'set' 
     }
   }
 }
+
+/** A repeat keeps its place and its name; who answers and whether they must are the first one's. */
+const followed = (repeat: Blank, more: Partial<Blank>): Blank => {
+  if (more.type && more.type !== repeat.type) return { ...repeat, same_as: null };
+  return { ...repeat, ...('role' in more ? { role: more.role } : {}), ...('required' in more ? { required: more.required } : {}) };
+};
 
 /** One suggestion taken, with the person it needs. One about a blank that has gone since changes nothing. */
 function accepted(layout: FillableLayout, p: Proposal, people: FillableRole[]): FillableLayout {

@@ -27,6 +27,8 @@ export type Blank = {
   source?: string | null;
   /** Asked only once `blank` has the answer `is`. */
   show_when?: { blank: string; is: string | boolean } | null;
+  /** The blank this one repeats: asked once there, shown and printed here too. */
+  same_as?: string | null;
   /** `check`: only the AI saw it, so a person must confirm where it is. Never stored. */
   place?: 'measured' | 'check';
 };
