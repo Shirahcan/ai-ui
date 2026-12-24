@@ -182,13 +182,15 @@ export function pressLikeAPerson(el: HTMLElement): void {
     typeof PointerEvent !== 'undefined'
       ? new PointerEvent(type, { ...init, pointerId: 1, pointerType: 'mouse', isPrimary: true })
       : new MouseEvent(type, init);
-  el.dispatchEvent(pointer('pointerdown', { ...at, buttons: 1 }));
+  // A handler that cancels the pointerdown (a Radix menu's button, as it opens) gets no mousedown or mouseup from a
+  // browser, and focus stays where it was. Sending them moved focus out of the menu and shut it (2026-12-24, Glitter).
+  const heard = el.dispatchEvent(pointer('pointerdown', { ...at, buttons: 1 }));
   // A real mousedown moves focus, unless a handler prevents it: the control takes it, or a click on something that
   // cannot hold focus takes it away. Either way the field that had it blurs, which is when a save-on-blur field saves
   // (2026-12-18, Lead: a walk typed a title, clicked Done, passed, and the title was never saved).
-  if (el.dispatchEvent(new MouseEvent('mousedown', { ...at, buttons: 1 })) && el.isConnected) moveFocusTo(el);
+  if (heard && el.dispatchEvent(new MouseEvent('mousedown', { ...at, buttons: 1 })) && el.isConnected) moveFocusTo(el);
   el.dispatchEvent(pointer('pointerup', at));
-  el.dispatchEvent(new MouseEvent('mouseup', at));
+  if (heard) el.dispatchEvent(new MouseEvent('mouseup', at));
   // Still in the page: a pointerdown handler can remove or replace the element (a menu that re-renders its trigger).
   if (el.isConnected) el.click();
 }
