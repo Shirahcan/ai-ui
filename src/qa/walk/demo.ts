@@ -1,4 +1,4 @@
-import { find } from './targets';
+import { find, nameOf, norm } from './targets';
 import type { WalkStep, WalkTarget } from './types';
 
 /**
@@ -223,6 +223,9 @@ export function highlight(target: WalkTarget | null, kind: HighlightKind = 'ring
   // Found lazily and found AGAIN when it leaves the page (2026-12-04: the ring missed a modal's text box, which was
   // not on the page yet when the ring was drawn): a dialog that opens or re-renders gets its element ringed.
   let el: Element | null = null;
+  // The full name of what it ringed, and that name once the element has left the page.
+  let ringed = '';
+  let left: string | null = null;
   const anchored = anchorsSupported();
   const name = `--qa-hl-${++anchorSeq}`;
   // The element carrying this ring's anchor name, and the anchor names it had of its own (put back when it is let go).
@@ -274,9 +277,13 @@ export function highlight(target: WalkTarget | null, kind: HighlightKind = 'ring
     }
     if (!root && el && dialog && !dialog.contains(el) && find(target[0], target[1], dialog)) el = null;
     if (el && covered(el)) el = null;
+    // Its element left the page: only the SAME one drawn again is it. A step's name also matches a longer one, so after a
+    // press on "Continue" moved the page on, the ring sat on "Continue later" (Portify demo, 2026-12-24).
+    if (el && !el.isConnected) left = ringed;
     if (!el || !el.isConnected) {
       const candidate = root ? find(target[0], target[1], root) : (dialog ? find(target[0], target[1], dialog) : null) ?? find(target[0], target[1]);
-      const found = candidate && !covered(candidate) ? candidate : null;
+      const same = candidate !== null && (left === null || norm(nameOf(candidate)) === left);
+      const found = candidate && same && !covered(candidate) ? candidate : null;
       if (!found) {
         el = null;
         letGo();
@@ -284,6 +291,7 @@ export function highlight(target: WalkTarget | null, kind: HighlightKind = 'ring
         return;
       }
       el = found;
+      ringed = norm(nameOf(el));
       if (anchored) anchorTo(el);
       try {
         el.scrollIntoView({ block: 'center', behavior: 'smooth' });

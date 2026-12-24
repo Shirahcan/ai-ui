@@ -103,4 +103,26 @@ describe('highlight', () => {
     expect(ring.style.top).toBe('494px');
     done();
   });
+
+  it('follows its button when the page draws it again, and never a longer-named one after it is gone', () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = '<main><button id="a">Continue</button></main>';
+    sized(document.getElementById('a')!, 100);
+    const done = highlight(['button', 'Continue']);
+    const ring = document.querySelector<HTMLElement>('[data-demo-highlight]')!;
+
+    // The same button, drawn again somewhere else: still ringed.
+    document.querySelector('main')!.innerHTML = '<button id="b">Continue</button>';
+    sized(document.getElementById('b')!, 200);
+    vi.advanceTimersByTime(300);
+    expect(ring.style.display).toBe('');
+    expect(ring.style.top).toBe('194px');
+
+    // The press moved the page on: "Continue later" is another button.
+    document.querySelector('main')!.innerHTML = '<button id="c">Continue later</button>';
+    sized(document.getElementById('c')!, 300);
+    vi.advanceTimersByTime(300);
+    expect(ring.style.display).toBe('none');
+    done();
+  });
 });
