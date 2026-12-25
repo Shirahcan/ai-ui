@@ -27,17 +27,27 @@ describe('DemoRecorder', () => {
     expect((screen.getByRole('button', { name: 'Start recording' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('offers to leave out loading, off by default, only with the studio voice', async () => {
+  it('leaves out loading and fades between pages unless told otherwise, only with the studio voice', async () => {
+    for (const api of ['MediaStreamTrackProcessor', 'MediaStreamTrackGenerator', 'VideoFrame', 'OffscreenCanvas']) vi.stubGlobal(api, class {});
     Object.defineProperty(window, 'speechSynthesis', { value: { getVoices: () => [{ name: 'Daniel' }], addEventListener: vi.fn(), removeEventListener: vi.fn() }, configurable: true });
     await act(async () => {
       render(<DemoRecorder {...props} studioVoices={[{ id: 'nova', label: 'Nova (warm)' }]} />);
     });
-    expect((screen.getByRole('checkbox', { name: /Leave out loading/ }) as HTMLInputElement).checked).toBe(false);
+    const box = (name: RegExp) => screen.getByRole('checkbox', { name }) as HTMLInputElement;
+    expect(box(/Leave out loading/).checked).toBe(true);
+    expect(box(/Fade between pages/).checked).toBe(true);
+    // Nothing is cut when loading stays in, so there is nothing to fade.
+    fireEvent.click(box(/Leave out loading/));
+    expect(box(/Fade between pages/).disabled).toBe(true);
+    fireEvent.click(box(/Leave out loading/));
+    fireEvent.click(box(/Fade between pages/));
+    expect(box(/Fade between pages/).checked).toBe(false);
+    expect(box(/Leave out loading/).checked).toBe(true);
 
     await act(async () => {
       fireEvent.click(screen.getByRole('radio', { name: /This computer/ }));
     });
-    expect(screen.queryByRole('checkbox', { name: /Leave out loading/ })).toBeNull();
+    expect(screen.queryByRole('checkbox')).toBeNull();
   });
 
   it('lets a studio voice be chosen when one is offered', async () => {

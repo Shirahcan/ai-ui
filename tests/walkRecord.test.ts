@@ -14,7 +14,8 @@ describe('startRecording', () => {
     const getDisplayMedia = vi.fn(async () => display);
     Object.defineProperty(navigator, 'mediaDevices', { value: { getDisplayMedia }, configurable: true });
     const destTrack = track('audio');
-    const ctx = { createMediaStreamDestination: () => ({ stream: { getAudioTracks: () => [destTrack] } }), close: vi.fn(async () => undefined), destination: {} };
+    const silence = { offset: { value: 1 }, connect: vi.fn(), start: vi.fn() };
+    const ctx = { createConstantSource: () => silence, createMediaStreamDestination: () => ({ stream: { getAudioTracks: () => [destTrack] } }), close:vi.fn(async () => undefined), destination: {} };
     vi.stubGlobal('AudioContext', vi.fn(() => ctx));
     let streamTracks: unknown[] = [];
     vi.stubGlobal('MediaStream', vi.fn((t: unknown[]) => {
@@ -33,7 +34,7 @@ describe('startRecording', () => {
       }
     }
     vi.stubGlobal('MediaRecorder', FakeRecorder);
-    return { getDisplayMedia, video, destTrack, tracks: () => streamTracks };
+    return { getDisplayMedia, video, destTrack, silence, tracks: () => streamTracks };
   }
 
   it('studio shares a tab and records the narration through its own audio track', async () => {
@@ -42,6 +43,9 @@ describe('startRecording', () => {
 
     expect(m.getDisplayMedia).toHaveBeenCalledWith(expect.objectContaining({ audio: false, video: expect.objectContaining({ displaySurface: 'browser' }) }));
     expect(m.tracks()).toEqual([m.video, m.destTrack]);
+    // Chrome writes no file at all until some sound arrives, so silence runs from the start.
+    expect(m.silence.offset.value).toBe(0);
+    expect(m.silence.start).toHaveBeenCalled();
     const file = await rec.stop();
     expect(file.type).toBe('video/webm');
     expect(file.size).toBeGreaterThan(0);
@@ -82,6 +86,7 @@ describe('startRecording', () => {
     vi.stubGlobal('MediaRecorder', HeldRecorder);
     const node = { connect: vi.fn(() => node) };
     vi.stubGlobal('AudioContext', vi.fn(() => ({
+      createConstantSource: () => ({ offset: { value: 1 }, connect: vi.fn(), start: vi.fn() }),
       createMediaStreamDestination: () => ({ stream: { getAudioTracks: () => [track('audio')] } }), createMediaElementSource: () => node, close: vi.fn(async () => undefined), destination: {},
     })));
     let ended: () => void = () => undefined;

@@ -12,6 +12,8 @@
  * - `browser`: shares the ENTIRE SCREEN with system audio, because a tab capture does not carry the browser's own speech.
  *   A stream with no audio track is refused with the reason (the admin did not tick "Share system audio").
  */
+import { FADE_MS, fadingTrack } from './recordFade';
+
 export type VoiceKind = 'studio' | 'browser';
 
 export const RECORDER_CHANNEL = 'qa-demo-recorder';
@@ -51,7 +53,8 @@ function mimeType(): string {
   return MIME_CANDIDATES.find((m) => MR?.isTypeSupported?.(m)) ?? 'video/webm';
 }
 
-export async function startRecording(kind: VoiceKind): Promise<Recording> {
+/** `fade`: each held wait fades from the page before into the page after, instead of cutting straight to it. */
+export async function startRecording(kind: VoiceKind, { fade = false }: { fade?: boolean } = {}): Promise<Recording> {
   const media = navigator.mediaDevices as MediaDevices & { getDisplayMedia(o: unknown): Promise<MediaStream> };
   if (!media?.getDisplayMedia) throw new RecordingRefused('This browser cannot record a tab. Use Chrome or Edge on a computer.');
 
@@ -66,10 +69,18 @@ export async function startRecording(kind: VoiceKind): Promise<Recording> {
 
   let ctx: AudioContext | null = null;
   let dest: MediaStreamAudioDestinationNode | null = null;
-  const tracks: MediaStreamTrack[] = [...display.getVideoTracks()];
+  const [shared] = display.getVideoTracks();
+  const fading = kind === 'studio' && shared ? fadingTrack(shared, fade ? FADE_MS : 0) : null;
+  const tracks: MediaStreamTrack[] = fading ? [fading.track] : [...display.getVideoTracks()];
   if (kind === 'studio') {
     ctx = new AudioContext();
     dest = ctx.createMediaStreamDestination();
+    // Silence from the first moment: with no sound at all, Chrome writes nothing, and a demo no clip was made for gave
+    // an empty file (2026-12-25).
+    const silence = ctx.createConstantSource();
+    silence.offset.value = 0;
+    silence.connect(dest);
+    silence.start();
     tracks.push(...dest.stream.getAudioTracks());
   } else {
     tracks.push(...display.getAudioTracks());
@@ -93,15 +104,18 @@ export async function startRecording(kind: VoiceKind): Promise<Recording> {
     const hold = waiting && playing === 0;
     if (hold && heldSince === null && recorder.state === 'recording') {
       recorder.pause();
+      fading?.held();
       heldSince = Date.now();
     } else if (!hold && heldSince !== null) {
       if (recorder.state === 'paused') recorder.resume();
+      fading?.released();
       heldMs += Date.now() - heldSince;
       heldSince = null;
     }
   };
 
   const release = () => {
+    fading?.stop();
     display.getTracks().forEach((t) => t.stop());
     void ctx?.close().catch(() => undefined);
   };

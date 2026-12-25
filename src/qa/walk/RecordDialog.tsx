@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { voices as browserVoices } from './narrate';
 import { AFTER_PRESS_MS, RECORDER_CHANNEL, RecordingRefused, startRecording, type Recording, type RecorderMessage, type VoiceKind } from './record';
+import { canFade } from './recordFade';
 
 export interface StudioVoice {
   id: string;
@@ -49,8 +50,10 @@ export function DemoRecorder(p: DemoRecorderProps) {
   const [machine, setMachine] = useState<SpeechSynthesisVoice[] | null>(null);
   const [stage, setStage] = useState<'choose' | 'recording' | 'saving' | 'done' | 'discarded'>('choose');
   const [error, setError] = useState<string | null>(null);
-  // Off each time it is opened, never remembered (Portify owner 2026-12-25: "as an added option").
-  const [skipLoading, setSkipLoading] = useState(false);
+  // Both on each time it is opened, never remembered (Portify owner 2026-12-25: "the 2 toggles should be ON by default").
+  const [skipLoading, setSkipLoading] = useState(true);
+  const [fade, setFade] = useState(true);
+  const [fadeOk] = useState(canFade);
   const rec = useRef<Recording | null>(null);
   const runId = useRef<string | null>(null);
 
@@ -139,7 +142,7 @@ export function DemoRecorder(p: DemoRecorderProps) {
   const start = async () => {
     setError(null);
     try {
-      rec.current = await startRecording(choice.kind);
+      rec.current = await startRecording(choice.kind, { fade: fade && skipLoading && choice.kind === 'studio' });
     } catch (e) {
       setError(e instanceof RecordingRefused ? e.message : e instanceof Error && e.name === 'NotAllowedError' ? 'Sharing was cancelled, so nothing is recording.' : e instanceof Error ? e.message : String(e));
       if (!(e instanceof RecordingRefused)) p.onError?.(e);
@@ -211,6 +214,19 @@ export function DemoRecorder(p: DemoRecorderProps) {
                 <span>
                   <span className="block font-medium text-slate-900">Leave out loading</span>
                   <span className="mt-1 block text-xs text-slate-600">The recording pauses after each click or page change until the page is ready. A caption being read is never cut.</span>
+                </span>
+              </label>
+            ) : null}
+            {choice.kind === 'studio' ? (
+              <label className={`flex items-start gap-2 rounded-2xl border border-white bg-white/80 p-4 ${skipLoading && fadeOk ? 'cursor-pointer' : 'opacity-60'}`}>
+                <input type="checkbox" checked={fade && skipLoading && fadeOk} disabled={!skipLoading || !fadeOk} onChange={(e) => setFade(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[#4361EE]" />
+                <span>
+                  <span className="block font-medium text-slate-900">Fade between pages</span>
+                  <span className="mt-1 block text-xs text-slate-600">
+                    {!fadeOk ? 'This browser cannot fade. Use Chrome or Edge on a computer.'
+                      : skipLoading ? 'Where loading is left out, one page fades into the next instead of jumping to it.'
+                      : 'Only where loading is left out.'}
+                  </span>
                 </span>
               </label>
             ) : null}
