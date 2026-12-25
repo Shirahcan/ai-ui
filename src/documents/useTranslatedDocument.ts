@@ -57,24 +57,21 @@ export function useTranslatedDocument(api: TranslatedDocumentApi, onError: (erro
   return { state, failed, busy, pending, ask };
 }
 
-/** A private file as an address the page can show; the address is given back when it changes or the viewer closes. */
+/** The file for this version. The one before it stays until the new one is here. */
 export function useFile(load: (() => Promise<Blob>) | null, version: string, onError: (error: unknown) => void) {
-  const [file, setFile] = useState<{ version: string; url: string; type: string } | null>(null);
+  const [file, setFile] = useState<{ version: string; blob: Blob } | null>(null);
 
   useEffect(() => {
     if (load === null) return;
     let gone = false;
     load().then(
       (blob) => {
-        if (!gone) setFile({ version, url: URL.createObjectURL(blob), type: blob.type || 'application/pdf' });
+        if (!gone) setFile({ version, blob });
       },
       (e) => { if (!gone) onError(e); },
     );
     return () => { gone = true; };
   }, [load, version, onError]);
-
-  const url = file?.url;
-  useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
 
   return { file, loading: load !== null && file?.version !== version };
 }

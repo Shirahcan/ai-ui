@@ -3,6 +3,11 @@
  * first). Pairs with ai-client's `TranslatedViews`. Its own entry, so a page that shows a document does not load the
  * assistant.
  */
+export { DocumentView } from './DocumentView';
+export type { DocumentViewProps } from './DocumentView';
+export { providePdfLibrary } from './pdf';
+export type { PdfFile, PdfLibrary, PdfPage, PdfViewport } from './pdf';
+export { saveFile } from './saveFile';
 export { TranslatedDocument } from './TranslatedDocument';
 export type { TranslatedDocumentProps } from './TranslatedDocument';
 export type { DocumentLanguageOption, TranslatedDocumentApi, TranslatedDocumentState, TranslatedPassage } from './types';

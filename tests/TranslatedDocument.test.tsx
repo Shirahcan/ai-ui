@@ -58,7 +58,7 @@ describe('TranslatedDocument', () => {
     expect(within(list).getAllByRole('option').map((o) => o.textContent)).toEqual(['Another language', 'Arabic (العربية)', 'Portuguese (Português)', 'Spanish (Español)']);
     expect(api.choose).not.toHaveBeenCalled();
     expect(api.original).toHaveBeenCalledTimes(1);
-    expect(screen.getByTitle('acte.pdf')).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'acte.pdf' })).toBeTruthy();
   });
 
   it('a reader who may not change the words can still report a problem and set the language right', async () => {
@@ -81,19 +81,11 @@ describe('TranslatedDocument', () => {
     expect(within(group).getAllByRole('button').map((b) => b.textContent)).toEqual(['View in French']);
   });
 
-  it('opens in a new tab, and says so instead of an empty frame where a browser draws no PDF in a page', async () => {
+  it('shows the pages in the shared viewer, with a download, and never a link a browser may save instead', async () => {
     await open();
-    expect(screen.getByRole('link', { name: 'Open in a new tab' }).getAttribute('href')).toMatch(/^blob:/);
-    cleanup();
-    Object.defineProperty(navigator, 'pdfViewerEnabled', { value: false, configurable: true });
-    try {
-      await open();
-      expect(screen.queryByTitle('acte.pdf')).toBeNull();
-      expect(screen.getByText(/does not show a PDF inside a page/)).toBeTruthy();
-      expect(screen.getByRole('link', { name: 'Open in a new tab' })).toBeTruthy();
-    } finally {
-      delete (navigator as { pdfViewerEnabled?: boolean }).pdfViewerEnabled;
-    }
+    expect(await screen.findByRole('region', { name: 'acte.pdf' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Download' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Open in a new tab' })).toBeNull();
   });
 
   it('a language picked in the list waits for its button, then becomes the one shown', async () => {
@@ -104,9 +96,9 @@ describe('TranslatedDocument', () => {
     expect(api.choose).toHaveBeenCalledWith('es');
     expect(screen.getByRole('button', { name: 'View in Spanish' }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByRole('note').textContent).toBe('Working translation from French. Not a certified translation.');
-    expect(screen.getByTitle('acte.pdf in Spanish')).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'acte.pdf in Spanish' })).toBeTruthy();
     await press('Original (French)');
-    expect(screen.getByTitle('acte.pdf')).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'acte.pdf' })).toBeTruthy();
   });
 
   it('asks again while the translation is written, and stops when it is ready', async () => {

@@ -500,11 +500,34 @@ const api = useMemo(() => translatedDocumentApi(doc.id), [doc.id]);   // ⚠ mem
 * The product brings its routes (`TranslatedDocumentApi`) and the box: a dialog, a page, a side panel.
 * ⚠ AI runs only when the reader presses something. A language picked in the list waits for its button.
 * With none of the reader's languages left (an English reader, an English document) only the list is offered (1.184).
-* "Open in a new tab" is always there; a browser that draws no PDF in a page (Android) gets a line saying so (1.184).
+* The pages are drawn by `DocumentView` (below), on every browser and phone (1.196).
 * A reader who may not change the words everyone else reads (a client): leave `passages` and `correctPassage` out of the
   api. They read, set the document's language right and report a problem; "Correct a passage" is not drawn (1.185).
 * ⚠ It always says the translation is a working one; `notice` says what it may not be used for.
 * Set `--ai-accent` on a parent for the product's colour.
+
+## Look at any file: `DocumentView`, in `@shirahcan/ai-ui/documents` (1.196)
+
+⚠ Never hand a PDF to a browser tab or an iframe as a "preview": a browser set to download PDFs, or with no PDF viewer
+(Android), SAVES it. This draws the pages itself (PDF.js), plus pictures, text and recordings, with zoom and a download.
+
+```tsx
+import { DocumentView, providePdfLibrary } from '@shirahcan/ai-ui/documents';
+
+providePdfLibrary(async () => {                     // once, at module scope; loaded when the first PDF is shown
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  pdfjs.GlobalWorkerOptions.workerSrc = '/pdfjs/pdf.worker.min.mjs';
+  return { open: (data) => pdfjs.getDocument({ data, cMapUrl: '/pdfjs/cmaps/', cMapPacked: true, standardFontDataUrl: '/pdfjs/standard_fonts/', wasmUrl: '/pdfjs/wasm/' }) };
+});
+
+<div className="flex h-[70vh] flex-col"><DocumentView file={blob} name={doc.name} onDownload={save} /></div>
+```
+
+* The box needs a height: the pages scroll inside it. Pages are drawn as they come near the screen.
+* The product serves PDF.js's `cmaps`, `standard_fonts` and `wasm` (scans in JPEG 2000 are blank without it).
+* Ask the server for an Office file as pages first (ai-client `ViewAsPdf`); one that arrives unconverted is offered as a
+  download. So is a dynamic Adobe form, a locked file and a damaged one, each with its reason. HTML is never run.
+* Without a library a PDF falls back to the browser's own viewer.
 
 ## Any document, filled in and signed: `@shirahcan/ai-ui/fillable` (1.190)
 
