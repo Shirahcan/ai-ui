@@ -276,7 +276,7 @@ function TabWalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: WalkRunt
   // The op a `while` started (its narration or its ring), which its `end while` waits for (qa-kit 0.66.0). A page load
   // inside the block loses it, and `end while` then simply goes on.
   const alongside = useRef<{ walkId: string; done: Promise<void> } | null>(null);
-  const readAlongRef = useRef<(step: WalkStep, walkId: string) => void>(() => undefined);
+  const readAlongRef = useRef<(step: WalkStep, w: Walk) => void>(() => undefined);
   /** A reading that ended, or (nothing heard) its reading time from when it began, at this demo's speed. */
   const afterReading = (reading: Promise<boolean>, text: string, started: number): Promise<void> =>
     reading.then((heard) => (heard ? undefined : new Promise<void>((r) => setTimeout(r, Math.max(0, readingMs(text) / speedRef.current - (Date.now() - started))))));
@@ -430,7 +430,7 @@ function TabWalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: WalkRunt
         if (demo && whileSay(step) && (adapter.demoAutoplay?.() ?? true) && released.current !== `${walkId}:${idx}`) {
           released.current = `${walkId}:${idx}`;
           setActing(null);
-          readAlongRef.current(step, walkId);
+          readAlongRef.current(step, current);
         }
         // A demo waits only at its captions: Porter then acts through to the next one (the admin presses Next).
         if (demo && demoWaits(step) && released.current !== `${walkId}:${idx}`) {
@@ -861,12 +861,14 @@ function TabWalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: WalkRunt
   });
 
   // The reading of a `while say` the walk loop starts itself (a demo with autoplay on): this render's voice, pace and
-  // speed, kept in a ref the loop can reach (qa-kit 0.66.0).
+  // speed, kept in a ref the loop can reach (qa-kit 0.66.0). ⚠ The walk comes from the LOOP, never this render's `walk`:
+  // on the page a change of person has just loaded, the loop reaches the caption before React has drawn the walk it set,
+  // so every first caption after an `as` was dropped without a word, in the player and in the videos (2026-12-25).
   useEffect(() => {
-    readAlongRef.current = (step: WalkStep, walkId: string) => {
+    readAlongRef.current = (step: WalkStep, w: Walk) => {
       const said = whileSay(step);
-      if (!said || !walk) return;
-      const how: Narration = atPace(adapter.demoNarration?.() ?? (readAloud ? adapter.demoVoice?.(walk) ?? { kind: 'browser' } : { kind: 'off' }));
+      if (!said) return;
+      const how: Narration = atPace(adapter.demoNarration?.() ?? (readAloud ? adapter.demoVoice?.(w) ?? { kind: 'browser' } : { kind: 'off' }));
       const text = spokenText(String(said.caption ?? ''), said.detail ? String(said.detail) : null);
       const started = Date.now();
       hush();
@@ -874,7 +876,7 @@ function TabWalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: WalkRunt
         if (soundBlocked(e)) setSoundOff(true);
         else setNote(e instanceof Error ? e.message : String(e));
       });
-      alongside.current = { walkId, done: afterReading(reading, text, started) };
+      alongside.current = { walkId: w.id, done: afterReading(reading, text, started) };
     };
   });
 
