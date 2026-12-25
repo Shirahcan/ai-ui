@@ -85,6 +85,26 @@ describe('highlight', () => {
     }
   });
 
+  it('scrolls to and rings what a phone\'s bottom bar hides: a bar is not a pop-up', () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = '<main><button id="open">Everybody has signed</button></main><nav style="position:fixed"><a id="home">Home</a></nav>';
+    const button = document.getElementById('open')!;
+    sized(button, 700);
+    const nav = document.querySelector('nav')!;
+    nav.getBoundingClientRect = () => ({ top: window.innerHeight - 64, bottom: window.innerHeight, left: 0, right: 390, width: 390, height: 64, x: 0, y: 0, toJSON: () => ({}) });
+    const scrolled = vi.fn();
+    button.scrollIntoView = scrolled;
+    Object.defineProperty(document, 'elementsFromPoint', { configurable: true, value: () => [document.getElementById('home')!, nav, button] });
+    try {
+      const done = highlight(['button', 'Everybody has signed']);
+      expect(scrolled).toHaveBeenCalledWith({ block: 'center', behavior: 'smooth' });
+      expect(document.querySelector<HTMLElement>('[data-demo-highlight]')!.style.display).toBe('');
+      done();
+    } finally {
+      delete (document as { elementsFromPoint?: unknown }).elementsFromPoint;
+    }
+  });
+
   it('moves to the open dialog when the same name is also behind it', () => {
     vi.useFakeTimers();
     document.body.innerHTML = '<main><button id="behind">Send request</button></main>';

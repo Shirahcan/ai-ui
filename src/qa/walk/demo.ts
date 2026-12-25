@@ -250,6 +250,18 @@ export function highlight(target: WalkTarget | null, kind: HighlightKind = 'ring
   ring.setAttribute('data-highlight-kind', kind);
   if (anchored) ring.setAttribute('data-highlight-anchored', '');
   ring.style.cssText = RING_CSS + ';' + KIND_CSS[kind] + (anchored ? anchoredRingCss(name) : '');
+  // A bar that stays at an edge (a phone's bottom navigation, a top bar) hides what is behind it only until the page
+  // scrolls: taken for a pop-up, a phone video ended on "everybody has signed" with those words behind the bar, neither
+  // scrolled to nor ringed (Portify, 2026-12-25). So it never counts as covering, and the scroll below clears it.
+  const inBar = (h: Element) => {
+    for (let n: Element | null = h; n && n !== document.body; n = n.parentElement) {
+      const at = window.getComputedStyle(n).position;
+      if (at !== 'fixed' && at !== 'sticky') continue;
+      const b = n.getBoundingClientRect();
+      return b.height > 0 && b.height < window.innerHeight / 3 && (b.top <= 1 || b.bottom >= window.innerHeight - 1) && n.closest('[role="dialog"], [role="alertdialog"]') === null;
+    }
+    return false;
+  };
   const place = () => {
     // A dialog that opened on top wins: the same name behind its overlay is not what a person is looking at.
     const dialogs = document.querySelectorAll('[role="dialog"], [role="alertdialog"]');
@@ -265,7 +277,7 @@ export function highlight(target: WalkTarget | null, kind: HighlightKind = 'ring
       const y = r.top + r.height / 2;
       if (r.width === 0 || x < 0 || y < 0 || x > window.innerWidth || y > window.innerHeight) return false;
       const top = document.elementsFromPoint(x, y).find((h) => !h.closest(DEMO_CHROME));
-      return top !== undefined && top !== e && !e.contains(top);
+      return top !== undefined && top !== e && !e.contains(top) && !inBar(top);
     };
     // A pick's own `in` (qa-kit 0.67.0) is where it is looked for; otherwise an open dialog first, then the page.
     const root = scope ? scope() : null;
