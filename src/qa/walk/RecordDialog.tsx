@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { voices as browserVoices } from './narrate';
-import { RECORDER_CHANNEL, RecordingRefused, startRecording, type Recording, type RecorderMessage, type VoiceKind } from './record';
+import { AFTER_PRESS_MS, RECORDER_CHANNEL, RecordingRefused, startRecording, type Recording, type RecorderMessage, type VoiceKind } from './record';
 
 export interface StudioVoice {
   id: string;
@@ -49,6 +49,8 @@ export function DemoRecorder(p: DemoRecorderProps) {
   const [machine, setMachine] = useState<SpeechSynthesisVoice[] | null>(null);
   const [stage, setStage] = useState<'choose' | 'recording' | 'saving' | 'done' | 'discarded'>('choose');
   const [error, setError] = useState<string | null>(null);
+  // Off each time it is opened, never remembered (Portify owner 2026-12-25: "as an added option").
+  const [skipLoading, setSkipLoading] = useState(false);
   const rec = useRef<Recording | null>(null);
   const runId = useRef<string | null>(null);
 
@@ -79,8 +81,16 @@ export function DemoRecorder(p: DemoRecorderProps) {
   useEffect(() => {
     if (stage !== 'recording') return undefined;
     const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(RECORDER_CHANNEL) : null;
+    let press: ReturnType<typeof setTimeout> | undefined;
     if (channel) {
       channel.onmessage = async (e: MessageEvent<RecorderMessage>) => {
+        // Leave loading out: hold the recording from just after a press until the page has settled.
+        if ((e.data?.type === 'waiting' || e.data?.type === 'settled') && e.data.runId === runId.current) {
+          clearTimeout(press);
+          if (skipLoading && choice.kind === 'studio' && e.data.type === 'waiting') press = setTimeout(() => rec.current?.hold(true), AFTER_PRESS_MS);
+          else rec.current?.hold(false);
+          return;
+        }
         if (e.data?.type !== 'say') return;
         try {
           const url = choice.kind === 'studio' && studioVoice ? await p.clipFor(e.data.text, studioVoice) : null;
@@ -118,6 +128,7 @@ export function DemoRecorder(p: DemoRecorderProps) {
     return () => {
       alive = false;
       clearTimeout(timer);
+      clearTimeout(press);
       channel?.close();
     };
     // The run, the voice and the product's callbacks are fixed once recording starts.
@@ -193,6 +204,15 @@ export function DemoRecorder(p: DemoRecorderProps) {
                 </select>
               ) : null}
             </label>
+            {choice.kind === 'studio' ? (
+              <label className="flex cursor-pointer items-start gap-2 rounded-2xl border border-white bg-white/80 p-4">
+                <input type="checkbox" checked={skipLoading} onChange={(e) => setSkipLoading(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[#4361EE]" />
+                <span>
+                  <span className="block font-medium text-slate-900">Leave out loading</span>
+                  <span className="mt-1 block text-xs text-slate-600">The recording pauses after each click or page change until the page is ready. A caption being read is never cut.</span>
+                </span>
+              </label>
+            ) : null}
             <p className="text-xs text-slate-500">When you start, your browser asks what to share: pick the tab with the demo{choice.kind === 'browser' ? ' (or your whole screen)' : ''}. The demo then plays by itself; keep that tab open.</p>
           </fieldset>
         ) : (

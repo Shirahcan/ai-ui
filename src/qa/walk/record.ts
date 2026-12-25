@@ -21,6 +21,10 @@ export type RecorderMessage =
   | { type: 'said'; id: string }
   | { type: 'ended'; runId: string; stopped: boolean }
   | { type: 'ready'; runId: string }
+  /** The demo waits for the page from now on (a click or a `goto` sent it off), until `settled`. Sent whether or not
+   *  anybody records: a recorder asked to leave loading out uses them, any other ignores them. */
+  | { type: 'waiting'; runId: string }
+  | { type: 'settled'; runId: string }
   /** The recorder started a run: the demo tab plays it by itself, narrated as chosen. */
   | { type: 'start'; runId: string; kind: VoiceKind; voice: string | null };
 
@@ -31,6 +35,9 @@ export interface Recording {
   stop(): Promise<Blob>;
   /** Stop and throw the file away (Stop during a recording). */
   cancel(): void;
+  /** Leave loading out: hold the recording while the demo waits for a page. A caption being read is never cut: the
+   *  recording is held only while nothing is playing. */
+  hold(waiting: boolean): void;
   durationMs(): number;
 }
 
@@ -75,13 +82,37 @@ export async function startRecording(kind: VoiceKind): Promise<Recording> {
   const started = Date.now();
   recorder.start(1000);
 
+  // Held only while the demo waits for a page AND no caption plays: the voice goes into this same recording, so holding
+  // it mid-sentence would cut the sentence.
+  let waiting = false;
+  let playing = 0;
+  let heldSince: number | null = null;
+  let heldMs = 0;
+  const apply = () => {
+    const hold = waiting && playing === 0;
+    if (hold && heldSince === null && recorder.state === 'recording') {
+      recorder.pause();
+      heldSince = Date.now();
+    } else if (!hold && heldSince !== null) {
+      if (recorder.state === 'paused') recorder.resume();
+      heldMs += Date.now() - heldSince;
+      heldSince = null;
+    }
+  };
+
   const release = () => {
     display.getTracks().forEach((t) => t.stop());
     void ctx?.close().catch(() => undefined);
   };
 
   return {
+    hold(now: boolean) {
+      waiting = now;
+      apply();
+    },
     playClip(url: string) {
+      playing += 1;
+      apply();
       return new Promise<void>((resolve, reject) => {
         const audio = new Audio();
         audio.crossOrigin = 'anonymous';
@@ -94,6 +125,9 @@ export async function startRecording(kind: VoiceKind): Promise<Recording> {
         audio.onended = () => resolve();
         audio.onerror = () => reject(new Error('The narration clip could not be played.'));
         audio.play().catch(reject);
+      }).finally(() => {
+        playing -= 1;
+        apply();
       });
     },
     stop() {
@@ -114,7 +148,7 @@ export async function startRecording(kind: VoiceKind): Promise<Recording> {
       }
       chunks.length = 0;
     },
-    durationMs: () => Date.now() - started,
+    durationMs: () => Date.now() - started - heldMs - (heldSince === null ? 0 : Date.now() - heldSince),
   };
 }
 
@@ -137,6 +171,21 @@ export function announceRecorderEnded(runId: string, stopped: boolean): void {
   if (typeof BroadcastChannel === 'undefined') return;
   const channel = new BroadcastChannel(RECORDER_CHANNEL);
   channel.postMessage({ type: 'ended', runId, stopped } satisfies RecorderMessage);
+  channel.close();
+}
+
+/** How long a video goes on after a press before the loading is left out, so the viewer sees the press land. */
+export const AFTER_PRESS_MS = 400;
+
+/**
+ * The demo tab's side: a wait for the page began, or the page has settled (Portify owner 2026-12-25: "pause recording
+ * immediately after clicking or goto until the page settles"). The recorder lives in another window, so a page that
+ * unloads mid-wait is answered by the next page's own `settled`; one that no wait came before means nothing.
+ */
+export function announceWait(runId: string, state: 'waiting' | 'settled'): void {
+  if (typeof BroadcastChannel === 'undefined') return;
+  const channel = new BroadcastChannel(RECORDER_CHANNEL);
+  channel.postMessage({ type: state, runId } satisfies RecorderMessage);
   channel.close();
 }
 

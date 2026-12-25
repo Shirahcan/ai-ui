@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { installCapture, forgetWalk, earlyCaptureWalk, confirmEarlyCapture } from './capture';
-import { announceRecorderEnded } from './record';
+import { announceRecorderEnded, announceWait } from './record';
 import { lastActionAt, markAction, setJournalStep } from './journal';
 import { becauseText, pageReady } from './pageLoad';
 import { notSettled, pageSettled, settle } from './settle';
@@ -378,6 +378,7 @@ function TabWalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: WalkRunt
           return;
         }
         setPhase('switching');
+        if (w.mode === 'demo') announceWait(w.id, 'waiting');
         await adapter.actAs(w.acting_as);
         return;
       }
@@ -464,6 +465,13 @@ function TabWalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: WalkRunt
           // first step on it waits for every one of them (plan walk-sync-journal 04a: checks read the page ONCE).
           const fresh = ready.how !== 'timeout' && !pageSettled() ? await settle(null) : null;
           const beforeMs = Date.now() - began;
+          // What a recorder may leave out: from the press (or the `goto`) to a settled page. A step ending `keep-wait`
+          // (qa-kit 0.78.0) says nothing, so its wait stays in the video: the wait is what the viewer should see.
+          const waits = (state: 'waiting' | 'settled') => {
+            if (demo && (state === 'settled' || step.args.keep_wait !== true)) announceWait(walkId, state);
+          };
+          // The page this step starts on has settled, whichever page sent it off (a full load, a change of person).
+          waits('settled');
           // Every run shows what it is about to act on (owner 2026-12-18; a demo since 2026-12-04): the ring moves there,
           // a moment, then the click or the typing, so a tester watching sees what is clicked. `no-highlight` on the step
           // turns it off. (A demo's ring follows `acting` and moves on with the next step.)
@@ -508,6 +516,8 @@ function TabWalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: WalkRunt
           // keeps EVENT checks reading from the walk's last action, never from its first step.
           lastAction.current = Math.max(lastAction.current, lastActionAt(walkId));
           const acted = Date.now();
+          // These leave for a page (or wait for one) as they run, and may unload this one before they return.
+          if (['click', 'goto', 'back', 'wait_for'].includes(step.verb) && step.args.no_wait !== true) waits('waiting');
           let ran: WalkOutcome = ready.how === 'timeout'
             ? { status: 'failed', evidence: { page: ready.path, waited_ms: ready.waited_ms, because: ready.because ?? [] },
                 error: `The page ${ready.path} never finished loading (waited ${Math.round(ready.waited_ms / 1000)} s${becauseText(ready)}), so this step was not taken.` }
@@ -538,11 +548,14 @@ function TabWalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: WalkRunt
           if (step.args.no_wait === true && ran.status === 'passed') {
             ran = { ...ran, evidence: { ...ran.evidence, no_wait: true } };
           } else if ((ACTIONS.includes(step.verb) || step.verb === 'goto' || step.verb === 'wait_for') && ran.status === 'passed') {
+            // Typing or choosing is seen; only what the page then does with it (a save, a search) is a wait.
+            waits('waiting');
             const settled = await settle(idx);
             ran = settled.settled
               ? { ...ran, evidence: { ...ran.evidence, settled_ms: settled.waited_ms } }
               : { status: 'failed', evidence: { ...ran.evidence, waiting_on: settled.waiting_on ?? [] }, error: notSettled(settled) };
           }
+          if (ran.evidence?.reloaded !== true) waits('settled');
           // The page has taken the action: the ring that stayed on through it goes.
           ringOff?.();
           // This runtime was taken down while the page took the step (the page moved on, or the shell swapped): the

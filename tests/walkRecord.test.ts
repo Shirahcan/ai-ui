@@ -56,6 +56,58 @@ describe('startRecording', () => {
     expect(m.video.stop).toHaveBeenCalled();
   });
 
+  it('holds the recording while the demo waits for a page, never while a caption is being read', async () => {
+    mocks(0);
+    const calls: string[] = [];
+    class HeldRecorder {
+      static isTypeSupported = () => true;
+      state = 'inactive';
+      ondataavailable = null;
+      onstop: (() => void) | null = null;
+      start() {
+        this.state = 'recording';
+      }
+      pause() {
+        this.state = 'paused';
+        calls.push('pause');
+      }
+      resume() {
+        this.state = 'recording';
+        calls.push('resume');
+      }
+      stop() {
+        this.onstop?.();
+      }
+    }
+    vi.stubGlobal('MediaRecorder', HeldRecorder);
+    const node = { connect: vi.fn(() => node) };
+    vi.stubGlobal('AudioContext', vi.fn(() => ({
+      createMediaStreamDestination: () => ({ stream: { getAudioTracks: () => [track('audio')] } }), createMediaElementSource: () => node, close: vi.fn(async () => undefined), destination: {},
+    })));
+    let ended: () => void = () => undefined;
+    vi.stubGlobal('Audio', class {
+      crossOrigin = '';
+      set onended(f: () => void) {
+        ended = f;
+      }
+      set oncanplay(f: () => void) {
+        f();
+      }
+      play = async () => undefined;
+    });
+    const rec = await startRecording('studio');
+
+    rec.hold(true);
+    expect(calls).toEqual(['pause']);
+    const read = rec.playClip('/clip.mp3');
+    expect(calls, 'a caption begins during the wait, so the recording goes on').toEqual(['pause', 'resume']);
+    ended();
+    await read;
+    expect(calls, 'the page is still loading when the caption ends').toEqual(['pause', 'resume', 'pause']);
+    rec.hold(false);
+    expect(calls).toEqual(['pause', 'resume', 'pause', 'resume']);
+  });
+
   it('cancel throws the recording away and releases the share', async () => {
     const m = mocks(1);
     const rec = await startRecording('browser');
