@@ -84,10 +84,11 @@ export function DemoRecorder(p: DemoRecorderProps) {
     let press: ReturnType<typeof setTimeout> | undefined;
     if (channel) {
       channel.onmessage = async (e: MessageEvent<RecorderMessage>) => {
-        // Leave loading out: hold the recording from just after a press until the page has settled.
+        // Leave loading out: hold the recording from just after a press until the page has settled (at once when the
+        // step only waits: there is no press to show).
         if ((e.data?.type === 'waiting' || e.data?.type === 'settled') && e.data.runId === runId.current) {
           clearTimeout(press);
-          if (skipLoading && choice.kind === 'studio' && e.data.type === 'waiting') press = setTimeout(() => rec.current?.hold(true), AFTER_PRESS_MS);
+          if (skipLoading && choice.kind === 'studio' && e.data.type === 'waiting') press = setTimeout(() => rec.current?.hold(true), e.data.still === true ? 0 : AFTER_PRESS_MS);
           else rec.current?.hold(false);
           return;
         }

@@ -468,7 +468,7 @@ function TabWalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: WalkRunt
           // What a recorder may leave out: from the press (or the `goto`) to a settled page. A step ending `keep-wait`
           // (qa-kit 0.78.0) says nothing, so its wait stays in the video: the wait is what the viewer should see.
           const waits = (state: 'waiting' | 'settled') => {
-            if (demo && (state === 'settled' || step.args.keep_wait !== true)) announceWait(walkId, state);
+            if (demo && (state === 'settled' || step.args.keep_wait !== true)) announceWait(walkId, state, state === 'waiting' && step.verb === 'wait_for');
           };
           // The page this step starts on has settled, whichever page sent it off (a full load, a change of person).
           waits('settled');

@@ -22,8 +22,9 @@ export type RecorderMessage =
   | { type: 'ended'; runId: string; stopped: boolean }
   | { type: 'ready'; runId: string }
   /** The demo waits for the page from now on (a click or a `goto` sent it off), until `settled`. Sent whether or not
-   *  anybody records: a recorder asked to leave loading out uses them, any other ignores them. */
-  | { type: 'waiting'; runId: string }
+   *  anybody records: a recorder asked to leave loading out uses them, any other ignores them. `still`: nothing was
+   *  pressed, the step only waits for something on the page, so there is no press to show first. */
+  | { type: 'waiting'; runId: string; still?: boolean }
   | { type: 'settled'; runId: string }
   /** The recorder started a run: the demo tab plays it by itself, narrated as chosen. */
   | { type: 'start'; runId: string; kind: VoiceKind; voice: string | null };
@@ -182,10 +183,10 @@ export const AFTER_PRESS_MS = 400;
  * immediately after clicking or goto until the page settles"). The recorder lives in another window, so a page that
  * unloads mid-wait is answered by the next page's own `settled`; one that no wait came before means nothing.
  */
-export function announceWait(runId: string, state: 'waiting' | 'settled'): void {
+export function announceWait(runId: string, state: 'waiting' | 'settled', still = false): void {
   if (typeof BroadcastChannel === 'undefined') return;
   const channel = new BroadcastChannel(RECORDER_CHANNEL);
-  channel.postMessage({ type: state, runId } satisfies RecorderMessage);
+  channel.postMessage({ type: state, runId, ...(still ? { still } : {}) } as RecorderMessage);
   channel.close();
 }
 

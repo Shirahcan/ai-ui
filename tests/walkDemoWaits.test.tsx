@@ -23,8 +23,8 @@ describe('the waits a demo announces', () => {
     const heard: string[] = [];
     vi.stubGlobal('BroadcastChannel', class {
       onmessage = null;
-      postMessage(m: { type: string; runId?: string }) {
-        if (m.type === 'waiting' || m.type === 'settled') heard.push(`${m.type} ${m.runId}`);
+      postMessage(m: { type: string; runId?: string; still?: boolean }) {
+        if (m.type === 'waiting' || m.type === 'settled') heard.push(`${m.type} ${m.runId}${m.still ? ' still' : ''}`);
       }
       close() {}
     });
@@ -32,6 +32,7 @@ describe('the waits a demo announces', () => {
     const steps = [
       step(1, 'click', { target: ['button', 'Open'] }),
       step(2, 'click', { target: ['button', 'Ask'], keep_wait: true }),
+      step(3, 'wait_for', { target: ['button', 'Ask'] }),
     ];
     let walk: Walk = {
       id: 'wt', unit_key: 'demo:9', engine: 'tab', status: 'running', cursor: 0, steps, mode: 'demo',
@@ -54,7 +55,10 @@ describe('the waits a demo announces', () => {
     await act(async () => {
       render(<WalkRuntime adapter={adapter} pollMs={30} />);
     });
-    await waitFor(() => expect(at).toHaveLength(2), { timeout: 8000 });
+    await waitFor(() => expect(at).toHaveLength(3), { timeout: 12000 });
+    const only = heard.filter((h) => h.endsWith(' still'));
+    expect(only.length, 'the step that only waits says so').toBeGreaterThan(0);
+    expect(heard.filter((h) => h.startsWith('waiting')).slice(0, at[1]).some((h) => h.endsWith(' still')), 'a press never does').toBe(false);
 
     const first = heard.indexOf('waiting wt');
     expect(first).toBeGreaterThanOrEqual(0);
