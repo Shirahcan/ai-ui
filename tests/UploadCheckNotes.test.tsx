@@ -114,16 +114,23 @@ describe('UploadCheckNotes', () => {
   });
 
   it('says nothing to the next person on the same tab, and keeps what was sent before an account existed', async () => {
-    window.sessionStorage.clear();
     const read = vi.fn().mockResolvedValue({ a: blurred });
     const { rerender } = render(<UploadCheckNotes read={read} person={null} />);
     act(() => receiveUploadChecks('a', [file('passport.jpg')]));
     await wait(3100);
     rerender(<UploadCheckNotes read={read} person="noa" />);
     expect(screen.getByText('“passport.jpg” will be hard to read')).toBeTruthy();
+    // Signed out: a public page says nothing about it, nor does the next person's.
     rerender(<UploadCheckNotes read={read} person={null} />);
+    expect(screen.queryByRole('region')).toBeNull();
     rerender(<UploadCheckNotes read={read} person="rui" />);
     expect(screen.queryByRole('region')).toBeNull();
+    const asked = read.mock.calls.length;
+    await wait(10_000);
+    expect(read).toHaveBeenCalledTimes(asked);
+    rerender(<UploadCheckNotes read={read} person="noa" />);
+    expect(screen.getByRole('region')).toBeTruthy();
+    rerender(<UploadCheckNotes read={read} />);
   });
 
   it('gives up on one that is never answered', async () => {

@@ -16,6 +16,8 @@ export interface UploadCheck {
   pass: string;
   name: string;
   at: number;
+  /** Whose it is: who was signed in when it was sent, or who signed in next. Nothing: nobody has yet. */
+  by?: string | null;
   /** undefined: not answered yet. null: nothing to say. */
   quality?: DocumentQuality | null;
 }
@@ -27,6 +29,8 @@ const ASK_EVERY = 3000;
 const NONE: UploadCheck[] = [];
 
 let checks: UploadCheck[] | null = null;
+/** Who is signed in, as `uploadChecksBelongTo` was last told. */
+let here: string | null = null;
 /** File names a place on the screen already speaks for, and how many places do. */
 let spokenFor: Record<string, number> = {};
 const listeners = new Set<() => void>();
@@ -63,7 +67,7 @@ const subscribe = (tell: () => void) => {
 /** Give it every upload's answer: the header as it came (or nothing), and the files in the order they were sent. */
 export function receiveUploadChecks(header: string | null | undefined, files: Pick<File, 'name'>[]): void {
   if (!header || typeof window === 'undefined') return;
-  const fresh = header.split(',').flatMap((pass, i) => (pass.trim() && files[i] ? [{ pass: pass.trim(), name: files[i].name, at: Date.now() }] : []));
+  const fresh = header.split(',').flatMap((pass, i) => (pass.trim() && files[i] ? [{ pass: pass.trim(), name: files[i].name, at: Date.now(), by: here }] : []));
   // The same name again is the clearer copy: the old words go.
   if (fresh.length > 0) set([...all().filter((c) => !fresh.some((f) => f.name === c.name)), ...fresh].slice(-30));
 }
@@ -88,29 +92,24 @@ export function forgetUploadCheck(fileName: string): void {
 }
 
 /**
- * Who is signed in on this tab (1.225). A tab outlives a person: a shared computer, an account switch. What was said to the
- * one before is not said to the next. Nobody (null) changes nothing: an upload before an account exists stays with whoever
- * sent it once they have one.
+ * Who is signed in on this tab, null for nobody (1.226). A tab outlives a person: a shared computer, a sign-out, an account
+ * switch. What was said to one of them is said to nobody else. What was sent before anybody signed in is said to whoever is
+ * there, and is theirs once they have an account.
  */
 export function uploadChecksBelongTo(person: string | null | undefined): void {
-  if (!person || typeof window === 'undefined') return;
-  try {
-    const before = window.sessionStorage.getItem(`${KEPT}.person`);
-    if (before === person) return;
-    window.sessionStorage.setItem(`${KEPT}.person`, person);
-    if (before === null) return;
-  } catch {
-    // A browser that keeps nothing cannot say who was here before: an account switch reloads the page there anyway.
-    return;
-  }
-  if (all().length > 0) set([]);
+  const now = person || null;
+  const nobodys = now !== null && all().some((c) => !c.by);
+  if (now === here && !nobodys) return;
+  here = now;
+  set(nobodys ? all().map((c) => (c.by ? c : { ...c, by: now })) : [...all()]);
 }
 
-const waiting = (c: UploadCheck) => (c.quality === undefined || c.quality?.status === 'checking') && Date.now() - c.at < GIVE_UP_AFTER;
+const theirs = (c: UploadCheck) => !c.by || c.by === here;
+const waiting = (c: UploadCheck) => theirs(c) && (c.quality === undefined || c.quality?.status === 'checking') && Date.now() - c.at < GIVE_UP_AFTER;
 
-/** Every check of this tab. */
+/** Every check of this tab that is for whoever is signed in. */
 export function useUploadChecks(): UploadCheck[] {
-  return useSyncExternalStore(subscribe, all, () => NONE);
+  return useSyncExternalStore(subscribe, all, () => NONE).filter(theirs);
 }
 
 /** Whether something nearer the file already says it. */

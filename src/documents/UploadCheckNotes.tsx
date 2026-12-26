@@ -55,7 +55,7 @@ function NoteOnOne({ fileName, onSendAgain, quality, documentId, reviewer = fals
 export interface UploadCheckNotesProps {
   /** ⚠ Keep it the same function between renders. */
   read: ReadUploadChecks;
-  /** Who is signed in (their id): when it becomes somebody else, what was said to the one before goes (1.225). */
+  /** Who is signed in (their id), nothing for nobody: what was said to one person is said to nobody else (1.226). */
   person?: string | null;
   className?: string;
 }
