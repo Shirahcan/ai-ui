@@ -37,6 +37,8 @@ export interface DocumentNotesState {
   may_write: boolean;
   /** Whom the team can send notes to; null when there is nobody. */
   sent_to: string | null;
+  /** A copy with the notes printed on it can be asked for (ai-client 1.126.0). */
+  copy?: boolean;
   notes: DocumentNote[];
 }
 
@@ -54,6 +56,8 @@ export interface DocumentNotesApi {
   send(ids?: string[]): Promise<DocumentNotesState>;
   answer(id: string, text: string): Promise<DocumentNotesState>;
   done(id: string, done: boolean): Promise<DocumentNotesState>;
+  /** The document with these notes on it, as this person sees them (1.209.0). Without it, none is offered. */
+  copy?(locale: string): Promise<{ name: string; file: Blob }>;
 }
 
 /** The requests, on a product that mounts ai-client's `DocumentNoteRoutes`. ⚠ Memoise it: a new one asks again. */
@@ -67,5 +71,10 @@ export function documentNotesApi(url: string, { json }: DocumentNoteRequests): D
     send: (ids) => ask('POST', `${url}/send`, ids ? { ids } : {}),
     answer: (id, text) => ask('POST', `${url}/${id}/answers`, { text }),
     done: (id, done) => ask('PUT', `${url}/${id}/done`, { done }),
+    copy: async (locale) => {
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone ?? 'UTC';
+      const { name, pdf } = (await json('GET', `${url}/copy?locale=${locale}&tz=${encodeURIComponent(tz)}`)) as { name: string; pdf: string };
+      return { name, file: new Blob([Uint8Array.from(atob(pdf), (c) => c.charCodeAt(0))], { type: 'application/pdf' }) };
+    },
   };
 }

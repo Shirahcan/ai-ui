@@ -42,6 +42,8 @@ const en = {
   sendOne: 'Send',
   sendAll: (count: number, name: string) => (count === 1 ? `Send 1 note to ${name}` : `Send ${count} notes to ${name}`),
   notSentYet: (name: string) => `${name} sees nothing until you send it.`,
+  copy: 'Download with the notes',
+  copyHasPrivate: 'The copy also has the notes only your team sees, marked as such.',
 };
 
 export type DocumentNoteWords = typeof en;
@@ -86,6 +88,8 @@ const fr: DocumentNoteWords = {
   sendOne: 'Envoyer',
   sendAll: (count, name) => (count === 1 ? `Envoyer 1 note à ${name}` : `Envoyer ${count} notes à ${name}`),
   notSentYet: (name) => `${name} ne voit rien avant l’envoi.`,
+  copy: 'Télécharger avec les notes',
+  copyHasPrivate: 'La copie contient aussi les notes visibles par votre équipe seulement, indiquées comme telles.',
 };
 
 export const NOTE_WORDS: Record<DocumentLocale, DocumentNoteWords> = { en, fr };

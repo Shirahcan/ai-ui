@@ -1,6 +1,7 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { DocumentView } from '../DocumentView';
 import { Note, Pill, Spinner, TextButton } from '../parts';
+import { saveFile } from '../saveFile';
 import { DocumentLocaleContext, type DocumentLocale } from '../words';
 import type { DocumentNotePlace, DocumentNotesApi, DocumentNotesState } from './api';
 import { NoteCard, Writing } from './NoteCard';
@@ -45,6 +46,7 @@ function Notes({ file, name, api, onDownload, labels, onChanged, onError = ignor
   const [draft, setDraft] = useState<DocumentNotePlace | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [copying, setCopying] = useState(false);
   const box = useRef<HTMLDivElement>(null);
 
   const load = useCallback(() => api.state().then(
@@ -65,6 +67,18 @@ function Notes({ file, name, api, onDownload, labels, onChanged, onError = ignor
       return false;
     } finally {
       setBusy(false);
+    }
+  };
+
+  const copy = async () => {
+    setCopying(true);
+    try {
+      const made = await api.copy!(locale);
+      saveFile(made.file, made.name);
+    } catch (e) {
+      onError(e);
+    } finally {
+      setCopying(false);
     }
   };
 
@@ -147,6 +161,12 @@ function Notes({ file, name, api, onDownload, labels, onChanged, onError = ignor
         )}
         {mayAdd && state.sent_to !== null && waiting > 0 && (
           <Pill filled busy={busy} onClick={() => void act(() => api.send())}>{words.sendAll(waiting, state.sent_to)}</Pill>
+        )}
+        {state?.copy && api.copy && notes.length > 0 && (
+          <div className="space-y-1">
+            <Pill busy={copying} onClick={() => void copy()}>{words.copy}</Pill>
+            {state.team && state.sent_to !== null && notes.some((n) => n.sent_at === null || n.answers.some((a) => a.team_only)) && <p className="text-xs text-slate-600">{words.copyHasPrivate}</p>}
+          </div>
         )}
       </section>
     </div>

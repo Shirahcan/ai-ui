@@ -149,4 +149,19 @@ describe('notes on a page', () => {
     expect(onError).toHaveBeenCalled();
     expect((screen.getByLabelText('Que faut-il faire ici ?') as HTMLTextAreaElement).value).toBe('Signer');
   });
+
+  it('saves a copy with the notes on it, where the server offers one, and says when private ones are in it', async () => {
+    const saved: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { saved.push(this.download); });
+    const json = await open(state([note('a')], { copy: true }), { name: 'lease (notes).pdf', pdf: btoa('%PDF-copy') } as never);
+    expect(screen.getByText(/also has the notes only your team sees/)).toBeTruthy();
+    json.mockImplementation(async () => ({ name: 'lease (notes).pdf', pdf: btoa('%PDF-copy') }) as never);
+    fireEvent.click(screen.getByRole('button', { name: 'Download with the notes' }));
+    await waitFor(() => expect(saved).toEqual(['lease (notes).pdf']));
+    expect(json).toHaveBeenLastCalledWith('GET', expect.stringMatching(/^\/d\/notes\/copy\?locale=en&tz=/));
+    click.mockRestore();
+    cleanup();
+    await open(state([note('a')]));
+    expect(screen.queryByRole('button', { name: 'Download with the notes' })).toBeNull();
+  });
 });

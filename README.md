@@ -529,7 +529,7 @@ const api = useMemo(() => documentFactsApi(`/documents/${id}/facts`, { json }), 
 
 ### Notes on a page (1.207.0)
 
-`<DocumentNotes file={blob} name="letter.pdf" api={documentNotesApi('/documents/7/notes', { json })} />`: the document with notes
+`<DocumentNotes file={blob} name="letter.pdf" api={documentNotesApi('/documents/7/notes', { json })} />` ("Download with the notes" since 1.209.0, where the server says `copy`): the document with notes
 on its pages and the list beside it. Press a spot or draw a box (mouse, finger or keyboard), write, send, answer, mark done. On
 ai-client's `DocumentNoteRoutes` (1.121.0). The file is never changed; a note is the team's (dashed) until it is sent. Give it a
 height; `labels` overrides any word. `DocumentView` itself takes `over(page)` for a layer of your own.
