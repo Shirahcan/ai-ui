@@ -2,49 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { aiVar } from '../theme';
 import { Note, Spinner, TextButton } from './parts';
 import { pageList, wordsThatDiffer, type CompareApi, type CompareChange, type CompareSide, type Comparison, type Piece } from './compare';
+import type { CompareLabels } from './compareLabels';
 import type { PdfLibrary } from './pdf';
 import { PdfPages, type WhyNot } from './PdfPages';
-
-/** Every word the screen says, so a product can say it its own way or in another language. */
-export const COMPARE_LABELS = {
-  before: 'Earlier version',
-  after: 'Later version',
-  changed: 'Changed',
-  added: 'Added',
-  removed: 'Removed',
-  moved: 'Moved',
-  alsoMoved: 'and moved',
-  comparing: 'Comparing the two versions',
-  comparingNote: 'Scanned pages take longer. You can leave this page and come back.',
-  step: (done: number, of: number) => `Step ${done} of ${of}`,
-  same: 'Nothing changed',
-  sameNote: 'Every page of both versions was read, and the words are the same.',
-  noneRead: 'No changes found in the pages that could be read',
-  onlyNumbers: 'Only clause numbers changed',
-  count: (n: number) => (n === 1 ? '1 change' : `${n} changes`),
-  leftOut: (shown: number, all: number) => `The first ${shown} of ${all} are shown.`,
-  unread: (side: string, pages: string, one: boolean) => `${side}: page${one ? '' : 's'} ${pages} could not be read. Check ${one ? 'it' : 'them'} yourself.`,
-  pictures: (side: string, pages: string, one: boolean) => `${side}: page${one ? '' : 's'} ${pages} ${one ? 'has' : 'have'} a picture on ${one ? 'it' : 'them'}. Only words are compared, not pictures.`,
-  renumbered: (from: string, to: string, more: number) => `Clause numbers shifted, for example ${from} is now ${to}${more > 0 ? `, and ${more} more` : ''}.`,
-  explained: 'The changes were found by comparing the words. The explanations are written by AI, so check them against the text.',
-  scan: 'Read off a scan. A small difference may be a reading mistake.',
-  page: (n: number) => `page ${n}`,
-  pageTo: (from: number, to: number) => (from === to ? `page ${from}` : `page ${from}, now page ${to}`),
-  pages: 'Side by side',
-  /** The same view where there is only room for one version at a time. */
-  onePage: 'On the page',
-  list: 'List',
-  show: 'Show on the page',
-  previous: 'Previous change',
-  next: 'Next change',
-  at: (n: number, of: number) => `${n} of ${of}`,
-  failed: 'The two versions could not be compared.',
-  lost: 'This comparison could not be opened.',
-  retry: 'Try again',
-  noPages: 'The pages could not be shown here. The list has every change.',
-  opening: 'Opening the document',
-};
-export type CompareLabels = typeof COMPARE_LABELS;
+import { useDocumentWords } from './words';
 
 const LOOK = {
   before: { mark: 'bg-red-500/20 outline-red-600', word: 'bg-red-100 text-red-900 line-through decoration-red-400' },
@@ -86,24 +47,24 @@ export function ChangeText({ change, labels, short = false }: { change: CompareC
 /** "6." reads as the end of a sentence inside one. */
 const bare = (number: string) => number.replace(/[.\s]+$/, '');
 
-const Wording =({ text }: { text: string }) => <p className="m-0 mt-2 whitespace-pre-line break-words leading-relaxed">{text}</p>;
+const Wording = ({ text }: { text: string }) => <p className="m-0 mt-2 whitespace-pre-line break-words leading-relaxed">{text}</p>;
 
 function Pieces({ of, side }: { of: Piece[]; side: CompareSide }) {
   const Tag = side === 'before' ? 'del' : 'ins';
-  return <>{of.map((p, i) => (p.differs ? <span key={i}><Tag className={`rounded px-0.5 ${LOOK[side].word}`}>{p.text.trimEnd()}</Tag>{p.text.slice(p.text.trimEnd().length)}</span> :<span key={i}>{p.text}</span>))}</>;
+  return <>{of.map((p, i) => (p.differs ? <span key={i}><Tag className={`rounded px-0.5 ${LOOK[side].word}`}>{p.text.trimEnd()}</Tag>{p.text.slice(p.text.trimEnd().length)}</span> : <span key={i}>{p.text}</span>))}</>;
 }
 
 /** What the reader must know before trusting the list. */
 export function Cautions({ of, labels }: { of: Comparison; labels: CompareLabels }) {
   const said = (what: 'unread' | 'pictures') => (['before', 'after'] as const).filter((s) => of[what][s].length > 0)
-    .map((s) => <p key={what + s} className="m-0">{labels[what](labels[s], pageList(of[what][s]), of[what][s].length === 1)}</p>);
+    .map((s) => <p key={what + s} className="m-0">{labels[what](labels[s], pageList(of[what][s], labels.and), of[what][s].length === 1)}</p>);
   const [unread, pictures, first] = [said('unread'), said('pictures'), of.renumbered[0]];
   return (
     <>
       {unread.length > 0 && <Note tone="warn" role="note">{unread}</Note>}
       {(pictures.length > 0 || first) && (
         <Note role="note">
-          {first && <p className="m-0">{labels.renumbered(bare(first.words_before), bare(first.words_after),of.renumbered.length - 1)}</p>}
+          {first && <p className="m-0">{labels.renumbered(bare(first.words_before), bare(first.words_after), of.renumbered.length - 1)}</p>}
           {pictures}
         </Note>
       )}
@@ -126,6 +87,7 @@ interface PaneProps {
 
 /** One version's pages, its changes marked, brought to the change being read. */
 export function ComparePane({ side, name, api, library, found, at, onPick, zoom, labels, onError }: PaneProps) {
+  const { words } = useDocumentWords();
   const box = useRef<HTMLDivElement>(null);
   const [file, setFile] = useState<Blob | null>(null);
   const [cannot, setCannot] = useState(false);
@@ -199,7 +161,7 @@ export function ComparePane({ side, name, api, library, found, at, onPick, zoom,
           ? <Note><p className="m-0 mb-2">{labels.noPages}</p><TextButton onClick={() => { setCannot(false); setFile(null); setRound((n) => n + 1); }}>{labels.retry}</TextButton></Note>
           : file
             ? <PdfPages bytes={file} name={title} library={library} zoom={zoom} sizes={sizes} over={over} onPages={() => setDrawn(true)} onCannot={refuse} />
-            : <div role="status" aria-label={labels.opening} className="flex min-h-[240px] items-center justify-center text-slate-500"><Spinner /></div>}
+            : <div role="status" aria-label={words.openingDocument} className="flex min-h-[240px] items-center justify-center text-slate-500"><Spinner /></div>}
       </div>
     </section>
   );

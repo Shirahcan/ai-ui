@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CompareView, providePdfLibrary, type CompareApi, type CompareChange, type CompareState, type Comparison } from '../src/documents';
+import { useState } from 'react';
+import { CompareTool, CompareView, providePdfLibrary, type CompareApi, type CompareRequests, type CompareChange, type CompareState, type Comparison } from '../src/documents';
 import { pageList, wordsThatDiffer } from '../src/documents/compare';
 import { COMPARE_POLL_MS } from '../src/documents/useComparison';
 
@@ -116,6 +117,52 @@ describe('CompareView', () => {
   it('takes the words of the product', async () => {
     render(<CompareView api={api(async () => ready(found()))} labels={{ before: 'What you sent', after: 'What came back' }} />);
     expect(await screen.findByText('What came back')).toBeTruthy();
+  });
+});
+
+describe('CompareTool', () => {
+  const Kept = ({ requests, onError }: { requests: CompareRequests; onError?: (e: unknown) => void }) => {
+    const [id, setId] = useState<string | null>(null);
+    return <CompareTool path="/api/ai/compare" requests={requests} current={id} onCurrent={setId} onError={onError} locale="fr" />;
+  };
+  const choose = (label: string, name: string, size = 10) => {
+    const file = new File(['x'], name);
+    Object.defineProperty(file, 'size', { value: size });
+    fireEvent.change(document.querySelector(`input[aria-label="${label}"]`)!, { target: { files: [file] } });
+  };
+
+  it('two files are sent in the order a person put them, then what changed is shown, in French', async () => {
+    const upload = vi.fn(async (_url: string, _form: FormData) => ({ id: 'a/b' }));
+    const json = vi.fn(async () => ready(found({ unread: { before: [0, 2], after: [] } })));
+    render(<Kept requests={{ upload, json, file: async () => new Blob([]) }} />);
+    const go = screen.getByRole('button', { name: 'Comparer' }) as HTMLButtonElement;
+    expect(go.disabled).toBe(true);
+    choose('Version antérieure', 'big.pdf', 16 * 1024 * 1024);
+    expect(screen.getByRole('alert').textContent).toBe('Ce fichier dépasse 15 Mo.');
+    choose('Version antérieure', 'new.pdf');
+    expect(screen.queryByRole('alert')).toBeNull();
+    choose('Version ultérieure', 'old.docx');
+    fireEvent.click(screen.getByRole('button', { name: 'Inverser les deux' }));
+    fireEvent.click(go);
+    expect(await screen.findByRole('heading', { name: '1 changement' })).toBeTruthy();
+    const form = upload.mock.calls[0]![1];
+    expect([upload.mock.calls[0]![0], (form.get('before') as File).name, (form.get('after') as File).name, form.get('language')]).toEqual(['/api/ai/compare', 'old.docx', 'new.pdf', 'French']);
+    expect(json).toHaveBeenCalledWith('GET', '/api/ai/compare/a%2Fb');
+    expect(screen.getByText('Version antérieure : les pages 1 et 3 n’ont pas pu être lues. Vérifiez-les vous-même.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Comparer deux autres fichiers' }));
+    expect((screen.getByRole('button', { name: 'Comparer' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('a refusal is said, and the files are still there', async () => {
+    const onError = vi.fn();
+    const upload = vi.fn(async () => { throw new Error('The later version is locked with a password.'); });
+    render(<Kept requests={{ upload, json: vi.fn(), file: vi.fn() }} onError={onError} />);
+    choose('Version antérieure', 'a.pdf');
+    choose('Version ultérieure', 'b.pdf');
+    fireEvent.click(screen.getByRole('button', { name: 'Comparer' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('The later version is locked with a password.');
+    expect([screen.getByText('a.pdf'), screen.getByText('b.pdf')].length).toBe(2);
+    expect(onError).toHaveBeenCalledTimes(1);
   });
 });
 

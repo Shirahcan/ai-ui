@@ -1,0 +1,111 @@
+import { useContext, useMemo } from 'react';
+import { DocumentLocaleContext, type DocumentLocale } from './words';
+
+/** Every word the comparison screens say, so a product can say it its own way. */
+export const COMPARE_LABELS = {
+  before: 'Earlier version',
+  after: 'Later version',
+  changed: 'Changed',
+  added: 'Added',
+  removed: 'Removed',
+  moved: 'Moved',
+  alsoMoved: 'and moved',
+  comparing: 'Comparing the two versions',
+  comparingNote: 'Scanned pages take longer. You can leave this page and come back.',
+  step: (done: number, of: number) => `Step ${done} of ${of}`,
+  same: 'Nothing changed',
+  sameNote: 'Every page of both versions was read, and the words are the same.',
+  noneRead: 'No changes found in the pages that could be read',
+  onlyNumbers: 'Only clause numbers changed',
+  count: (n: number) => (n === 1 ? '1 change' : `${n} changes`),
+  leftOut: (shown: number, all: number) => `The first ${shown} of ${all} are shown.`,
+  unread: (side: string, pages: string, one: boolean) => `${side}: page${one ? '' : 's'} ${pages} could not be read. Check ${one ? 'it' : 'them'} yourself.`,
+  pictures: (side: string, pages: string, one: boolean) => `${side}: page${one ? '' : 's'} ${pages} ${one ? 'has' : 'have'} a picture on ${one ? 'it' : 'them'}. Only words are compared, not pictures.`,
+  renumbered: (from: string, to: string, more: number) => `Clause numbers shifted, for example ${from} is now ${to}${more > 0 ? `, and ${more} more` : ''}.`,
+  explained: 'The changes were found by comparing the words. The explanations are written by AI, so check them against the text.',
+  scan: 'Read off a scan. A small difference may be a reading mistake.',
+  page: (n: number) => `page ${n}`,
+  pageTo: (from: number, to: number) => (from === to ? `page ${from}` : `page ${from}, now page ${to}`),
+  /** Between the last two of a list of pages. */
+  and: 'and',
+  pages: 'Side by side',
+  /** The same view where there is only room for one version at a time. */
+  onePage: 'On the page',
+  list: 'List',
+  show: 'Show on the page',
+  previous: 'Previous change',
+  next: 'Next change',
+  at: (n: number, of: number) => `${n} of ${of}`,
+  failed: 'The two versions could not be compared.',
+  lost: 'This comparison could not be opened.',
+  retry: 'Try again',
+  noPages: 'The pages could not be shown here. The list has every change.',
+  // Choosing two files
+  choose: 'Choose a file',
+  chooseAnother: 'Choose another file',
+  drop: 'or drop it here',
+  kinds: 'PDF, Word, a scan or a photo, up to 15 MB each.',
+  tooBig: 'That file is over 15 MB.',
+  swap: 'Swap the two',
+  compare: 'Compare',
+  sending: 'Sending the files',
+  notSent: 'The files could not be sent.',
+  startOver: 'Compare two other files',
+};
+export type CompareLabels = typeof COMPARE_LABELS;
+
+const FRENCH: CompareLabels = {
+  before: 'Version antérieure',
+  after: 'Version ultérieure',
+  changed: 'Modifié',
+  added: 'Ajouté',
+  removed: 'Retiré',
+  moved: 'Déplacé',
+  alsoMoved: 'et déplacé',
+  comparing: 'Comparaison des deux versions',
+  comparingNote: 'Les pages numérisées prennent plus de temps. Vous pouvez quitter cette page et y revenir.',
+  step: (done, of) => `Étape ${done} sur ${of}`,
+  same: 'Rien n’a changé',
+  sameNote: 'Toutes les pages des deux versions ont été lues et le texte est le même.',
+  noneRead: 'Aucun changement trouvé dans les pages qui ont pu être lues',
+  onlyNumbers: 'Seuls des numéros de clause ont changé',
+  count: (n) => (n === 1 ? '1 changement' : `${n} changements`),
+  leftOut: (shown, all) => `Les ${shown} premiers sur ${all} sont affichés.`,
+  unread: (side, pages, one) => `${side} : ${one ? `la page ${pages} n’a pas pu être lue. Vérifiez-la` : `les pages ${pages} n’ont pas pu être lues. Vérifiez-les`} vous-même.`,
+  pictures: (side, pages, one) => `${side} : ${one ? `la page ${pages} contient` : `les pages ${pages} contiennent`} une image. Seul le texte est comparé, pas les images.`,
+  renumbered: (from, to, more) => `Des numéros de clause ont changé : par exemple, ${from} est devenu ${to}${more > 0 ? `, et ${more} de plus` : ''}.`,
+  explained: 'Les changements ont été trouvés en comparant le texte. Les explications sont rédigées par une IA : vérifiez-les dans le texte.',
+  scan: 'Lu sur une page numérisée. Une petite différence peut être une erreur de lecture.',
+  page: (n) => `page ${n}`,
+  pageTo: (from, to) => (from === to ? `page ${from}` : `page ${from}, maintenant page ${to}`),
+  and: 'et',
+  pages: 'Côte à côte',
+  onePage: 'Sur la page',
+  list: 'Liste',
+  show: 'Voir sur la page',
+  previous: 'Changement précédent',
+  next: 'Changement suivant',
+  at: (n, of) => `${n} sur ${of}`,
+  failed: 'Les deux versions n’ont pas pu être comparées.',
+  lost: 'Cette comparaison n’a pas pu être ouverte.',
+  retry: 'Réessayer',
+  noPages: 'Les pages n’ont pas pu être affichées ici. La liste contient tous les changements.',
+  choose: 'Choisir un fichier',
+  chooseAnother: 'Choisir un autre fichier',
+  drop: 'ou déposez-le ici',
+  kinds: 'PDF, Word, document numérisé ou photo, jusqu’à 15 Mo chacun.',
+  tooBig: 'Ce fichier dépasse 15 Mo.',
+  swap: 'Inverser les deux',
+  compare: 'Comparer',
+  sending: 'Envoi des fichiers',
+  notSent: 'Les fichiers n’ont pas pu être envoyés.',
+  startOver: 'Comparer deux autres fichiers',
+};
+
+const LABELS: Record<DocumentLocale, CompareLabels> = { en: COMPARE_LABELS, fr: FRENCH };
+
+/** In the reader's language, then whatever the product says differently. */
+export function useCompareLabels(own?: Partial<CompareLabels>): CompareLabels {
+  const locale = useContext(DocumentLocaleContext);
+  return useMemo(() => ({ ...LABELS[locale], ...own }), [locale, own]);
+}

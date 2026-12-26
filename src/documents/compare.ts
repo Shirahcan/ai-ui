@@ -1,4 +1,4 @@
-/** What ai-client's `Comparisons` returns (1.115.0); a product's route passes it through unchanged. */
+/** What ai-client's `Comparisons` returns (1.119.0); a product's route passes it through unchanged. */
 
 export type CompareSide = 'before' | 'after';
 
@@ -100,7 +100,7 @@ export function wordsThatDiffer(before: string, after: string): Record<CompareSi
 }
 
 /** "2", "2 and 5", "2, 3 and 5": pages as a person counts them. */
-export function pageList(pages: number[]): string {
+export function pageList(pages: number[], and = 'and'): string {
   const n = pages.map((p) => String(p + 1));
-  return n.length < 2 ? (n[0] ?? '') : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`;
+  return n.length < 2 ? (n[0] ?? '') : `${n.slice(0, -1).join(', ')} ${and} ${n[n.length - 1]}`;
 }

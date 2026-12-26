@@ -1,15 +1,18 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { aiVar } from '../theme';
 import type { CompareApi, CompareChange, CompareSide, CompareState, Comparison } from './compare';
-import { Cautions, ChangeText, COMPARE_LABELS, ComparePane, Switch, type CompareLabels } from './compareParts';
+import { useCompareLabels, type CompareLabels } from './compareLabels';
+import { Cautions, ChangeText, ComparePane, Switch } from './compareParts';
 import { Note, Pill, Spinner, TextButton } from './parts';
 import { pdfLibrary } from './pdf';
 import { useComparison } from './useComparison';
+import { DocumentLocaleContext, useDocumentWords, type DocumentLocale } from './words';
 
 export interface CompareViewProps {
   /** ⚠ Keep its identity between renders: a new one is another comparison. */
   api: CompareApi;
   onError?: (error: unknown) => void;
+  locale?: DocumentLocale;
   labels?: Partial<CompareLabels>;
 }
 
@@ -18,13 +21,18 @@ const WIDE = 860;
 const ZOOMS = [1, 1.25, 1.5, 2, 3];
 
 /**
- * What changed between two versions of a document (1.198): the two side by side with every change marked, next and
+ * What changed between two versions of a document (1.203): the two side by side with every change marked, next and
  * previous, and the same changes as a list, which is what a phone opens with. Follows the comparison until it is ready.
  *
  * ⚠ "Nothing changed" is only said when the service says `same`: with pages nobody could read, it says which.
  */
-export function CompareView({ api, onError, labels }: CompareViewProps) {
-  const says = useMemo(() => ({ ...COMPARE_LABELS, ...labels }), [labels]);
+export function CompareView({ locale, ...props }: CompareViewProps) {
+  const around = useContext(DocumentLocaleContext);
+  return <DocumentLocaleContext.Provider value={locale ?? around}><Followed {...props} /></DocumentLocaleContext.Provider>;
+}
+
+function Followed({ api, onError, labels }: Omit<CompareViewProps, 'locale'>) {
+  const says = useCompareLabels(labels);
   const { state, lost, again } = useComparison(api);
   const say = useRef(onError);
   useEffect(() => {
@@ -62,6 +70,7 @@ function headline(found: Comparison, says: CompareLabels): string {
 }
 
 function Found({ api, state, found, says, onError }: { api: CompareApi; state: CompareState; found: Comparison; says: CompareLabels; onError?: (error: unknown) => void }) {
+  const { words } = useDocumentWords();
   const root = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [chosen, setChosen] = useState<'pages' | 'list' | null>(null);
@@ -111,13 +120,13 @@ function Found({ api, state, found, says, onError }: { api: CompareApi; state: C
 
       {library !== null && (
         <div className="flex flex-wrap items-center gap-2">
-          <Switch label={`${says.pages}, ${says.list}`} value={view} options={[['pages', wide ? says.pages : says.onePage],['list', says.list]]} onChange={setChosen} />
+          <Switch label={`${says.pages}, ${says.list}`} value={view} options={[['pages', wide ? says.pages : says.onePage], ['list', says.list]]} onChange={setChosen} />
           {view === 'pages' && !wide && <Switch label={`${says.before}, ${says.after}`} value={side} options={[['before', says.before], ['after', says.after]]} onChange={setSide} />}
           {view === 'pages' && (
-            <div role="group" aria-label="Zoom" className="ml-auto inline-flex items-center rounded-full border border-slate-200 bg-white text-slate-700">
-              <button type="button" aria-label="Zoom out" disabled={zoom === ZOOMS[0]} onClick={() => zoomBy(-1)} className="h-9 w-9 rounded-full outline-none hover:bg-slate-100 focus-visible:ring-2 disabled:opacity-40">−</button>
+            <div role="group" aria-label={words.zoom} className="ml-auto inline-flex items-center rounded-full border border-slate-200 bg-white text-slate-700">
+              <button type="button" aria-label={words.zoomOut} disabled={zoom === ZOOMS[0]} onClick={() => zoomBy(-1)} className="h-9 w-9 rounded-full outline-none hover:bg-slate-100 focus-visible:ring-2 disabled:opacity-40">−</button>
               <span className="min-w-[3rem] text-center text-xs font-medium">{Math.round(zoom * 100)}%</span>
-              <button type="button" aria-label="Zoom in" disabled={zoom === ZOOMS[ZOOMS.length - 1]} onClick={() => zoomBy(1)} className="h-9 w-9 rounded-full outline-none hover:bg-slate-100 focus-visible:ring-2 disabled:opacity-40">+</button>
+              <button type="button" aria-label={words.zoomIn} disabled={zoom === ZOOMS[ZOOMS.length - 1]} onClick={() => zoomBy(1)} className="h-9 w-9 rounded-full outline-none hover:bg-slate-100 focus-visible:ring-2 disabled:opacity-40">+</button>
             </div>
           )}
         </div>

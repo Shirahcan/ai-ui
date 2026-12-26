@@ -535,19 +535,23 @@ providePdfLibrary(async () => {                     // once, at module scope; lo
   download. So is a dynamic Adobe form, a locked file and a damaged one, each with its reason. HTML is never run.
 * Without a library a PDF falls back to the browser's own viewer.
 
-## What changed between two versions: `CompareView`, in `@shirahcan/ai-ui/documents` (1.198)
+## What changed between two versions: `CompareTool`, `CompareView`, in `@shirahcan/ai-ui/documents` (1.203)
 
-Pairs with ai-client's `Laravel\Documents\Comparisons` (1.115), whose answers your routes pass through unchanged.
+Pairs with ai-client's `CompareRoutes` (1.119). `requests` is how you talk to your API: `json`, `file` and `upload`.
 
 ```tsx
-const api = useMemo(() => ({ state: () => get(id), file: (side) => getFile(id, side) }), [id]);   // keep its identity
+// Two files the person brings: choosing, sending, waiting, reading. Keep `id` in the address, and they can come back.
+<CompareTool path="/ai/compare" requests={requests} current={id} onCurrent={setId} onError={report} locale="fr" />
+
+// Two files you hold: POST to your own route first, then show the id it answered with.
+const api = useMemo(() => comparisonApi('/ai/compare', id, requests), [id]);   // keep its identity
 <CompareView api={api} onError={report} labels={{ before: 'What you sent', after: 'What came back' }} />
 ```
 
 * Side by side with every change marked where there is room (860px); a list on a phone, with "Show on the page".
 * Polls until it is ready. A dropped answer is asked again; a refusal is said, with "Try again".
 * ⚠ "Nothing changed" is only said when every page of both was read. Pages nobody could read are named.
-* Every word is in `COMPARE_LABELS`, to be said your own way. Needs `providePdfLibrary`; without it only the list is shown.
+* English and French; every word is in `COMPARE_LABELS`, to be said your own way. Needs `providePdfLibrary`; without it only the list is shown.
 * `PdfPages` now takes `over(page)`, drawn on top of a page: place it in percentages and any zoom lines up.
 
 ## Any document, filled in and signed: `@shirahcan/ai-ui/fillable` (1.190)

@@ -5,8 +5,12 @@
  */
 export { CompareView } from './CompareView';
 export type { CompareViewProps } from './CompareView';
-export { COMPARE_LABELS } from './compareParts';
-export type { CompareLabels } from './compareParts';
+export { CompareTool } from './CompareTool';
+export type { CompareToolProps } from './CompareTool';
+export { comparisonApi } from './comparisonApi';
+export type { CompareRequests } from './comparisonApi';
+export { COMPARE_LABELS } from './compareLabels';
+export type { CompareLabels } from './compareLabels';
 export type { CompareApi, CompareChange, ComparePlace, CompareSide, CompareState, Comparison } from './compare';
 export { DocumentView } from './DocumentView';
 export type { DocumentViewProps } from './DocumentView';
