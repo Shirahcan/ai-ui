@@ -619,6 +619,19 @@ pages. Pages move only inside the document the person has them in; one Undo puts
 
 * Words: `ORDER_PAGES_LABELS.en` and `.fr`, through `orderLabels`. Up to 60 pages at a time.
 
+**One letter for many people** (1.220, ai-client 1.132.1 `BulkLetterRoutes`): the steps of it, each on its own, so your wizard holds them.
+
+```tsx
+const api = useMemo(() => bulkLetterApi(`/cases/${id}/letters-to-many`, { json, form, blob }), [id]);   // ⚠ memoised
+const work = useBulkLetter(api, letterId);                       // saves as they work, polls while a sheet is read or letters go out
+if (isBulkDraft(work.letter)) <BulkPeople letter={work.letter} work={work} />   // then BulkMatch, BulkCheck (takes `api`), BulkSigning, BulkReview
+else <BulkResults letter={work.letter} work={work} onOpen={openTheirDocument} />
+```
+
+* `await work.settled()` before the next step or Send: a box saves when it is left, which is the same press as "Next".
+* Send with `work.send(bulkGoing(letter).length)`: the server refuses when that is no longer the number. Words: `labels`, over `BULK_LETTER_LABELS`.
+* A refusal's `missing` (blank id => words) is shown beside its blank when your `json` puts it on the Error it throws.
+
 **Putting the PDFs somewhere** (1.212): `places={{ list, put }}` gives every finished PDF a list of the product's places, an
 "Add" and one "Add all". A document sorted to a place by name starts on it, once. `put(made, place)` files it on your server and
 rejects with words for the person. `waiting: false` lists a place under "Already has a file". Words: `PDF_PLACES_LABELS`.
