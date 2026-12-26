@@ -12,7 +12,8 @@ export interface DocumentTranslationPaths {
 export interface DocumentRequests {
   /** The answer's `data`. */
   json(method: 'GET' | 'POST' | 'PUT', url: string, body?: Record<string, unknown>): Promise<unknown>;
-  file(url: string): Promise<Blob>;
+  /** `toLookAt`: ask for the original as pages where the server can (ai-client's `ViewAsPdf`: `X-View-As: pdf`). */
+  file(url: string, toLookAt?: boolean): Promise<Blob>;
 }
 
 /**
@@ -37,6 +38,7 @@ export function translatedDocumentApi({ translation, original }: DocumentTransla
       await requests.json('POST', `${translation}/report`, { language, note });
     },
     file: (language) => requests.file(at('/file', language)),
-    original: () => requests.file(original),
+    original: () => requests.file(original, true),
+    originalFile: () => requests.file(original),
   };
 }

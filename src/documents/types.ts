@@ -57,5 +57,8 @@ export interface TranslatedDocumentApi {
   correctPassage?(target: string, original: string, text: string | null): Promise<TranslatedDocumentState>;
   report(target: string, note: string): Promise<void>;
   file(target: string): Promise<Blob>;
+  /** The original, to look at: a product may answer a Word file as PDF pages. */
   original(): Promise<Blob>;
+  /** The original exactly as it was uploaded, for Download, where `original` may answer something else. */
+  originalFile?(): Promise<Blob>;
 }

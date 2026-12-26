@@ -511,6 +511,8 @@ const api = useMemo(() => translatedDocumentApi(paths, requests), [doc.id]);   /
   product that already knows its reader's language can set `DocumentLocaleContext` once instead.
 * `translatedDocumentApi({ translation, original }, { json, file }, mayReword)` (1.199) is the api for a product that
   mounts ai-client's `TranslatedViewRoutes`: bring only how it calls its own server.
+* `file(url, toLookAt)` (1.204): `toLookAt` is true for the original on screen. Send `X-View-As: pdf` then, on a route with
+  ai-client's `ViewAsPdf`, and a Word file is read in the page; Download still saves the Word file.
 
 ### What was read out of a document (1.201.0)
 

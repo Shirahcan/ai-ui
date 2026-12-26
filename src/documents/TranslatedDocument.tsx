@@ -67,6 +67,12 @@ function Translated({ api, fileName, notice, onError = quiet, openIn }: Omit<Tra
 
   const passages = useCallback(() => (target === null || !api.passages ? Promise.resolve([]) : api.passages(target)), [api, target]);
   const correct = api.passages && api.correctPassage;
+  const save = (shown: { blob: Blob; version: string }) => {
+    if (shown.version !== 'original') return saveFile(shown.blob, `${fileName.replace(/\.[a-z0-9]{2,5}$/i, '')} (${language}).pdf`);
+    // The pages on screen may be a Word file laid out as a PDF: what is saved is the file itself, under its own name.
+    if (!api.originalFile) return saveFile(shown.blob, fileName);
+    void api.originalFile().then((blob) => saveFile(blob, fileName), onError);
+  };
 
   if (state === null) {
     return failed
@@ -148,7 +154,7 @@ function Translated({ api, fileName, notice, onError = quiet, openIn }: Omit<Tra
           <DocumentView
             file={file.blob}
             name={file.version === 'original' ? fileName : words.nameIn(fileName, language)}
-            onDownload={() => saveFile(file.blob, file.version === 'original' ? fileName : `${fileName.replace(/\.[a-z0-9]{2,5}$/i, '')} (${language}).pdf`)}
+            onDownload={() => save(file)}
           />
         )}
       </div>

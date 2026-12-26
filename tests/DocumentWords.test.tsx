@@ -69,12 +69,23 @@ describe('translatedDocumentApi', () => {
     await api.report('fr', 'Wrong date');
     await api.file('fr');
     await api.original();
+    await api.originalFile!();
     expect(r.json.mock.calls).toEqual([
       ['GET', '/d/translation'], ['GET', '/d/translation?language=fr'], ['POST', '/d/translation', {}], ['POST', '/d/translation', { language: 'fr' }],
       ['PUT', '/d/translation/language', { language: 'es', view: 'fr' }], ['GET', '/d/translation/passages?language=fr'],
       ['PUT', '/d/translation/passages', { language: 'fr', original: 'Bonjour', text: null }], ['POST', '/d/translation/report', { language: 'fr', note: 'Wrong date' }],
     ]);
-    expect(r.file.mock.calls).toEqual([['/d/translation/file?language=fr'], ['/d/file']]);
+    expect(r.file.mock.calls).toEqual([['/d/translation/file?language=fr'], ['/d/file', true], ['/d/file']]);
+  });
+
+  it('downloads the file as it was uploaded, not the pages it was laid out as', async () => {
+    const r = requests();
+    render(<TranslatedDocument api={translatedDocumentApi({ translation: '/d/translation', original: '/d/file' }, r)} fileName="lettre.docx" />);
+    await settle();
+    expect(r.file.mock.calls).toEqual([['/d/file', true]]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Download' })[0]!);
+    await settle();
+    expect(r.file.mock.calls).toEqual([['/d/file', true], ['/d/file']]);
   });
 
   it('offers no way to change the words to somebody who may not', () => {
