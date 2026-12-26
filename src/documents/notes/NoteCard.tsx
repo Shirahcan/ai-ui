@@ -1,0 +1,113 @@
+import { useId, useState } from 'react';
+import { aiVar } from '../../theme';
+import { Pill, TextButton } from '../parts';
+import type { DocumentNote, DocumentNoteAnswer, DocumentNotesState } from './api';
+import type { DocumentNoteWords } from './words';
+
+export interface NoteCardProps {
+  note: DocumentNote;
+  number: number;
+  state: DocumentNotesState;
+  selected: boolean;
+  busy: boolean;
+  words: DocumentNoteWords;
+  when: (at: string | null) => string;
+  onShow: () => void;
+  onAnswer: (text: string) => Promise<boolean>;
+  onReword: (text: string) => Promise<boolean>;
+  onDone: (done: boolean) => void;
+  onSend: () => void;
+  onRemove: () => void;
+}
+
+/** One note in the list: where it is, who sees it, what was said, and what this person may do about it. */
+export function NoteCard({ note, number, state, selected, busy, words, when, onShow, onAnswer, onReword, onDone, onSend, onRemove }: NoteCardProps) {
+  const [open, setOpen] = useState<'answer' | 'change' | 'remove' | null>(null);
+  const { team, may_write: mayWrite, sent_to: to } = state;
+  const other = to ?? words.sent;
+  const close = () => setOpen(null);
+
+  return (
+    <li data-card={note.id} className={`rounded-2xl border bg-white p-3 text-sm ${selected ? 'ring-2 ring-blue-500' : ''}`} style={{ borderColor: aiVar('--ai-border') }}>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" onClick={onShow} aria-label={words.show(number)} className="inline-flex min-h-9 items-center gap-2 rounded-full pr-2 font-semibold text-slate-900 outline-none hover:underline focus-visible:ring-2">
+          <span aria-hidden="true" className="flex h-7 min-w-7 items-center justify-center rounded-full bg-slate-800 px-1 text-xs font-bold text-white">{number}</span>
+          {words.page(note.page)}
+        </button>
+        {team && <Status note={note} text={note.sent_at === null ? words.onlyTeam : to ? words.sentTo(to) : words.sent} />}
+        {note.done_at && <Chip look="bg-emerald-100 text-emerald-900">{words.isDone}</Chip>}
+      </div>
+      {open === 'change'
+        ? <Writing label={words.writeNote} first={note.text} busy={busy} save={words.save} cancel={words.cancel} onClose={close} onSave={async (t) => { if (await onReword(t)) close(); }} />
+        : <Words said={note} words={words} when={when} />}
+      {note.answers.length > 0 && (
+        <ul className="mt-2 space-y-2 border-l-2 border-slate-200 pl-3">
+          {note.answers.map((a) => <li key={a.id}><Words said={a} words={words} when={when} aside={team && a.team_only ? words.teamAnswer : undefined} /></li>)}
+        </ul>
+      )}
+      {mayWrite && open === 'answer' && (
+        <Writing label={words.yourAnswer} busy={busy} save={words.sendAnswer} cancel={words.cancel} onClose={close}
+          about={!team ? undefined : note.sent_at === null ? words.answerIsPrivate : to ? words.answerIsRead(to) : undefined}
+          onSave={async (t) => { if (await onAnswer(t)) close(); }} />
+      )}
+      {mayWrite && open === 'remove' && (
+        <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-red-50 px-3 py-2 text-red-900">
+          <span className="min-w-0 flex-1">{note.sent_at !== null && to ? words.removeSent(to) : words.removeSure}</span>
+          <Pill busy={busy} onClick={onRemove}>{words.remove}</Pill>
+          <TextButton onClick={close}>{words.keep}</TextButton>
+        </div>
+      )}
+      {mayWrite && open === null && (
+        <div className="mt-1 flex flex-wrap items-center gap-x-3">
+          <TextButton disabled={busy} onClick={() => setOpen('answer')}>{words.answer}</TextButton>
+          <TextButton disabled={busy} onClick={() => onDone(note.done_at === null)}>{note.done_at ? words.openAgain : words.markDone}</TextButton>
+          {team && note.sent_at === null && <TextButton disabled={busy} onClick={() => setOpen('change')}>{words.change}</TextButton>}
+          {team && note.sent_at === null && to !== null && <TextButton disabled={busy} title={words.sentTo(other)} onClick={onSend}>{words.sendOne}</TextButton>}
+          {team && <TextButton disabled={busy} onClick={() => setOpen('remove')}>{words.remove}</TextButton>}
+        </div>
+      )}
+    </li>
+  );
+}
+
+function Words({ said, words, when, aside }: { said: DocumentNote | DocumentNoteAnswer; words: DocumentNoteWords; when: (at: string | null) => string; aside?: string }) {
+  return (
+    <>
+      <p className="mt-1 whitespace-pre-wrap break-words text-slate-900">{said.text}</p>
+      <p className="mt-0.5 text-xs text-slate-600">{[said.mine ? words.you : said.by, when(said.at), aside].filter(Boolean).join(' · ')}</p>
+    </>
+  );
+}
+
+const Status = ({ note, text }: { note: DocumentNote; text: string }) => (
+  <Chip look={note.sent_at === null ? 'border border-dashed border-amber-700 bg-amber-50 text-amber-900' : 'bg-blue-100 text-blue-900'}>{text}</Chip>
+);
+
+const Chip = ({ look, children }: { look: string; children: string }) => <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${look}`}>{children}</span>;
+
+/** Writing a note, or an answer to one. */
+export function Writing({ label, first = '', about, busy, save, cancel, onSave, onClose }: {
+  label: string;
+  first?: string;
+  about?: string;
+  busy: boolean;
+  save: string;
+  cancel: string;
+  onSave: (text: string) => Promise<void> | void;
+  onClose: () => void;
+}) {
+  const id = useId();
+  const [text, setText] = useState(first);
+  return (
+    <form className="mt-2 space-y-2" onSubmit={(e) => { e.preventDefault(); if (text.trim() !== '') void onSave(text.trim()); }}>
+      <label htmlFor={id} className="block text-sm font-medium text-slate-800">{label}</label>
+      <textarea id={id} autoFocus rows={3} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)}
+        className="w-full rounded-xl border bg-white p-3 text-sm outline-none focus-visible:ring-2" style={{ borderColor: aiVar('--ai-border'), color: aiVar('--ai-fg') }} />
+      {about && <p className="text-xs text-slate-600">{about}</p>}
+      <div className="flex flex-wrap items-center gap-2">
+        <Pill filled type="submit" busy={busy} disabled={text.trim() === ''}>{save}</Pill>
+        <TextButton onClick={onClose}>{cancel}</TextButton>
+      </div>
+    </form>
+  );
+}

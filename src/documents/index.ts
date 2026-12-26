@@ -35,3 +35,8 @@ export { translatedDocumentApi } from './translatedDocumentApi';
 export type { DocumentRequests, DocumentTranslationPaths } from './translatedDocumentApi';
 export { DocumentFacts, documentFactsApi } from './DocumentFacts';
 export type { DocumentFact, DocumentFactsApi, DocumentFactsProps, DocumentFactsState } from './DocumentFacts';
+export { DocumentNotes } from './notes/DocumentNotes';
+export type { DocumentNotesProps } from './notes/DocumentNotes';
+export { documentNotesApi } from './notes/api';
+export type { DocumentNote, DocumentNoteAnswer, DocumentNotePlace, DocumentNoteRequests, DocumentNotesApi, DocumentNotesState } from './notes/api';
+export type { DocumentNoteWords } from './notes/words';

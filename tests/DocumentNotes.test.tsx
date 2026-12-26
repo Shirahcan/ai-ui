@@ -1,0 +1,150 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DocumentNotes, documentNotesApi, providePdfLibrary, type DocumentNote, type DocumentNotesState, type PdfFile } from '../src/documents';
+
+const note = (id: string, over: Partial<DocumentNote> = {}): DocumentNote => ({
+  id, page: 1, x: 0.5, y: 0.5, w: null, h: null, text: `Do ${id}`, by: 'Dara Dates', mine: false, by_team: true,
+  at: '2026-12-26 05:40:00', sent_at: null, done_at: null, answers: [], ...over });
+const state = (notes: DocumentNote[], over: Partial<DocumentNotesState> = {}): DocumentNotesState => ({ team: true, may_write: true, sent_to: 'Maria Garcia', notes, ...over });
+const settle = () => act(async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); });
+
+const pages: PdfFile = {
+  numPages: 2,
+  getMetadata: async () => ({ info: {} }),
+  getPage: async () => ({
+    getViewport: ({ scale }: { scale: number }) => ({ width: 600 * scale, height: 800 * scale }),
+    render: () => ({ promise: Promise.resolve(), cancel: () => {} }),
+    getTextContent: async () => ({ items: [] }),
+  }),
+} as PdfFile;
+const FILE = new Blob(['%PDF-1.7'], { type: 'application/pdf' });
+
+beforeEach(() => {
+  URL.createObjectURL = vi.fn(() => 'blob:1');
+  URL.revokeObjectURL = vi.fn();
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', { value: 600, configurable: true });
+  HTMLCanvasElement.prototype.getContext = vi.fn(() => null) as never;
+  HTMLElement.prototype.getBoundingClientRect = () => ({ left: 0, top: 0, width: 600, height: 800, right: 600, bottom: 800, x: 0, y: 0, toJSON: () => '' });
+  Element.prototype.scrollIntoView = vi.fn();
+  if (!globalThis.CSS?.escape) vi.stubGlobal('CSS', { escape: (s: string) => s });
+  providePdfLibrary(async () => ({ open: () => ({ promise: Promise.resolve(pages), destroy: async () => {} }) }));
+});
+afterEach(() => {
+  cleanup();
+  providePdfLibrary(null);
+  delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+});
+
+async function open(first: DocumentNotesState, after = first, props = {}) {
+  const json = vi.fn(async (method: string) => (method === 'GET' ? first : after));
+  const api = documentNotesApi('/d/notes', { json });
+  render(<DocumentNotes file={FILE} name="lease.pdf" api={api} {...props} />);
+  await screen.findByRole('img', { name: 'lease.pdf, page 2 of 2' });
+  await settle();
+  return json;
+}
+const mouse = (type: 'pointerDown' | 'pointerMove' | 'pointerUp', el: Element, x: number, y: number, pointerType = 'mouse') => {
+  const e = new MouseEvent(type.toLowerCase(), { bubbles: true, clientX: x, clientY: y, button: 0 });
+  Object.assign(e, { pointerId: 1, pointerType });
+  fireEvent(el, e);
+};
+const write = async (text: string) => {
+  fireEvent.change(screen.getByLabelText('What should be done here?'), { target: { value: text } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
+  await settle();
+};
+
+describe('notes on a page', () => {
+  it('takes a box drawn with the mouse, in fractions of the page', async () => {
+    const changed = vi.fn();
+    const json = await open(state([]), state([note('a')]), { onChanged: changed });
+    fireEvent.click(screen.getByRole('button', { name: 'Add a note' }));
+    const sheet = screen.getByRole('button', { name: 'Put the note on page 2' });
+    mouse('pointerDown', sheet, 300, 400);
+    mouse('pointerMove', sheet, 120, 200);
+    mouse('pointerUp', sheet, 150, 200);
+    expect(screen.getByText('Maria Garcia sees nothing until you send it.')).toBeTruthy();
+    await write('Sign here');
+    expect(json).toHaveBeenLastCalledWith('POST', '/d/notes', { page: 2, x: 0.25, y: 0.25, w: 0.25, h: 0.25, text: 'Sign here' });
+    expect(changed).toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Put the note on page 2' })).toBeNull();
+  });
+
+  it('takes a press of a finger as a point, and never a drag, which scrolls', async () => {
+    const json = await open(state([]));
+    fireEvent.click(screen.getByRole('button', { name: 'Add a note' }));
+    const sheet = screen.getByRole('button', { name: 'Put the note on page 1' });
+    mouse('pointerDown', sheet, 60, 80, 'touch');
+    mouse('pointerUp', sheet, 60, 300, 'touch');
+    expect(screen.queryByLabelText('What should be done here?')).toBeNull();
+    fireEvent.click(sheet, { detail: 1, clientX: 60, clientY: 80 });
+    await write('Date missing');
+    expect(json).toHaveBeenLastCalledWith('POST', '/d/notes', { page: 1, x: 0.1, y: 0.1, w: null, h: null, text: 'Date missing' });
+  });
+
+  it('is placed, moved and made a box from the keyboard', async () => {
+    const json = await open(state([]));
+    fireEvent.click(screen.getByRole('button', { name: 'Add a note' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Put the note on page 1' }), { detail: 0 });
+    const place = () => screen.getByRole('button', { name: /Where the note goes on page 1/ });
+    fireEvent.keyDown(place(), { key: 'ArrowUp' });
+    fireEvent.keyDown(place(), { key: 'ArrowRight', shiftKey: true });
+    await write('Here');
+    const [, , body] = json.mock.calls.at(-1) as unknown as [string, string, { x: number; y: number; w: number; h: number }];
+    expect([body.x, body.y].map((n) => n.toFixed(2))).toEqual(['0.50', '0.49']);
+    expect([body.w, body.h].map((n) => n.toFixed(3))).toEqual(['0.022', '0.012']);
+  });
+
+  it('says which are only the team’s, on the page and in the list, and sends the rest together', async () => {
+    const json = await open(state([note('a'), note('b', { sent_at: '2026-12-26 05:41:00' }), note('c', { done_at: '2026-12-26 05:42:00' })]));
+    expect(screen.getByRole('button', { name: 'Note 1, Only your team: Do a' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Note 2, Sent: Do b' })).toBeTruthy();
+    const cards = screen.getAllByRole('listitem');
+    expect(cards[0]!.textContent).toContain('Only your team');
+    expect(cards[1]!.textContent).toContain('Sent to Maria Garcia');
+    // Sent words stay as they were read.
+    expect(within(cards[1]!).queryByRole('button', { name: 'Change' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Send 1 note to Maria Garcia' }));
+    await settle();
+    expect(json).toHaveBeenLastCalledWith('POST', '/d/notes/send', {});
+  });
+
+  it('warns who will read an answer, and asks before a sent note is removed', async () => {
+    const json = await open(state([note('b', { sent_at: '2026-12-26 05:41:00', answers: [{ ...note('x'), text: 'She forgets', team_only: true }] })]));
+    expect(screen.getByText(/Only your team sees this/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Answer' }));
+    expect(screen.getByText('Maria Garcia will see this answer.')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'Thank you' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save answer' }));
+    await settle();
+    expect(json).toHaveBeenLastCalledWith('POST', '/d/notes/b/answers', { text: 'Thank you' });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(screen.getByRole('alert').textContent).toContain('Maria Garcia will no longer see it');
+    fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(json).toHaveBeenLastCalledWith('DELETE', '/d/notes/b'));
+  });
+
+  it('lets whoever it was sent to answer and finish it, and nothing else', async () => {
+    const json = await open(state([note('b', { sent_at: '2026-12-26 05:41:00' })], { team: false, sent_to: null }));
+    for (const name of ['Add a note', 'Send', 'Change', 'Remove']) expect(screen.queryByRole('button', { name })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show note 1 on the page' }));
+    expect(screen.getByRole('button', { name: /^Note 1/ }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as done' }));
+    await settle();
+    expect(json).toHaveBeenLastCalledWith('PUT', '/d/notes/b/done', { done: true });
+  });
+
+  it('keeps what was typed when saving fails, and speaks French', async () => {
+    const onError = vi.fn();
+    const api = documentNotesApi('/d', { json: async (m) => { if (m !== 'GET') throw new Error('no'); return state([]); } });
+    render(<DocumentNotes file={FILE} name="a.pdf" api={api} onError={onError} locale="fr" />);
+    await settle();
+    fireEvent.click(await screen.findByRole('button', { name: 'Ajouter une note' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Placer la note sur la page 1' }), { detail: 0 });
+    fireEvent.change(screen.getByLabelText('Que faut-il faire ici ?'), { target: { value: 'Signer' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer la note' }));
+    await settle();
+    expect(onError).toHaveBeenCalled();
+    expect((screen.getByLabelText('Que faut-il faire ici ?') as HTMLTextAreaElement).value).toBe('Signer');
+  });
+});

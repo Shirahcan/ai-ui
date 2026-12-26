@@ -14,6 +14,11 @@ export interface DocumentViewProps {
   onDownload?: () => void;
   /** More buttons for the bar, beside the zoom. */
   children?: ReactNode;
+  /**
+   * Drawn over each page of a PDF, and over a picture as its page 0 (1.207.0). Place it in percentages, and any zoom lines
+   * up. Every page's box carries `data-page` (counted from 1). ⚠ Nothing is drawn over text, sound or video.
+   */
+  over?: (page: number) => ReactNode;
   /** The language the viewer's own buttons speak. English, or what is around it. */
   locale?: DocumentLocale;
 }
@@ -48,7 +53,7 @@ export function DocumentView({ locale, ...props }: DocumentViewProps) {
   return <DocumentLocaleContext.Provider value={locale ?? around}><Viewer {...props} /></DocumentLocaleContext.Provider>;
 }
 
-function Viewer({ file, name, onDownload, children }: Omit<DocumentViewProps, 'locale'>) {
+function Viewer({ file, name, onDownload, over, children }: Omit<DocumentViewProps, 'locale'>) {
   const { words } = useDocumentWords();
   const [known, setKnown] = useState<{ of: Blob; kind: Kind; text: string; url: string } | null>(null);
   const [cannot, setCannot] = useState<{ of: Blob; why: WhyNot } | null>(null);
@@ -99,10 +104,15 @@ function Viewer({ file, name, onDownload, children }: Omit<DocumentViewProps, 'l
             ? <div role="status" aria-label={words.openingDocument} className="flex min-h-[320px] items-center justify-center text-slate-500"><Spinner /></div>
             : now.kind === 'pdf'
               ? library
-                ? <PdfPages bytes={file} name={name} library={library} zoom={zoom} onPages={setPages} onCannot={refuse} />
+                ? <PdfPages bytes={file} name={name} library={library} zoom={zoom} over={over} onPages={setPages} onCannot={refuse} />
                 : <iframe src={now.url} title={name} className="h-full min-h-[60vh] w-full rounded-lg bg-white" />
               : now.kind === 'picture'
-                ? <img src={now.url} alt={name} onError={() => refuse('damaged')} className="mx-auto block rounded-lg" style={{ width: zoom === 1 ? undefined : `${zoom * 100}%`, maxWidth: zoom === 1 ? '100%' : 'none' }} />
+                ? (
+                  <div data-page={1} className="relative mx-auto w-fit" style={{ width: zoom === 1 ? undefined : `${zoom * 100}%`, maxWidth: zoom === 1 ? '100%' : 'none' }}>
+                    <img src={now.url} alt={name} onError={() => refuse('damaged')} className="block max-w-full rounded-lg" style={{ width: zoom === 1 ? undefined : '100%' }} />
+                    {over?.(0)}
+                  </div>
+                )
                 : now.kind === 'media'
                   ? file.type.startsWith('audio/') ? <audio controls src={now.url} className="w-full" /> : <video controls src={now.url} className="mx-auto max-h-full max-w-full rounded-lg" />
                   : <pre className="m-0 whitespace-pre-wrap break-words rounded-lg bg-white p-4 font-mono text-xs text-slate-800">{now.text}</pre>}

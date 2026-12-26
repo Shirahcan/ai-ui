@@ -527,6 +527,13 @@ const api = useMemo(() => documentFactsApi(`/documents/${id}/facts`, { json }), 
 * One press says it is right; a person can also give the right value, or say the document has none. Opening it runs no AI.
 * A fact that was not found says so. English and French, like the rest of the viewer.
 
+### Notes on a page (1.207.0)
+
+`<DocumentNotes file={blob} name="letter.pdf" api={documentNotesApi('/documents/7/notes', { json })} />`: the document with notes
+on its pages and the list beside it. Press a spot or draw a box (mouse, finger or keyboard), write, send, answer, mark done. On
+ai-client's `DocumentNoteRoutes` (1.121.0). The file is never changed; a note is the team's (dashed) until it is sent. Give it a
+height; `labels` overrides any word. `DocumentView` itself takes `over(page)` for a layer of your own.
+
 ## Look at any file: `DocumentView`, in `@shirahcan/ai-ui/documents` (1.196)
 
 ⚠ Never hand a PDF to a browser tab or an iframe as a "preview": a browser set to download PDFs, or with no PDF viewer
