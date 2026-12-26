@@ -119,6 +119,13 @@ describe('the assistant speaks for itself, and the page is accessible (qa-kit 0.
     document.body.innerHTML = '<main><h1>Pay</h1><button>Pay</button><img src="/x.png" alt=""><label>Name <input></label></main>';
     expect((await expectTab({ what: 'a11y' }, ctx())).status).toBe('passed');
   });
+
+  it("a11y does not count the heading of a document being edited as the page's own", async () => {
+    document.body.innerHTML = '<main><h1>Edit agreement</h1><div contenteditable="true" role="textbox" aria-label="Agreement content"><h1>Service agreement</h1></div></main>';
+    expect((await expectTab({ what: 'a11y' }, ctx())).status).toBe('passed');
+    document.body.innerHTML = '<main><h1>Agreement</h1><div contenteditable="false"><h1>Service agreement</h1></div></main>';
+    expect((await expectTab({ what: 'a11y' }, ctx())).status).toBe('failed');
+  });
 });
 
 describe('the page is healthy, quick and steady (qa-kit 0.51.0)', () => {
