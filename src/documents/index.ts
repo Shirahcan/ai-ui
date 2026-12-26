@@ -15,3 +15,5 @@ export { DocumentLocaleContext } from './words';
 export type { DocumentLocale } from './words';
 export { translatedDocumentApi } from './translatedDocumentApi';
 export type { DocumentRequests, DocumentTranslationPaths } from './translatedDocumentApi';
+export { DocumentFacts, documentFactsApi } from './DocumentFacts';
+export type { DocumentFact, DocumentFactsApi, DocumentFactsProps, DocumentFactsState } from './DocumentFacts';

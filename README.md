@@ -512,6 +512,19 @@ const api = useMemo(() => translatedDocumentApi(paths, requests), [doc.id]);   /
 * `translatedDocumentApi({ translation, original }, { json, file }, mayReword)` (1.199) is the api for a product that
   mounts ai-client's `TranslatedViewRoutes`: bring only how it calls its own server.
 
+### What was read out of a document (1.201.0)
+
+```tsx
+import { DocumentFacts, documentFactsApi } from '@shirahcan/ai-ui/documents';
+
+const api = useMemo(() => documentFactsApi(`/documents/${id}/facts`, { json }), [id]);   // ai-client's DocumentFactRoutes
+<DocumentFacts api={api} labels={{ expiry_date: 'Valid until' }} onShowPage={goTo} onChanged={refresh} onError={reportError} />
+```
+
+* Each fact with its page and the words it came from. The ones to hold against the document come first, marked "Check this".
+* One press says it is right; a person can also give the right value, or say the document has none. Opening it runs no AI.
+* A fact that was not found says so. English and French, like the rest of the viewer.
+
 ## Look at any file: `DocumentView`, in `@shirahcan/ai-ui/documents` (1.196)
 
 ⚠ Never hand a PDF to a browser tab or an iframe as a "preview": a browser set to download PDFs, or with no PDF viewer
