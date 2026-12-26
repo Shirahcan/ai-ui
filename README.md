@@ -556,7 +556,11 @@ Pairs with ai-client's `CompareRoutes` (1.119). `requests` is how you talk to yo
 // Two files the person brings: choosing, sending, waiting, reading. Keep `id` in the address, and they can come back.
 <CompareTool path="/ai/compare" requests={requests} current={id} onCurrent={setId} onError={report} locale="fr" />
 
-// Two files you hold: POST to your own route first, then show the id it answered with.
+// Two documents you hold, chosen from your list, oldest first (1.204). `start` is your own route: it checks both.
+<CompareKept documents={[{ id, name: 'Service agreement', about: 'Signed 3 March 2026' }, ...]} start={(before, after, language) => post(...)}
+  path="/ai/compare" requests={requests} current={id} onCurrent={setId} onError={report} />
+
+// The result alone, from an id you already have.
 const api = useMemo(() => comparisonApi('/ai/compare', id, requests), [id]);   // keep its identity
 <CompareView api={api} onError={report} labels={{ before: 'What you sent', after: 'What came back' }} />
 ```

@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
-import { CompareTool, CompareView, providePdfLibrary, type CompareApi, type CompareRequests, type CompareChange, type CompareState, type Comparison } from '../src/documents';
+import { CompareKept, CompareTool, CompareView, providePdfLibrary, type CompareApi, type CompareKeptProps, type CompareRequests, type CompareChange, type CompareState, type Comparison } from '../src/documents';
 import { pageList, wordsThatDiffer } from '../src/documents/compare';
 import { COMPARE_POLL_MS } from '../src/documents/useComparison';
 
@@ -163,6 +163,46 @@ describe('CompareTool', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('The later version is locked with a password.');
     expect([screen.getByText('a.pdf'), screen.getByText('b.pdf')].length).toBe(2);
     expect(onError).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('CompareKept', () => {
+  const documents = [
+    { id: 'a1', name: 'Service agreement', about: 'Signed 3 March' },
+    { id: 'a2', name: 'Service agreement', about: 'Signed 9 May' },
+    { id: 'a3', name: 'Addendum' },
+  ];
+  const Kept = ({ held = documents, start, onError }: { held?: typeof documents; start: CompareKeptProps['start']; onError?: (e: unknown) => void }) => {
+    const [id, setId] = useState<string | null>(null);
+    return <CompareKept documents={held} start={start} path="/api/ai/compare" requests={{ json: async () => ready(found()), file: async () => new Blob([]) }} current={id} onCurrent={setId} onError={onError} />;
+  };
+  const pick = (label: string) => screen.getByLabelText(label) as HTMLSelectElement;
+
+  it('offers the last two, never compares one with itself, and shows what changed', async () => {
+    const start = vi.fn(async () => working(0, 4));
+    render(<Kept start={start} />);
+    expect([pick('Earlier version').value, pick('Later version').value]).toEqual(['a2', 'a3']);
+    expect(within(pick('Earlier version')).getByRole('option', { name: 'Service agreement (Signed 3 March)' })).toBeTruthy();
+    fireEvent.change(pick('Later version'), { target: { value: 'a2' } });
+    expect((screen.getByRole('button', { name: 'Compare' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole('status').textContent).toBe('Choose two different documents.');
+    fireEvent.change(pick('Later version'), { target: { value: 'a1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Swap the two' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Compare' }));
+    expect(await screen.findByRole('heading', { name: '1 change' })).toBeTruthy();
+    expect(start).toHaveBeenCalledWith('a1', 'a2', 'English');
+    fireEvent.click(screen.getByRole('button', { name: 'Compare two others' }));
+    expect(pick('Later version').value).toBe('a3');
+  });
+
+  it('says why it was refused, and that one document is not enough', async () => {
+    const onError = vi.fn();
+    const { rerender } = render(<Kept start={async () => { throw new Error('That agreement is not signed yet.'); }} onError={onError} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Compare' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('That agreement is not signed yet.');
+    expect(onError).toHaveBeenCalledTimes(1);
+    rerender(<Kept held={documents.slice(0, 1)} start={vi.fn()} />);
+    expect(screen.getByText('There must be two documents here before they can be compared.')).toBeTruthy();
   });
 });
 
