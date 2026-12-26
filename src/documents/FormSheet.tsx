@@ -12,12 +12,20 @@ const NOT_FOR_A_PICTURE = /javascript/i;
  * One page of a form only Adobe Reader draws (1.227.0): its own boxes and the answers in them, to look at and never to
  * type in. No script of the form runs, so what Adobe adds while it is open (page numbers, the barcodes) is not here. That
  * is why the words across it are always there: a picture of a form must never be mistaken for the file to send.
+ *
+ * `onDrawn` (1.228.0) is given the drawn page once it is on the screen, for a product that marks its boxes. Its own
+ * elements still take no click: lay buttons over it.
  */
-export function FormSheet({ page, form, scale }: { page: PdfPage; form: FormPages; scale: number }) {
+export function FormSheet({ page, form, scale, onDrawn }: { page: PdfPage; form: FormPages; scale: number; onDrawn?: (sheet: HTMLElement) => void }) {
   const { words } = useDocumentWords();
   const box = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
   const size = page.getViewport({ scale: 1 });
+  // Read through a ref: one written inline must not draw the page again.
+  const told = useRef(onDrawn);
+  useEffect(() => {
+    told.current = onDrawn;
+  });
 
   useEffect(() => {
     const el = box.current;
@@ -29,6 +37,7 @@ export function FormSheet({ page, form, scale }: { page: PdfPage; form: FormPage
       if (gone) return;
       lookOnly(sheet);
       el.replaceChildren(sheet);
+      told.current?.(sheet);
     }, () => {
       if (!gone) setFailed(true);
     });

@@ -559,6 +559,8 @@ providePdfLibrary(async () => {                     // once, at module scope; lo
   for filing" is always across the page, no script of the form runs, and barcodes are never there. The product's library
   gives `forms: { open, draw }`: `open` is `getDocument({ ..., enableXfa: true })`, `draw(page, box)` is PDF.js's
   `XfaLayer.render` of `page.getXfa()` at scale 1. A form that will not draw falls back to "open it in Adobe Reader".
+* `FormSheet` (1.228) is one such page by itself, for a screen that marks the form's boxes: `<FormSheet page form scale
+  onDrawn={(sheet) => ...} />` in a box with `position: relative` and the page's size.
 * Without a library a PDF falls back to the browser's own viewer.
 * `page={3} mark={['Queen Street']}` opens a PDF at that page with the words marked. A scan opens there, unmarked.
 

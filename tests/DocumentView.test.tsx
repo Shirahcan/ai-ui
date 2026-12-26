@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DocumentView, providePdfLibrary, type PdfFile } from '../src/documents';
+import { DocumentView, FormSheet, providePdfLibrary, type PdfFile } from '../src/documents';
 
 const WAIT = 'Please wait... If this message is not eventually replaced with the proper contents of the document, upgrade to the latest version of Adobe Reader';
 
@@ -92,6 +92,19 @@ describe('DocumentView', () => {
       expect(container.querySelector('img')!.getAttribute('alt')).toBe('');
       expect(container.querySelector('canvas')).toBeNull();
       expect(closed).toHaveBeenCalled();
+    });
+
+    it('one page by itself is handed over once it is drawn, and not drawn again for a new callback', async () => {
+      const page = await pdf(['a']).getPage(1);
+      const draw = vi.fn(async (_: unknown, box: HTMLElement) => {
+        box.innerHTML = '<input value="OKORO">';
+      });
+      const form = { open: vi.fn(), draw };
+      const seen = vi.fn();
+      const { rerender } = render(<FormSheet page={page} form={form} scale={1} onDrawn={(sheet) => seen(sheet.querySelectorAll('input').length)} />);
+      await waitFor(() => expect(seen).toHaveBeenCalledWith(1));
+      rerender(<FormSheet page={page} form={form} scale={2} onDrawn={() => {}} />);
+      expect(draw).toHaveBeenCalledTimes(1);
     });
 
     it('one that will not draw is opened in Adobe, never called damaged', async () => {

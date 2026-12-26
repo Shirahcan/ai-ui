@@ -16,6 +16,7 @@ export type { CompareLabels } from './compareLabels';
 export type { CompareApi, CompareChange, ComparePlace, CompareSide, CompareState, Comparison } from './compare';
 export { DocumentView } from './DocumentView';
 export type { DocumentViewProps } from './DocumentView';
+export { FormSheet } from './FormSheet';
 export { DocumentQualityNote, qualityLines } from './DocumentQualityNote';
 export type { DocumentQuality } from './DocumentQualityNote';
 export { UploadCheckNote, UploadCheckNotes } from './UploadCheckNotes';
