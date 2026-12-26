@@ -69,7 +69,7 @@ describe('DocumentView', () => {
     const drawing = (form: () => Promise<PdfFile>) => {
       const closed = vi.fn(async () => {});
       const draw = vi.fn(async (_: unknown, box: HTMLElement) => {
-        box.innerHTML = '<div class="xfaLayer"><div class="xfaRich"><span>JavaScript has been disabled, the form requires JavaScript.</span></div><label>Family name<textarea required>OKORO</textarea></label><button>Validate</button><a href="https://www.canada.ca">Privacy</a></div>';
+        box.innerHTML = '<div class="xfaLayer"><div class="xfaRich"><span>JavaScript has been disabled, the form requires JavaScript.</span></div><label>Family name<textarea required>OKORO</textarea></label><button>Validate</button><img src="blob:crest"><a href="https://www.canada.ca">Privacy</a></div>';
       });
       providePdfLibrary(async () => ({
         open: () => ({ promise: Promise.resolve(pdf([WAIT], { IsXFAPresent: true })), destroy: closed }),
@@ -89,6 +89,7 @@ describe('DocumentView', () => {
       expect(container.querySelector('[data-page="1"]')!.textContent).toMatch(/Preview, not for filing/);
       expect((container.querySelector('button.x, [data-form-sheet] button') as HTMLElement).style.visibility).toBe('hidden');
       expect((container.querySelector('.xfaRich span') as HTMLElement).style.visibility).toBe('hidden');
+      expect(container.querySelector('img')!.getAttribute('alt')).toBe('');
       expect(container.querySelector('canvas')).toBeNull();
       expect(closed).toHaveBeenCalled();
     });

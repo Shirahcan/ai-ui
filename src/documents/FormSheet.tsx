@@ -66,6 +66,8 @@ function lookOnly(sheet: HTMLElement): void {
   for (const el of sheet.querySelectorAll<HTMLElement>('.xfaRich, .xfaDraw, span, p')) {
     if (el.children.length === 0 && NOT_FOR_A_PICTURE.test(el.textContent ?? '')) el.style.visibility = 'hidden';
   }
+  // A form's crest comes without a word about it. An empty one says "nothing to read", where none at all reads the address out.
+  for (const el of sheet.querySelectorAll<HTMLImageElement>('img:not([alt])')) el.alt = el.getAttribute('aria-label') ?? '';
 }
 
 /**
