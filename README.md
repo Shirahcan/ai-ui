@@ -548,6 +548,24 @@ providePdfLibrary(async () => {                     // once, at module scope; lo
   download. So is a dynamic Adobe form, a locked file and a damaged one, each with its reason. HTML is never run.
 * Without a library a PDF falls back to the browser's own viewer.
 
+## Put pages together: `PageTools`, in `@shirahcan/ai-ui/documents`
+
+Bring PDFs and photos, see every page, then join, split, reorder, turn, leave out or make smaller. A photo of a paper is
+cut to the paper and straightened on the way in. The whole screen, its keyboard and its phone layout are here.
+
+```tsx
+// Laravel: PageToolRoutes::mount() inside your signed-in group (ai-client 1.116). `post` and `get` answer the `data`.
+const api = pageToolsApi({ post, get, blob }, 'v1/ai/page-tools');
+<PageTools api={api} sizes={[{ label: 'Up to 4 MB', bytes: 4 * 1024 * 1024 }]} actionsFor={(made) => <AddToCase made={made} />} onError={report} />
+```
+
+* Needs `providePdfLibrary` (above). `onError` is for your log or assistant: the screen has already told the person.
+* `made.run` and `made.output` let your own server take the file: `documents()->pagesFile($run, $output)`.
+* ⚠ Nothing somebody brought is changed, and a photo can always be used as it is.
+
+`<DocumentQualityNote quality={notes[ref]} onSendAgain={...} />` draws what ai-client's `DocumentQualities::notes()` says
+beside an upload: hard to read, on which page, and why. ⚠ It advises. Never make somebody answer it to go on.
+
 ## Any document, filled in and signed: `@shirahcan/ai-ui/fillable` (1.190)
 
 Headless: behaviour, rules and accessibility; the product draws everything. Pairs with ai-client's `Laravel\Fillable`

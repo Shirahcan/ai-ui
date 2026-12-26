@@ -5,6 +5,13 @@
  */
 export { DocumentView } from './DocumentView';
 export type { DocumentViewProps } from './DocumentView';
+export { DocumentQualityNote, qualityLines } from './DocumentQualityNote';
+export type { DocumentQuality } from './DocumentQualityNote';
+export { PageTools } from './pages/PageTools';
+export type { PageToolsProps } from './pages/PageTools';
+export { pageToolsApi } from './pages/api';
+export type { MadePdf, PageToolsApi, PageToolsHttp } from './pages/api';
+export type { PagesAsked } from './pages/arrange';
 export { providePdfLibrary } from './pdf';
 export type { PdfFile, PdfLibrary, PdfPage, PdfViewport } from './pdf';
 export { saveFile } from './saveFile';
