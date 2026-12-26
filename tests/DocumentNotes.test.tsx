@@ -97,6 +97,42 @@ describe('notes on a page', () => {
     expect([body.w, body.h].map((n) => n.toFixed(3))).toEqual(['0.022', '0.012']);
   });
 
+  it('brings the place into view when it lands where the window is not looking, and leaves the page alone while it is sized', async () => {
+    const seen: Element[] = [];
+    const was = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function look(this: Element) { seen.push(this); };
+    try {
+      await open(state([]));
+      fireEvent.click(screen.getByRole('button', { name: 'Add a note' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Put the note on page 1' }), { detail: 0 });
+      const place = screen.getByRole('button', { name: /Where the note goes on page 1/ });
+      expect(seen).toEqual([place]);
+      fireEvent.keyDown(place, { key: 'ArrowRight', shiftKey: true });
+      expect(seen).toHaveLength(1);
+      fireEvent.keyDown(place, { key: 'ArrowDown' });
+      expect(seen).toHaveLength(2);
+    } finally {
+      Element.prototype.scrollIntoView = was;
+    }
+  });
+
+  it('closes its menu on Escape without the modal around it hearing, and walks it by arrow', async () => {
+    await open(state([note('a')]));
+    const heard = vi.fn();
+    document.addEventListener('keydown', heard, true);
+    const trigger = screen.getByRole('button', { name: 'Actions for note 1' });
+    fireEvent.click(trigger);
+    expect(document.activeElement?.textContent).toBe('Send');
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' });
+    expect(document.activeElement?.textContent).toBe('Remove');
+    heard.mockClear();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    document.removeEventListener('keydown', heard, true);
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    expect(heard).not.toHaveBeenCalled();
+  });
+
   it('says which are only the team’s, on the page and in the list, and sends the rest together', async () => {
     const json = await open(state([note('a'), note('b', { sent_at: '2026-12-26 05:41:00' }), note('c', { done_at: '2026-12-26 05:42:00' })]));
     expect(screen.getByRole('button', { name: 'Note 1, Only your team: Do a' })).toBeTruthy();
@@ -105,7 +141,15 @@ describe('notes on a page', () => {
     expect(cards[0]!.textContent).toContain('Only your team');
     expect(cards[1]!.textContent).toContain('Sent to Maria Garcia');
     // Sent words stay as they were read.
-    expect(within(cards[1]!).queryByRole('button', { name: 'Change' })).toBeNull();
+    const menuOf = (n: number) => {
+      fireEvent.click(screen.getByRole('button', { name: `Actions for note ${n}` }));
+      const said = screen.getAllByRole('menuitem').map((i) => i.textContent);
+      fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+      return said;
+    };
+    expect(menuOf(1)).toEqual(['Send', 'Answer', 'Change', 'Mark as done', 'Remove']);
+    expect(menuOf(2)).toEqual(['Answer', 'Mark as done', 'Remove']);
+    expect(screen.queryByRole('menu')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Send 1 note to Maria Garcia' }));
     await settle();
     expect(json).toHaveBeenLastCalledWith('POST', '/d/notes/send', {});
@@ -114,13 +158,17 @@ describe('notes on a page', () => {
   it('warns who will read an answer, and asks before a sent note is removed', async () => {
     const json = await open(state([note('b', { sent_at: '2026-12-26 05:41:00', answers: [{ ...note('x'), text: 'She forgets', team_only: true }] })]));
     expect(screen.getByText(/Only your team sees this/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Answer' }));
+    const pick = (name: string) => {
+      fireEvent.click(screen.getByRole('button', { name: 'Actions for note 1' }));
+      fireEvent.click(screen.getByRole('menuitem', { name }));
+    };
+    pick('Answer');
     expect(screen.getByText('Maria Garcia will see this answer.')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'Thank you' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save answer' }));
     await settle();
     expect(json).toHaveBeenLastCalledWith('POST', '/d/notes/b/answers', { text: 'Thank you' });
-    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    pick('Remove');
     expect(screen.getByRole('alert').textContent).toContain('Maria Garcia will no longer see it');
     fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(json).toHaveBeenLastCalledWith('DELETE', '/d/notes/b'));
@@ -128,7 +176,7 @@ describe('notes on a page', () => {
 
   it('lets whoever it was sent to answer and finish it, and nothing else', async () => {
     const json = await open(state([note('b', { sent_at: '2026-12-26 05:41:00' })], { team: false, sent_to: null }));
-    for (const name of ['Add a note', 'Send', 'Change', 'Remove']) expect(screen.queryByRole('button', { name })).toBeNull();
+    for (const name of ['Add a note', 'Send', 'Change', 'Remove', 'Actions for note 1']) expect(screen.queryByRole('button', { name })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Show note 1 on the page' }));
     expect(screen.getByRole('button', { name: /^Note 1/ }).getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: 'Mark as done' }));

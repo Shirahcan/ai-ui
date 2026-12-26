@@ -135,7 +135,7 @@ function Draft({ place, words, at, onPlace }: {
         data-draft
         aria-label={words.thePlace(place.page)}
         onKeyDown={key}
-        className="absolute -left-3.5 -top-3.5 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-amber-700 text-sm font-bold text-white shadow outline-none focus-visible:ring-4"
+        className="absolute -left-3.5 -top-3.5 flex h-7 w-7 scroll-m-12 items-center justify-center rounded-full border-2 border-white bg-amber-700 text-sm font-bold text-white shadow outline-none focus-visible:ring-4"
       >+</button>
       <span
         aria-hidden="true"

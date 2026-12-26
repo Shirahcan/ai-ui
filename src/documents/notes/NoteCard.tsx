@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { aiVar } from '../../theme';
+import { ActionsMenu, type MenuAction } from '../ActionsMenu';
 import { Pill, TextButton } from '../parts';
 import type { DocumentNote, DocumentNoteAnswer, DocumentNotesState } from './api';
 import type { DocumentNoteWords } from './words';
@@ -24,8 +25,16 @@ export interface NoteCardProps {
 export function NoteCard({ note, number, state, selected, busy, words, when, onShow, onAnswer, onReword, onDone, onSend, onRemove }: NoteCardProps) {
   const [open, setOpen] = useState<'answer' | 'change' | 'remove' | null>(null);
   const { team, may_write: mayWrite, sent_to: to } = state;
-  const other = to ?? words.sent;
   const close = () => setOpen(null);
+  const closing = { label: note.done_at ? words.openAgain : words.markDone, onPick: () => onDone(note.done_at === null) };
+  // The team keeps the list, so what they may do is behind one kebab. For the person it was sent to, answering IS the page.
+  const actions: MenuAction[] = !team ? [] : [
+    ...(note.sent_at === null && to !== null ? [{ label: words.sendOne, onPick: onSend }] : []),
+    { label: words.answer, onPick: () => setOpen('answer') },
+    ...(note.sent_at === null ? [{ label: words.change, onPick: () => setOpen('change') }] : []),
+    closing,
+    { label: words.remove, onPick: () => setOpen('remove'), danger: true },
+  ];
 
   return (
     <li data-card={note.id} className={`rounded-2xl border bg-white p-3 text-sm ${selected ? 'ring-2 ring-blue-500' : ''}`} style={{ borderColor: aiVar('--ai-border') }}>
@@ -36,6 +45,7 @@ export function NoteCard({ note, number, state, selected, busy, words, when, onS
         </button>
         {team && <Status note={note} text={note.sent_at === null ? words.onlyTeam : to ? words.sentTo(to) : words.sent} />}
         {note.done_at && <Chip look="bg-emerald-100 text-emerald-900">{words.isDone}</Chip>}
+        {mayWrite && team && open === null && <span className="ml-auto"><ActionsMenu label={words.actions(number)} actions={actions} disabled={busy} /></span>}
       </div>
       {open === 'change'
         ? <Writing label={words.writeNote} first={note.text} busy={busy} save={words.save} cancel={words.cancel} onClose={close} onSave={async (t) => { if (await onReword(t)) close(); }} />
@@ -57,13 +67,10 @@ export function NoteCard({ note, number, state, selected, busy, words, when, onS
           <TextButton onClick={close}>{words.keep}</TextButton>
         </div>
       )}
-      {mayWrite && open === null && (
-        <div className="mt-1 flex flex-wrap items-center gap-x-3">
-          <TextButton disabled={busy} onClick={() => setOpen('answer')}>{words.answer}</TextButton>
-          <TextButton disabled={busy} onClick={() => onDone(note.done_at === null)}>{note.done_at ? words.openAgain : words.markDone}</TextButton>
-          {team && note.sent_at === null && <TextButton disabled={busy} onClick={() => setOpen('change')}>{words.change}</TextButton>}
-          {team && note.sent_at === null && to !== null && <TextButton disabled={busy} title={words.sentTo(other)} onClick={onSend}>{words.sendOne}</TextButton>}
-          {team && <TextButton disabled={busy} onClick={() => setOpen('remove')}>{words.remove}</TextButton>}
+      {mayWrite && !team && open === null && (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <Pill filled={note.done_at === null} disabled={busy} onClick={() => setOpen('answer')}>{words.answer}</Pill>
+          <Pill disabled={busy} onClick={closing.onPick}>{closing.label}</Pill>
         </div>
       )}
     </li>

@@ -55,6 +55,11 @@ function Notes({ file, name, api, onDownload, labels, onChanged, onError = ignor
   ), [api, onError]);
   useEffect(() => { void load(); }, [load]);
 
+  // Placed from the keyboard, a note lands mid-page, which a short window may not be showing. Sizing it moves nothing.
+  useEffect(() => {
+    box.current?.querySelector('[data-draft]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [draft?.page, draft?.x, draft?.y]);
+
   const act = async (what: () => Promise<DocumentNotesState>) => {
     setBusy(true);
     try {
