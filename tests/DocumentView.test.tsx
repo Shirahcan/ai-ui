@@ -65,6 +65,41 @@ describe('DocumentView', () => {
     expect(save).toHaveBeenCalledTimes(1);
   });
 
+  describe('a form only Adobe shows, with drawForms', () => {
+    const drawing = (form: () => Promise<PdfFile>) => {
+      const closed = vi.fn(async () => {});
+      const draw = vi.fn(async (_: unknown, box: HTMLElement) => {
+        box.innerHTML = '<div class="xfaLayer"><div class="xfaRich"><span>JavaScript has been disabled, the form requires JavaScript.</span></div><label>Family name<textarea required>OKORO</textarea></label><button>Validate</button><a href="https://www.canada.ca">Privacy</a></div>';
+      });
+      providePdfLibrary(async () => ({
+        open: () => ({ promise: Promise.resolve(pdf([WAIT], { IsXFAPresent: true })), destroy: closed }),
+        forms: { open: () => ({ promise: form(),destroy: vi.fn(async () => {}) }), draw },
+      }));
+      return closed;
+    };
+
+    it('shows its pages and answers, to look at and never to send', async () => {
+      const closed = drawing(() => Promise.resolve(pdf(['a', 'b'])));
+      const { container } = render(<DocumentView file={PDF()} name="imm5257.pdf" drawForms />);
+      const answer = (await screen.findAllByDisplayValue('OKORO'))[0] as HTMLTextAreaElement;
+      expect(answer.readOnly).toBe(true);
+      expect(answer.tabIndex).toBe(-1);
+      expect(screen.getByText('2 pages')).toBeTruthy();
+      expect(screen.getByRole('note').textContent).toMatch(/Do not send it/);
+      expect(container.querySelector('[data-page="1"]')!.textContent).toMatch(/Preview, not for filing/);
+      expect((container.querySelector('button.x, [data-form-sheet] button') as HTMLElement).style.visibility).toBe('hidden');
+      expect((container.querySelector('.xfaRich span') as HTMLElement).style.visibility).toBe('hidden');
+      expect(container.querySelector('canvas')).toBeNull();
+      expect(closed).toHaveBeenCalled();
+    });
+
+    it('one that will not draw is opened in Adobe, never called damaged', async () => {
+      drawing(() => Promise.reject(new Error('no pages')));
+      render(<DocumentView file={PDF()} name="imm5257.pdf" drawForms />);
+      expect(await screen.findByText(/Only Adobe Reader shows/)).toBeTruthy();
+    });
+  });
+
   it('a locked or damaged file says which', async () => {
     opens(Object.assign(new Error('x'), { name: 'PasswordException' }));
     render(<DocumentView file={PDF()} name="a.pdf" />);

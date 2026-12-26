@@ -23,6 +23,15 @@ export interface PdfFile {
 
 export interface PdfLibrary {
   open(bytes: ArrayBuffer): { promise: Promise<PdfFile>; destroy(): Promise<void> };
+  /** Opens and draws a form only Adobe Reader shows (dynamic XFA). Without it the viewer says to open it in Adobe. */
+  forms?: FormPages;
+}
+
+export interface FormPages {
+  /** As `open`, with the form's own pages in place of the one that says "Please wait". */
+  open(bytes: ArrayBuffer): { promise: Promise<PdfFile>; destroy(): Promise<void> };
+  /** Puts one page in `box` at its natural size. ⚠ Never run the form's scripts. */
+  draw(page: PdfPage, box: HTMLElement): Promise<void>;
 }
 
 let load: (() => Promise<PdfLibrary>) | null = null;

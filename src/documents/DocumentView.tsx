@@ -23,6 +23,11 @@ export interface DocumentViewProps {
   page?: number;
   /** Words to mark on that page. A scanned page has none to mark: its words are part of the picture. */
   mark?: string[];
+  /**
+   * Draw a government form that only Adobe Reader shows, with "Preview, not for filing" across it (1.227.0). Needs the
+   * library's `forms`; off, or without it, the viewer says to open the form in Adobe.
+   */
+  drawForms?: boolean;
   /** The language the viewer's own buttons speak. English, or what is around it. */
   locale?: DocumentLocale;
 }
@@ -57,10 +62,11 @@ export function DocumentView({ locale, ...props }: DocumentViewProps) {
   return <DocumentLocaleContext.Provider value={locale ?? around}><Viewer {...props} /></DocumentLocaleContext.Provider>;
 }
 
-function Viewer({ file, name, onDownload, over, page, mark, children }: Omit<DocumentViewProps, 'locale'>) {
+function Viewer({ file, name, onDownload, over, page, mark, drawForms, children }: Omit<DocumentViewProps, 'locale'>) {
   const { words } = useDocumentWords();
   const [known, setKnown] = useState<{ of: Blob; kind: Kind; text: string; url: string } | null>(null);
   const [cannot, setCannot] = useState<{ of: Blob; why: WhyNot } | null>(null);
+  const [form, setForm] = useState<Blob | null>(null);
   const [pages, setPages] = useState(0);
   const [zoom, setZoom] = useState(1);
 
@@ -100,6 +106,7 @@ function Viewer({ file, name, onDownload, over, page, mark, children }: Omit<Doc
           {onDownload && <Save onClick={onDownload} />}
         </div>
       </div>
+      {form === file && !why && <p role="note" className="m-0 shrink-0 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900">{words.formPreview}</p>}
       {/* The pages scroll here, both ways: the bar above stays in reach. */}
       <div tabIndex={0} role="region" aria-label={name} className="min-h-[240px] flex-1 overflow-auto rounded-2xl border border-slate-100 bg-slate-100 p-2 outline-none focus-visible:ring-2 sm:p-3">
         {why || now?.kind === 'other'
@@ -108,7 +115,7 @@ function Viewer({ file, name, onDownload, over, page, mark, children }: Omit<Doc
             ? <div role="status" aria-label={words.openingDocument} className="flex min-h-[320px] items-center justify-center text-slate-500"><Spinner /></div>
             : now.kind === 'pdf'
               ? library
-                ? <PdfPages bytes={file} name={name} library={library} zoom={zoom} over={over} open={page ? { page, words: mark ?? [] } : undefined} onPages={setPages} onCannot={refuse} />
+                ? <PdfPages bytes={file} name={name} library={library} zoom={zoom} over={over} open={page ? { page, words: mark ?? [] } : undefined} drawForms={drawForms} onPages={setPages} onForm={() => setForm(file)} onCannot={refuse} />
                 : <iframe src={now.url} title={name} className="h-full min-h-[60vh] w-full rounded-lg bg-white" />
               : now.kind === 'picture'
                 ? (

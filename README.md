@@ -555,6 +555,10 @@ providePdfLibrary(async () => {                     // once, at module scope; lo
 * The product serves PDF.js's `cmaps`, `standard_fonts` and `wasm` (scans in JPEG 2000 are blank without it).
 * Ask the server for an Office file as pages first (ai-client `ViewAsPdf`); one that arrives unconverted is offered as a
   download. So is a dynamic Adobe form, a locked file and a damaged one, each with its reason. HTML is never run.
+* `drawForms` (1.227) draws those Adobe-only forms (IRCC's IMM forms) with their answers, to look at only: "Preview, not
+  for filing" is always across the page, no script of the form runs, and barcodes are never there. The product's library
+  gives `forms: { open, draw }`: `open` is `getDocument({ ..., enableXfa: true })`, `draw(page, box)` is PDF.js's
+  `XfaLayer.render` of `page.getXfa()` at scale 1. A form that will not draw falls back to "open it in Adobe Reader".
 * Without a library a PDF falls back to the browser's own viewer.
 * `page={3} mark={['Queen Street']}` opens a PDF at that page with the words marked. A scan opens there, unmarked.
 

@@ -38,7 +38,7 @@ export { pageToolsApi } from './pages/api';
 export type { MadePdf, PageToolsApi, PageToolsHttp } from './pages/api';
 export type { PagesAsked } from './pages/arrange';
 export { providePdfLibrary } from './pdf';
-export type { PdfFile, PdfLibrary, PdfPage, PdfViewport } from './pdf';
+export type { FormPages, PdfFile, PdfLibrary, PdfPage, PdfViewport } from './pdf';
 export { DocumentSearch } from './search/DocumentSearch';
 export type { DocumentSearchProps } from './search/DocumentSearch';
 export { documentSearchApi } from './search/api';

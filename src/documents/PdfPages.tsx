@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { placesOf, type MarkedPlace } from './marks';
-import { needsAdobe, pageText, type PdfFile, type PdfLibrary, type PdfPage } from './pdf';
+import { FormSheet } from './FormSheet';
+import { needsAdobe, pageText, type FormPages, type PdfFile, type PdfLibrary, type PdfPage } from './pdf';
 import { Spinner } from './parts';
 import { bytesOf } from './saveFile';
 import { useDocumentWords } from './words';
@@ -22,19 +23,23 @@ interface PdfPagesProps {
   over?: (page: number) => ReactNode;
   /** Open at this page, counted from 1, with these words marked on it. */
   open?: { page: number; words: string[] };
+  /** Draw a form only Adobe Reader shows, where the library can ({@link PdfLibrary.forms}). */
+  drawForms?: boolean;
   onPages?: (count: number) => void;
+  /** It is such a form, and it is being drawn. */
+  onForm?: () => void;
   onCannot: (why: WhyNot, error?: unknown) => void;
 }
 
 /** Every page, drawn by us: the same on a phone, and whatever the browser is set to do with a PDF. */
-export function PdfPages({ bytes, name, library, zoom, sizes, over, open, onPages, onCannot }: PdfPagesProps) {
+export function PdfPages({ bytes, name, library, zoom, sizes, over, open, drawForms = false, onPages, onForm, onCannot }: PdfPagesProps) {
   const { words: said } = useDocumentWords();
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
-  const [file, setFile] = useState<{ of: Blob; pdf: PdfFile } | null>(null);
-  const say = useRef({ onPages, onCannot });
+  const [file, setFile] = useState<{ of: Blob; pdf: PdfFile; forms?: FormPages } | null>(null);
+  const say = useRef({ onPages, onForm, onCannot });
   useEffect(() => {
-    say.current = { onPages, onCannot };
+    say.current = { onPages, onForm, onCannot };
   });
 
   useEffect(() => {
@@ -61,7 +66,25 @@ export function PdfPages({ bytes, name, library, zoom, sizes, over, open, onPage
         const words = await pageText(first).catch(() => '');
         if (gone) return;
         if (await needsAdobe(pdf, words)) {
-          say.current.onCannot('adobe');
+          const forms = drawForms ? pdfjs.forms : undefined;
+          if (!forms) {
+            say.current.onCannot('adobe');
+            return;
+          }
+          const again = await bytesOf(bytes);   // the first opening took its bytes with it
+          if (gone) return;
+          void opening.destroy().catch(() => {});
+          opening = forms.open(again);
+          // A form that cannot be drawn is still a form: open it in Adobe, never "damaged".
+          const form = await opening.promise.catch(() => null);
+          if (gone) return;
+          if (!form) {
+            say.current.onCannot('adobe');
+            return;
+          }
+          setFile({ of: bytes, pdf: form, forms });
+          say.current.onPages?.(form.numPages);
+          say.current.onForm?.();
           return;
         }
         setFile({ of: bytes, pdf });
@@ -74,7 +97,7 @@ export function PdfPages({ bytes, name, library, zoom, sizes, over, open, onPage
       gone = true;
       void opening?.destroy().catch(() => {});
     };
-  }, [bytes, library]);
+  }, [bytes, library, drawForms]);
 
   const pdf = file?.of === bytes ? file.pdf : null;
   const found = useOpenedAt(pdf, open);
@@ -89,7 +112,7 @@ export function PdfPages({ bytes, name, library, zoom, sizes, over, open, onPage
   return (
     <div ref={box} className="w-full">
       {pdf && width > 0
-        ? Array.from({ length: pdf.numPages }, (_, i) => <Page key={i} pdf={pdf} number={i + 1} name={name} width={Math.floor(width * zoom)} size={sizes?.[i] ?? found?.sizes[i]} marks={found?.page === i + 1 ? found.marks : undefined} over={over?.(i)} />)
+        ? Array.from({ length: pdf.numPages }, (_, i) => <Page key={i} pdf={pdf} forms={file?.forms} number={i + 1} name={name} width={Math.floor(width * zoom)} size={sizes?.[i] ?? found?.sizes[i]} marks={found?.page === i + 1 ? found.marks : undefined} over={over?.(i)} />)
         : <div role="status" aria-label={said.openingDocument} className="flex min-h-[320px] items-center justify-center text-slate-500"><Spinner /></div>}
     </div>
   );
@@ -125,7 +148,7 @@ function useOpenedAt(pdf: PdfFile | null, open?: { page: number; words: string[]
 }
 
 /** One page, drawn when it comes near the screen: a 200 page file opens as fast as a letter. */
-function Page({ pdf, number, name, width, size, marks, over }: { pdf: PdfFile; number: number; name: string; width: number; size?: { width: number; height: number }; marks?: MarkedPlace[]; over?: ReactNode }) {
+function Page({ pdf, forms, number, name, width, size, marks, over }: { pdf: PdfFile; forms?: FormPages; number: number; name: string; width: number; size?: { width: number; height: number }; marks?: MarkedPlace[]; over?: ReactNode }) {
   const { words: said } = useDocumentWords();
   const holder = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -153,13 +176,14 @@ function Page({ pdf, number, name, width, size, marks, over }: { pdf: PdfFile; n
     void pdf.getPage(number).then(async (p) => {
       if (gone) return;
       setPage(p);
+      if (forms) return;   // its words are on the page itself, not in a picture
       const text = await pageText(p).catch(() => '');
       if (!gone) setWords(text);
     }, () => {});
     return () => {
       gone = true;
     };
-  }, [near, pdf, number]);
+  }, [near, pdf, forms, number]);
 
   const natural = page?.getViewport({ scale: 1 });
   const scale = natural ? width / natural.width : 1;
@@ -191,7 +215,9 @@ function Page({ pdf, number, name, width, size, marks, over }: { pdf: PdfFile; n
 
   return (
     <div ref={holder} data-page={number} className="relative mx-auto mb-3 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm last:mb-0" style={{ width, height }}>
-      <canvas ref={canvas} role="img" aria-label={said.pageOf(name, number, pdf.numPages)} className="block h-full w-full" />
+      {forms
+        ? <div role="group" aria-label={said.pageOf(name, number, pdf.numPages)}>{page && <FormSheet page={page} form={forms} scale={scale} />}</div>
+        : <canvas ref={canvas} role="img" aria-label={said.pageOf(name, number, pdf.numPages)} className="block h-full w-full" />}
       {marks?.map((m, i) => (
         <span key={i} data-marked aria-hidden="true" className="pointer-events-none absolute rounded-sm bg-yellow-300/50 outline outline-1 outline-yellow-600" style={{ left: `${m.left * 100}%`, top: `${m.top * 100}%`, width: `${m.width * 100}%`, height: `${m.height * 100}%`, mixBlendMode: 'multiply' }} />
       ))}
