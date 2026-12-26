@@ -87,6 +87,25 @@ export function forgetUploadCheck(fileName: string): void {
   if (all().some((c) => c.name === fileName)) set(all().filter((c) => c.name !== fileName));
 }
 
+/**
+ * Who is signed in on this tab (1.225). A tab outlives a person: a shared computer, an account switch. What was said to the
+ * one before is not said to the next. Nobody (null) changes nothing: an upload before an account exists stays with whoever
+ * sent it once they have one.
+ */
+export function uploadChecksBelongTo(person: string | null | undefined): void {
+  if (!person || typeof window === 'undefined') return;
+  try {
+    const before = window.sessionStorage.getItem(`${KEPT}.person`);
+    if (before === person) return;
+    window.sessionStorage.setItem(`${KEPT}.person`, person);
+    if (before === null) return;
+  } catch {
+    // A browser that keeps nothing cannot say who was here before: an account switch reloads the page there anyway.
+    return;
+  }
+  if (all().length > 0) set([]);
+}
+
 const waiting = (c: UploadCheck) => (c.quality === undefined || c.quality?.status === 'checking') && Date.now() - c.at < GIVE_UP_AFTER;
 
 /** Every check of this tab. */

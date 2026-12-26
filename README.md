@@ -656,7 +656,8 @@ beside an upload: hard to read, on which page, and why. ⚠ It advises. Never ma
 // where every request goes through (an axios response interceptor, say)
 receiveUploadChecks(response.headers[UPLOAD_CHECKS_HEADER], filesIn(response.config.data));
 // once, at the root
-<UploadCheckNotes read={(passes) => post('ai/upload-checks', { passes }).then((r) => r.data.data.notes)} />
+// `person` (1.225): who is signed in; when that becomes somebody else on the same tab, what was said to the one before goes
+<UploadCheckNotes person={user?.id} read={(passes) => post('ai/upload-checks', { passes }).then((r) => r.data.data.notes)} />
 // and beside a file, where there is room for it; the corner then stays quiet about that one
 <UploadCheckNote fileName={file.name} onSendAgain={() => picker.click()} />
 // when a file is replaced or removed (1.223), or the corner goes on about the one that is gone

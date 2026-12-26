@@ -104,6 +104,28 @@ describe('UploadCheckNotes', () => {
     expect(screen.queryByRole('note')).toBeNull();
   });
 
+  it('asks a reviewer for nothing, even in the tab the file was sent from', async () => {
+    const read = vi.fn().mockResolvedValue({ a: blurred });
+    render(<><UploadCheckNote fileName="letter.jpg" quality={blurred} documentId="d9" reviewer /><UploadCheckNotes read={read} /></>);
+    act(() => receiveUploadChecks('a', [file('letter.jpg')]));
+    await wait(3100);
+    expect(screen.getByText('This is hard to read.')).toBeTruthy();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('says nothing to the next person on the same tab, and keeps what was sent before an account existed', async () => {
+    window.sessionStorage.clear();
+    const read = vi.fn().mockResolvedValue({ a: blurred });
+    const { rerender } = render(<UploadCheckNotes read={read} person={null} />);
+    act(() => receiveUploadChecks('a', [file('passport.jpg')]));
+    await wait(3100);
+    rerender(<UploadCheckNotes read={read} person="noa" />);
+    expect(screen.getByText('“passport.jpg” will be hard to read')).toBeTruthy();
+    rerender(<UploadCheckNotes read={read} person={null} />);
+    rerender(<UploadCheckNotes read={read} person="rui" />);
+    expect(screen.queryByRole('region')).toBeNull();
+  });
+
   it('gives up on one that is never answered', async () => {
     const read = vi.fn().mockRejectedValue(new Error('offline'));
     render(<UploadCheckNotes read={read} />);

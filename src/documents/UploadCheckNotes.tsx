@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { DocumentQualityNote, type DocumentQuality } from './DocumentQualityNote';
-import { dropUploadCheck, isSpokenFor, useAskingUploadChecks, useUploadCheckOf, useUploadChecks, type ReadUploadChecks } from './uploadChecks';
+import { dropUploadCheck, isSpokenFor, uploadChecksBelongTo, useAskingUploadChecks, useUploadCheckOf, useUploadChecks, type ReadUploadChecks } from './uploadChecks';
 
 const LEFT = 'ai-ui.upload-checks.left';
 
@@ -34,7 +34,7 @@ export function UploadCheckNote({ documentId, ...props }: UploadCheckNoteProps) 
 }
 
 function NoteOnOne({ fileName, onSendAgain, quality, documentId, reviewer = false }: UploadCheckNoteProps) {
-  const check = useUploadCheckOf(fileName);
+  const check = useUploadCheckOf(reviewer && !quality ? null : fileName);
   const [left, setLeft] = useState(() => !!documentId && leftAsTheyAre().includes(documentId));
   const leave = () => {
     if (check) dropUploadCheck(check.pass);
@@ -46,14 +46,17 @@ function NoteOnOne({ fileName, onSendAgain, quality, documentId, reviewer = fals
       // A browser that keeps nothing says it again next time.
     }
   };
-  if (check) return <DocumentQualityNote key={check.pass} quality={check.quality} onSendAgain={onSendAgain} onKeep={leave} />;
+  // ⚠ First: whoever sent it may have done so from this very tab, and a reviewer is never asked for a clearer copy.
   if (reviewer) return <DocumentQualityNote quality={quality} reviewer />;
+  if (check) return <DocumentQualityNote key={check.pass} quality={check.quality} onSendAgain={onSendAgain} onKeep={leave} />;
   return left ? null : <DocumentQualityNote quality={quality} onSendAgain={onSendAgain} onKeep={leave} />;
 }
 
 export interface UploadCheckNotesProps {
   /** ⚠ Keep it the same function between renders. */
   read: ReadUploadChecks;
+  /** Who is signed in (their id): when it becomes somebody else, what was said to the one before goes (1.225). */
+  person?: string | null;
   className?: string;
 }
 
@@ -61,7 +64,8 @@ export interface UploadCheckNotesProps {
  * Mount it ONCE, at the root of the product. It asks about every upload, and says what is wrong with one in the bottom left
  * corner (the assistant is in the other) when no `UploadCheckNote` stands beside that file. Nothing wrong: nothing drawn.
  */
-export function UploadCheckNotes({ read, className = '' }: UploadCheckNotesProps) {
+export function UploadCheckNotes({ read, person, className = '' }: UploadCheckNotesProps) {
+  useEffect(() => uploadChecksBelongTo(person), [person]);
   useAskingUploadChecks(read);
   const said = useUploadChecks().filter((c) => c.quality?.status === 'ready' && c.quality.verdict && !isSpokenFor(c.name));
   if (said.length === 0) return null;
