@@ -53,6 +53,30 @@ describe('one letter for many people', () => {
     expect(screen.getByText('No email address yet, Cook')).toBeTruthy();
   });
 
+  it('ticks at once, counts on the tick before it, and takes a refused one back (1.223.2)', async () => {
+    const { api } = server(draft({ people: [] }));
+    const answers: ((ok: boolean) => void)[] = [];
+    const two = draft({ people: [person(), person({ id: 'p2', ref: 'w:2', name: 'Bo Li' })] });
+    api.keep.mockImplementation(() => new Promise((done, no) => { answers.push((ok) => (ok ? done(two) : no(new Error('Not that.')))); }));
+    render(<Page api={api} step="people" />);
+    const box = (name: RegExp) => screen.getByRole('checkbox', { name }) as HTMLInputElement;
+    await screen.findByText('0 chosen');
+    fireEvent.click(box(/Ana Lima/));
+    expect(box(/Ana Lima/).checked).toBe(true);
+    fireEvent.click(box(/Bo Li/));
+    expect(box(/Everybody/).checked).toBe(true);
+    await waitFor(() => expect(answers).toHaveLength(1));
+    await act(async () => { answers[0]!(true); });
+    await waitFor(() => expect(api.keep).toHaveBeenLastCalledWith('l1', { choose: ['w:1', 'w:2'] }));
+    await act(async () => { answers[1]!(true); });
+    fireEvent.click(box(/Bo Li/));
+    expect(box(/Bo Li/).checked).toBe(false);
+    await waitFor(() => expect(answers).toHaveLength(3));
+    await act(async () => { answers[2]!(false); });
+    expect(box(/Bo Li/).checked).toBe(true);
+    expect(screen.getByRole('alert').textContent).toBe('Not that.');
+  });
+
   it('asks before a spreadsheet takes the place of the people chosen, and polls while it is read', async () => {
     const { api, set } = server(draft());
     vi.useFakeTimers({ shouldAdvanceTime: true });
