@@ -35,6 +35,8 @@ export type { MadePdf, PageToolsApi, PageToolsHttp } from './pages/api';
 export type { PagesAsked } from './pages/arrange';
 export { providePdfLibrary } from './pdf';
 export type { PdfFile, PdfLibrary, PdfPage, PdfViewport } from './pdf';
+export { SameFileNote } from './SameFileNote';
+export type { SameFileNoteProps, SameFilePlace } from './SameFileNote';
 export { saveFile } from './saveFile';
 export { TranslatedDocument } from './TranslatedDocument';
 export type { TranslatedDocumentProps } from './TranslatedDocument';

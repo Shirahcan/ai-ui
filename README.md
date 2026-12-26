@@ -636,6 +636,18 @@ Over ai-client's `Laravel\TranslationPacks` (1.127). Our translation is only a d
 `<DocumentQualityNote quality={notes[ref]} onSendAgain={...} />` draws what ai-client's `DocumentQualities::notes()` says
 beside an upload: hard to read, on which page, and why. ⚠ It advises. Never make somebody answer it to go on.
 
+## The same file sent twice: `SameFileNote`, in `@shirahcan/ai-ui/documents` (1.210)
+
+One quiet line under a file: "The same file is also under “Bank statement”." It never blocks. Pairs with ai-client's
+`DocumentFingerprints` (1.125), which finds the twins; the product names them, and only those the reader may open.
+
+```tsx
+<SameFileNote places={[{ label: 'Bank statement' }, { label: 'Proof of funds', list: 'Documents for Sam' }]} />
+```
+
+* `here: true` for a twin in the same place ("This file is here more than once"). No places: nothing is drawn.
+* `fileName` names the file, where the note is not right under it. `labels` replaces any sentence with your own.
+
 ## Any document, filled in and signed: `@shirahcan/ai-ui/fillable` (1.190)
 
 Headless: behaviour, rules and accessibility; the product draws everything. Pairs with ai-client's `Laravel\Fillable`
