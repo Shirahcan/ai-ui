@@ -512,6 +512,19 @@ const api = useMemo(() => translatedDocumentApi(paths, requests), [doc.id]);   /
 * `translatedDocumentApi({ translation, original }, { json, file }, mayReword)` (1.199) is the api for a product that
   mounts ai-client's `TranslatedViewRoutes`: bring only how it calls its own server.
 
+### What was read out of a document (1.201.0)
+
+```tsx
+import { DocumentFacts, documentFactsApi } from '@shirahcan/ai-ui/documents';
+
+const api = useMemo(() => documentFactsApi(`/documents/${id}/facts`, { json }), [id]);   // ai-client's DocumentFactRoutes
+<DocumentFacts api={api} labels={{ expiry_date: 'Valid until' }} onShowPage={goTo} onChanged={refresh} onError={reportError} />
+```
+
+* Each fact with its page and the words it came from. The ones to hold against the document come first, marked "Check this".
+* One press says it is right; a person can also give the right value, or say the document has none. Opening it runs no AI.
+* A fact that was not found says so. English and French, like the rest of the viewer.
+
 ## Look at any file: `DocumentView`, in `@shirahcan/ai-ui/documents` (1.196)
 
 ⚠ Never hand a PDF to a browser tab or an iframe as a "preview": a browser set to download PDFs, or with no PDF viewer
@@ -553,6 +566,24 @@ const api = useMemo(() => comparisonApi('/ai/compare', id, requests), [id]);   /
 * ⚠ "Nothing changed" is only said when every page of both was read. Pages nobody could read are named.
 * English and French; every word is in `COMPARE_LABELS`, to be said your own way. Needs `providePdfLibrary`; without it only the list is shown.
 * `PdfPages` now takes `over(page)`, drawn on top of a page: place it in percentages and any zoom lines up.
+
+## Put pages together: `PageTools`, in `@shirahcan/ai-ui/documents`
+
+Bring PDFs and photos, see every page, then join, split, reorder, turn, leave out or make smaller. A photo of a paper is
+cut to the paper and straightened on the way in. The whole screen, its keyboard and its phone layout are here.
+
+```tsx
+// Laravel: PageToolRoutes::mount() inside your signed-in group (ai-client 1.116). `post` and `get` answer the `data`.
+const api = pageToolsApi({ post, get, blob }, 'v1/ai/page-tools');
+<PageTools api={api} sizes={[{ label: 'Up to 4 MB', bytes: 4 * 1024 * 1024 }]} actionsFor={(made) => <AddToCase made={made} />} onError={report} />
+```
+
+* Needs `providePdfLibrary` (above). `onError` is for your log or assistant: the screen has already told the person.
+* `made.run` and `made.output` let your own server take the file: `documents()->pagesFile($run, $output)`.
+* ⚠ Nothing somebody brought is changed, and a photo can always be used as it is.
+
+`<DocumentQualityNote quality={notes[ref]} onSendAgain={...} />` draws what ai-client's `DocumentQualities::notes()` says
+beside an upload: hard to read, on which page, and why. ⚠ It advises. Never make somebody answer it to go on.
 
 ## Any document, filled in and signed: `@shirahcan/ai-ui/fillable` (1.190)
 
