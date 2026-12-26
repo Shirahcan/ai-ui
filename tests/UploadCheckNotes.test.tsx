@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { dropUploadCheck, filesIn, receiveUploadChecks, UploadCheckNote, UploadCheckNotes, type DocumentQuality } from '../src/documents';
+import { dropUploadCheck, filesIn, forgetUploadCheck, receiveUploadChecks, UploadCheckNote, UploadCheckNotes, type DocumentQuality } from '../src/documents';
 
 const blurred: DocumentQuality = { status: 'ready', verdict: 'poor', problems: ['blurry'], pages: [{ page: 1, problems: ['blurry'] }] };
 const checking: DocumentQuality = { status: 'checking', verdict: null, problems: [], pages: [] };
@@ -65,6 +65,19 @@ describe('UploadCheckNotes', () => {
     await wait(3100);
     expect(screen.queryByText(/two\.jpg/)).toBeNull();
     expect(screen.getByText('“one.jpg” will be hard to read')).toBeTruthy();
+  });
+
+  it('says nothing more about a file that another one replaced', async () => {
+    const read = vi.fn(async (passes: string[]) => Object.fromEntries(passes.map((p) => [p, p === 'b' ? null : blurred])));
+    const { rerender } = render(<><UploadCheckNote fileName="blurred.jpg" /><UploadCheckNotes read={read} /></>);
+    act(() => receiveUploadChecks('a', [file('blurred.jpg')]));
+    await wait(3100);
+    act(() => forgetUploadCheck('blurred.jpg'));
+    act(() => receiveUploadChecks('b', [file('clear.jpg')]));
+    rerender(<><UploadCheckNote fileName="clear.jpg" /><UploadCheckNotes read={read} /></>);
+    await wait(3100);
+    expect(screen.queryByText(/hard to read/)).toBeNull();
+    expect(screen.queryByRole('region')).toBeNull();
   });
 
   it('gives up on one that is never answered', async () => {

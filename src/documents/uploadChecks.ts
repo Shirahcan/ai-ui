@@ -82,6 +82,11 @@ export function dropUploadCheck(pass: string): void {
   set(all().filter((c) => c.pass !== pass));
 }
 
+/** When a file is replaced or removed: nothing more is said about it, beside it or in the corner. By the name it was sent under. */
+export function forgetUploadCheck(fileName: string): void {
+  if (all().some((c) => c.name === fileName)) set(all().filter((c) => c.name !== fileName));
+}
+
 const waiting = (c: UploadCheck) => (c.quality === undefined || c.quality?.status === 'checking') && Date.now() - c.at < GIVE_UP_AFTER;
 
 /** Every check of this tab. */

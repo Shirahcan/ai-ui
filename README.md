@@ -659,6 +659,8 @@ receiveUploadChecks(response.headers[UPLOAD_CHECKS_HEADER], filesIn(response.con
 <UploadCheckNotes read={(passes) => post('ai/upload-checks', { passes }).then((r) => r.data.data.notes)} />
 // and beside a file, where there is room for it; the corner then stays quiet about that one
 <UploadCheckNote fileName={file.name} onSendAgain={() => picker.click()} />
+// when a file is replaced or removed (1.223), or the corner goes on about the one that is gone
+forgetUploadCheck(file.name);
 ```
 
 ## The same file sent twice: `SameFileNote`, in `@shirahcan/ai-ui/documents` (1.210)

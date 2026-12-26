@@ -20,7 +20,7 @@ export { DocumentQualityNote, qualityLines } from './DocumentQualityNote';
 export type { DocumentQuality } from './DocumentQualityNote';
 export { UploadCheckNote, UploadCheckNotes } from './UploadCheckNotes';
 export type { UploadCheckNotesProps } from './UploadCheckNotes';
-export { dropUploadCheck, filesIn, receiveUploadChecks, UPLOAD_CHECKS_HEADER, useUploadChecks } from './uploadChecks';
+export { dropUploadCheck, filesIn, forgetUploadCheck, receiveUploadChecks, UPLOAD_CHECKS_HEADER, useUploadChecks } from './uploadChecks';
 export type { ReadUploadChecks, UploadCheck } from './uploadChecks';
 export { PageTools } from './pages/PageTools';
 export type { PageToolsProps } from './pages/PageTools';
