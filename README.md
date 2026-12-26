@@ -529,6 +529,21 @@ providePdfLibrary(async () => {                     // once, at module scope; lo
   download. So is a dynamic Adobe form, a locked file and a damaged one, each with its reason. HTML is never run.
 * Without a library a PDF falls back to the browser's own viewer.
 
+## What changed between two versions: `CompareView`, in `@shirahcan/ai-ui/documents` (1.198)
+
+Pairs with ai-client's `Laravel\Documents\Comparisons` (1.115), whose answers your routes pass through unchanged.
+
+```tsx
+const api = useMemo(() => ({ state: () => get(id), file: (side) => getFile(id, side) }), [id]);   // keep its identity
+<CompareView api={api} onError={report} labels={{ before: 'What you sent', after: 'What came back' }} />
+```
+
+* Side by side with every change marked where there is room (860px); a list on a phone, with "Show on the page".
+* Polls until it is ready. A dropped answer is asked again; a refusal is said, with "Try again".
+* ⚠ "Nothing changed" is only said when every page of both was read. Pages nobody could read are named.
+* Every word is in `COMPARE_LABELS`, to be said your own way. Needs `providePdfLibrary`; without it only the list is shown.
+* `PdfPages` now takes `over(page)`, drawn on top of a page: place it in percentages and any zoom lines up.
+
 ## Any document, filled in and signed: `@shirahcan/ai-ui/fillable` (1.190)
 
 Headless: behaviour, rules and accessibility; the product draws everything. Pairs with ai-client's `Laravel\Fillable`

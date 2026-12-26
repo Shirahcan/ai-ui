@@ -1,0 +1,134 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CompareView, providePdfLibrary, type CompareApi, type CompareChange, type CompareState, type Comparison } from '../src/documents';
+import { pageList, wordsThatDiffer } from '../src/documents/compare';
+import { COMPARE_POLL_MS } from '../src/documents/useComparison';
+
+const size = { width: 600, height: 800 };
+const change = (over: Partial<CompareChange> = {}): CompareChange => ({
+  id: 'c1', kind: 'changed', moved: false, scan: false, page_before: 0, page_after: 1, says: 'Refunds now take 40 days.',
+  before: 'refunds within 14 days', after: 'refunds within 40 days',
+  rects_before: [{ page: 0, rect: [60, 80, 120, 96] }], rects_after: [{ page: 1, rect: [60, 400, 120, 416] }], ...over,
+});
+const found = (over: Partial<Comparison> = {}): Comparison => ({
+  summary: null, same: false, changes: [change()], left_out: 0, renumbered: [], unread: { before: [], after: [] },
+  pictures: { before: [], after: [] }, pages: { before: [size], after: [size, size] }, ...over,
+});
+const ready = (comparison: Comparison): CompareState => ({
+  id: 'x', status: 'ready', step: 4, steps: 4, error: null, names: { before: 'sent.docx', after: 'back.pdf' }, comparison,
+});
+const working = (step: number, steps: number): CompareState => ({ ...ready(found()), status: 'working', step, steps, comparison: null });
+const api = (state: CompareApi['state']): CompareApi => ({ state, file: vi.fn(async () => new Blob(['%PDF-'], { type: 'application/pdf' })) });
+
+const withPages = (width: number) => {
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', { value: width, configurable: true });
+  const page = { getViewport: ({ scale }: { scale: number }) => ({ width: 600 * scale, height: 800 * scale }),
+    render: () => ({ promise: Promise.resolve(), cancel: () => {} }), getTextContent: async () => ({ items: [{ str: 'words' }] }) };
+  providePdfLibrary(async () => ({ open: () => ({ promise: Promise.resolve({ numPages: 2, getPage: async () => page, getMetadata: async () => ({}) }), destroy: async () => {} }) }));
+};
+
+beforeEach(() => {
+  HTMLCanvasElement.prototype.getContext = vi.fn(() => null) as never;
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  providePdfLibrary(null);
+  delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+});
+
+describe('CompareView', () => {
+  it('says how far it is, then what changed, with the words that differ marked', async () => {
+    vi.useFakeTimers();
+    const state = vi.fn<CompareApi['state']>().mockResolvedValueOnce(working(1, 4)).mockRejectedValueOnce(new Error('offline')).mockResolvedValue(ready(found({ summary: 'Refunds take longer.' })));
+    const { container } = render(<CompareView api={api(state)} />);
+    await act(async () => {});
+    expect(screen.getByRole('status').textContent).toContain('Step 2 of 4');
+    await act(async () => { await vi.advanceTimersByTimeAsync(COMPARE_POLL_MS); });
+    expect(screen.getByText('Comparing the two versions')).toBeTruthy();   // one dropped answer is not the end
+    await act(async () => { await vi.advanceTimersByTimeAsync(COMPARE_POLL_MS); });
+    expect(screen.getByRole('heading', { name: '1 change' })).toBeTruthy();
+    expect(screen.getByText('Refunds take longer.')).toBeTruthy();
+    expect(screen.getByText('Refunds now take 40 days.')).toBeTruthy();
+    expect([container.querySelector('del')?.textContent?.trim(), container.querySelector('ins')?.textContent?.trim()]).toEqual(['14', '40']);
+    expect(screen.getByText('page 1, now page 2')).toBeTruthy();
+    expect(screen.getByText(/written by AI/)).toBeTruthy();
+    await act(async () => { await vi.advanceTimersByTimeAsync(COMPARE_POLL_MS * 5); });
+    expect(state).toHaveBeenCalledTimes(3);
+  });
+
+  it('only says nothing changed when every page was read', async () => {
+    const { rerender } = render(<CompareView api={api(async () => ready(found({ same: true, changes: [] })))} />);
+    expect(await screen.findByRole('heading', { name: 'Nothing changed' })).toBeTruthy();
+    rerender(<CompareView api={api(async () => ready(found({ changes: [], unread: { before: [], after: [1, 4] } })))} />);
+    expect(await screen.findByRole('heading', { name: 'No changes found in the pages that could be read' })).toBeTruthy();
+    expect(screen.getByText('Later version: pages 2 and 5 could not be read. Check them yourself.')).toBeTruthy();
+    expect(screen.queryByText('Nothing changed')).toBeNull();
+    rerender(<CompareView api={api(async () => ready(found({ changes: [], renumbered: [{ words_before: '4.', words_after: '5.' }, { words_before: '5.', words_after: '6.' }] })))} />);
+    expect(await screen.findByRole('heading', { name: 'Only clause numbers changed' })).toBeTruthy();
+    expect(screen.getByText('Clause numbers shifted, for example 4 is now 5, and 1 more.')).toBeTruthy();
+  });
+
+  it('puts the two side by side, marks every change, and steps through them', async () => {
+    withPages(1200);
+    const two = change({ id: 'c2', kind: 'added', says: null, before: '', after: 'No refund after day 40.', page_before: null, near: 0, rects_before: [], rects_after: [{ page: 1, rect: [60, 500, 300, 516] }] });
+    const { container } = render(<CompareView api={api(async () => ready(found({ changes: [change(), two] })))} />);
+    const later = await screen.findByRole('region', { name: 'Later version: back.pdf', hidden: false }).catch(() => screen.getAllByLabelText('Later version: back.pdf')[0]!);
+    expect(screen.getAllByLabelText('Earlier version: sent.docx').length).toBeGreaterThan(0);
+    await waitFor(() => expect(later.querySelectorAll('[data-page="2"] button').length).toBe(2));
+    const mark = container.querySelector('[data-page="1"] button') as HTMLElement;
+    expect([mark.style.left, mark.style.top, mark.style.width, mark.style.height]).toEqual(['10%', '10%', '10%', '2%']);
+    expect(screen.getByText('1 of 2')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Previous change' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Next change' }));
+    expect(screen.getByText('2 of 2')).toBeTruthy();
+    expect(within(screen.getByRole('status')).getByText('No refund after day 40.')).toBeTruthy();
+    fireEvent.click(mark);
+    expect(screen.getByText('1 of 2')).toBeTruthy();
+  });
+
+  it('opens as a list on a phone, and shows one version at a time', async () => {
+    withPages(360);
+    const gone = change({ id: 'c2', kind: 'removed', says: null, after: '', before: 'You may cancel.', page_after: null, rects_after: [] });
+    render(<CompareView api={api(async () => ready(found({ changes: [change(), gone] })))} />);
+    expect((await screen.findAllByRole('listitem')).length).toBe(2);
+    expect(screen.queryByLabelText('Later version: back.pdf')).toBeNull();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Show on the page' })[1]!);
+    expect(screen.getByText('2 of 2')).toBeTruthy();
+    expect(screen.queryAllByLabelText('Later version: back.pdf')).toHaveLength(0);   // it only stands in the earlier one
+    expect(screen.getAllByLabelText('Earlier version: sent.docx').length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Later version' }));
+    expect(screen.getAllByLabelText('Later version: back.pdf').length).toBeGreaterThan(0);
+  });
+
+  it('a failed or lost comparison says why', async () => {
+    const onError = vi.fn();
+    const { rerender } = render(<CompareView api={api(async () => ({ ...working(0, 0), status: 'failed', error: 'The later version: The document is locked with a password.' }))} />);
+    expect((await screen.findByRole('alert')).textContent).toContain('locked with a password');
+    const state = vi.fn().mockRejectedValueOnce(Object.assign(new Error('This comparison is no longer kept.'), { status: 404 })).mockResolvedValue(ready(found()));
+    rerender(<CompareView api={api(state)} onError={onError} />);
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('no longer kept'));
+    expect(onError).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('heading', { name: '1 change' })).toBeTruthy();
+  });
+
+  it('takes the words of the product', async () => {
+    render(<CompareView api={api(async () => ready(found()))} labels={{ before: 'What you sent', after: 'What came back' }} />);
+    expect(await screen.findByText('What came back')).toBeTruthy();
+  });
+});
+
+describe('the words that differ', () => {
+  it('marks only those, and leaves every other character as it was', () => {
+    const { before, after } = wordsThatDiffer('The fee, "$2,500", is due.\nNo refund.', 'The fee “$3,500” is due now.\nNo refund.');
+    expect(before.map((p) => p.text).join('')).toBe('The fee, "$2,500", is due.\nNo refund.');
+    expect(after.map((p) => p.text).join('')).toBe('The fee “$3,500” is due now.\nNo refund.');
+    expect(before.filter((p) => p.differs).map((p) => p.text.trim())).toEqual(['"$2,500",']);
+    expect(after.filter((p) => p.differs).map((p) => p.text.trim())).toEqual(['“$3,500”', 'now.']);
+  });
+
+  it('pages are counted as a person counts them', () => {
+    expect([pageList([]), pageList([1]), pageList([1, 4]), pageList([1, 2, 4])]).toEqual(['', '2', '2 and 5', '2, 3 and 5']);
+  });
+});

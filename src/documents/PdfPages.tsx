@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { needsAdobe, pageText, type PdfFile, type PdfLibrary, type PdfPage } from './pdf';
 import { Spinner } from './parts';
 import { bytesOf } from './saveFile';
@@ -14,12 +14,16 @@ interface PdfPagesProps {
   library: () => Promise<PdfLibrary>;
   /** 1 is the width of the box. */
   zoom: number;
+  /** Each page's size in points, when the caller knows them: then a page far down stands where it will stay. */
+  sizes?: { width: number; height: number }[];
+  /** Drawn over a page (counted from 0) once it is there. Place it in percentages, and any zoom lines up. */
+  over?: (page: number) => ReactNode;
   onPages?: (count: number) => void;
   onCannot: (why: WhyNot, error?: unknown) => void;
 }
 
 /** Every page, drawn by us: the same on a phone, and whatever the browser is set to do with a PDF. */
-export function PdfPages({ bytes, name, library, zoom, onPages, onCannot }: PdfPagesProps) {
+export function PdfPages({ bytes, name, library, zoom, sizes, over, onPages, onCannot }: PdfPagesProps) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [file, setFile] = useState<{ of: Blob; pdf: PdfFile } | null>(null);
@@ -71,14 +75,14 @@ export function PdfPages({ bytes, name, library, zoom, onPages, onCannot }: PdfP
   return (
     <div ref={box} className="w-full">
       {pdf && width > 0
-        ? Array.from({ length: pdf.numPages }, (_, i) => <Page key={i} pdf={pdf} number={i + 1} name={name} width={Math.floor(width * zoom)} />)
+        ? Array.from({ length: pdf.numPages }, (_, i) => <Page key={i} pdf={pdf} number={i + 1} name={name} width={Math.floor(width * zoom)} size={sizes?.[i]} over={over?.(i)} />)
         : <div role="status" aria-label="Opening the document" className="flex min-h-[320px] items-center justify-center text-slate-500"><Spinner /></div>}
     </div>
   );
 }
 
 /** One page, drawn when it comes near the screen: a 200 page file opens as fast as a letter. */
-function Page({ pdf, number, name, width }: { pdf: PdfFile; number: number; name: string; width: number }) {
+function Page({ pdf, number, name, width, size, over }: { pdf: PdfFile; number: number; name: string; width: number; size?: { width: number; height: number }; over?: ReactNode }) {
   const holder = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [near, setNear] = useState(number === 1);
@@ -116,7 +120,7 @@ function Page({ pdf, number, name, width }: { pdf: PdfFile; number: number; name
   const natural = page?.getViewport({ scale: 1 });
   const scale = natural ? width / natural.width : 1;
   // A letter page until this one is known, so the scroll bar barely moves.
-  const height = natural ? Math.round(natural.height * scale) : Math.round(width * 1.294);
+  const height = natural ? Math.round(natural.height * scale) : Math.round(width * (size ? size.height / size.width : 1.294));
 
   useEffect(() => {
     const el = canvas.current;
@@ -144,6 +148,7 @@ function Page({ pdf, number, name, width }: { pdf: PdfFile; number: number; name
   return (
     <div ref={holder} data-page={number} className="relative mx-auto mb-3 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm last:mb-0" style={{ width, height }}>
       <canvas ref={canvas} role="img" aria-label={`${name}, page ${number} of ${pdf.numPages}`} className="block h-full w-full" />
+      {page && over}
       {words !== '' && <p className="sr-only">{words}</p>}
     </div>
   );

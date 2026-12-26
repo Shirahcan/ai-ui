@@ -3,6 +3,11 @@
  * first). Pairs with ai-client's `TranslatedViews`. Its own entry, so a page that shows a document does not load the
  * assistant.
  */
+export { CompareView } from './CompareView';
+export type { CompareViewProps } from './CompareView';
+export { COMPARE_LABELS } from './compareParts';
+export type { CompareLabels } from './compareParts';
+export type { CompareApi, CompareChange, ComparePlace, CompareSide, CompareState, Comparison } from './compare';
 export { DocumentView } from './DocumentView';
 export type { DocumentViewProps } from './DocumentView';
 export { providePdfLibrary } from './pdf';
