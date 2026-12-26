@@ -40,21 +40,39 @@ export function qualityLines({ problems, pages }: Pick<DocumentQuality, 'problem
   });
 }
 
+export interface DocumentQualityNoteProps {
+  quality: DocumentQuality | null | undefined;
+  onSendAgain?: () => void;
+  onKeep?: () => void;
+  /** Named when there are several files beside each other. */
+  fileName?: string;
+  /** For somebody reading what another person sent (1.206): what is wrong with it, and nothing asked of them. */
+  reviewer?: boolean;
+}
+
 /**
  * Beside an upload that may be hard to read, while the paper is still in the person's hand (1.202). ⚠ It advises and never
  * stops anything: what they sent is sent, and "Keep it" is as good an answer as sending it again.
  */
-export function DocumentQualityNote({ quality, onSendAgain, onKeep }: { quality: DocumentQuality | null | undefined; onSendAgain?: () => void; onKeep?: () => void }) {
+export function DocumentQualityNote({ quality, onSendAgain, onKeep, fileName, reviewer = false }: DocumentQualityNoteProps) {
   const [kept, setKept] = useState(false);
   if (!quality || kept) return null;
   if (quality.status === 'checking') {
-    return <p role="status" className="m-0 flex items-center gap-2 text-xs text-slate-600"><Spinner />Checking that it can be read</p>;
+    return reviewer ? null : <p role="status" className="m-0 flex items-center gap-2 text-xs text-slate-600"><Spinner />Checking that it can be read</p>;
   }
   const lines = qualityLines(quality);
   if (!quality.verdict || lines.length === 0) return null;
+  const it = fileName ? `“${fileName}”` : 'This';
+  if (reviewer) {
+    return (
+      <p role="note" className="m-0 text-xs text-amber-900">
+        <span className="font-semibold">{it} {quality.verdict === 'poor' ? 'is hard to read.' : 'may be hard to read.'}</span> {lines.join(' ')}
+      </p>
+    );
+  }
   return (
     <Note tone="warn" role="note">
-      <p className="m-0 font-semibold">{quality.verdict === 'poor' ? 'This will be hard to read' : 'Have a quick look at this one'}</p>
+      <p className="m-0 font-semibold">{quality.verdict === 'poor' ? `${it} will be hard to read` : fileName ? `Have a quick look at ${it}` : 'Have a quick look at this one'}</p>
       {lines.map((line) => <p key={line} className="m-0">{line}</p>)}
       <p className="m-0 mt-1 text-amber-900/80">It has been received. A clearer copy now can save you being asked for one later.</p>
       <div className="mt-2 flex flex-wrap items-center gap-3">

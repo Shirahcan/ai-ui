@@ -171,5 +171,12 @@ describe('DocumentQualityNote', () => {
     expect(screen.queryByRole('note')).toBeNull();
     expect(qualityLines({ problems: ['covered'], pages: [{ page: 1, problems: ['covered'] }] })).toEqual(['It has something covering part of it.']);
     expect(render(<DocumentQualityNote quality={null} />).container.innerHTML).toBe('');
+    cleanup();
+    // Somebody else's file: said, with nothing to press, and no "checking".
+    const quality = { status: 'ready' as const, verdict: 'look' as const, problems: ['dark'], pages: [{ page: 1, problems: ['dark'] }] };
+    render(<DocumentQualityNote reviewer fileName="permit.jpg" quality={quality} />);
+    expect(screen.getByRole('note').textContent).toBe('“permit.jpg” may be hard to read. It is too dark to read.');
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(render(<DocumentQualityNote reviewer quality={{ ...quality, status: 'checking' }} />).container.innerHTML).toBe('');
   });
 });
