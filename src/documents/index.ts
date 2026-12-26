@@ -7,6 +7,8 @@ export { CompareView } from './CompareView';
 export type { CompareViewProps } from './CompareView';
 export { CompareTool } from './CompareTool';
 export type { CompareToolProps } from './CompareTool';
+export { CompareKept } from './CompareKept';
+export type { CompareKeptProps, KeptDocument } from './CompareKept';
 export { comparisonApi } from './comparisonApi';
 export type { CompareRequests } from './comparisonApi';
 export { COMPARE_LABELS } from './compareLabels';

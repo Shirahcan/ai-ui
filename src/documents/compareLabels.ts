@@ -51,6 +51,11 @@ export const COMPARE_LABELS = {
   sending: 'Sending the files',
   notSent: 'The files could not be sent.',
   startOver: 'Compare two other files',
+  // Choosing two documents the product holds
+  needTwo: 'There must be two documents here before they can be compared.',
+  twoDifferent: 'Choose two different documents.',
+  starting: 'Getting the two documents',
+  startOverKept: 'Compare two others',
 };
 export type CompareLabels = typeof COMPARE_LABELS;
 
@@ -100,6 +105,10 @@ const FRENCH: CompareLabels = {
   sending: 'Envoi des fichiers',
   notSent: 'Les fichiers n’ont pas pu être envoyés.',
   startOver: 'Comparer deux autres fichiers',
+  needTwo: 'Il faut deux documents ici avant de pouvoir les comparer.',
+  twoDifferent: 'Choisissez deux documents différents.',
+  starting: 'Préparation des deux documents',
+  startOverKept: 'Comparer deux autres documents',
 };
 
 const LABELS: Record<DocumentLocale, CompareLabels> = { en: COMPARE_LABELS, fr: FRENCH };
