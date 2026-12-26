@@ -164,4 +164,57 @@ describe('notes on a page', () => {
     await open(state([note('a')]));
     expect(screen.queryByRole('button', { name: 'Download with the notes' })).toBeNull();
   });
+
+  const place = async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Add a note' }));
+    const sheet = screen.getByRole('button', { name: 'Put the note on page 1' });
+    mouse('pointerDown', sheet, 300, 400);
+    mouse('pointerUp', sheet, 300, 400);
+    await settle();
+    return screen.getByLabelText('What should be done here?') as HTMLTextAreaElement;
+  };
+
+  it('drafts the note when asked, keeps it open to change, and gives back what the person had written', async () => {
+    const json = await open(state([], { drafts: true }));
+    const text = await place();
+    fireEvent.change(text, { target: { value: 'sign' } });
+    json.mockImplementation(async () => ({ draft: 'd1', ready: true, text: 'Please sign on this line.' }) as never);
+    fireEvent.click(screen.getByRole('button', { name: 'Draft it for me' }));
+    expect(text.readOnly).toBe(true);
+    await settle();
+    expect(json).toHaveBeenLastCalledWith('POST', '/d/notes/draft', expect.objectContaining({ page: 1, x: 0.5, y: 0.5, text: 'sign', locale: 'en' }));
+    expect(text.value).toBe('Please sign on this line.');
+    expect(text.readOnly).toBe(false);
+    expect(screen.getByRole('status').textContent).toMatch(/Read it before you save it/);
+    fireEvent.click(screen.getByRole('button', { name: 'Bring back my words' }));
+    expect(text.value).toBe('sign');
+  });
+
+  it('waits for a draft, says when there is nothing to do there, and leaves the words alone when it fails', async () => {
+    const onError = vi.fn();
+    const json = await open(state([], { drafts: true }), undefined, { onError });
+    const text = await place();
+    vi.useFakeTimers();
+    try {
+      json.mockImplementation(async (method: string) => (method === 'POST' ? { draft: 'd 1', ready: false, text: null } : { draft: 'd 1', ready: true, text: null }) as never);
+      fireEvent.click(screen.getByRole('button', { name: 'Draft it for me' }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(1600); });
+      expect(json).toHaveBeenLastCalledWith('GET', '/d/notes/draft?draft=d%201');
+      expect(screen.getByText(/Nothing here plainly needs doing/)).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+    fireEvent.change(text, { target: { value: 'mine' } });
+    json.mockImplementation(async () => { throw new Error('busy'); });
+    fireEvent.click(screen.getByRole('button', { name: 'Draft it for me' }));
+    await settle();
+    expect(onError).toHaveBeenCalledOnce();
+    expect(text.value).toBe('mine');
+  });
+
+  it('offers no draft where the server does not', async () => {
+    await open(state([]));
+    await place();
+    expect(screen.queryByRole('button', { name: 'Draft it for me' })).toBeNull();
+  });
 });

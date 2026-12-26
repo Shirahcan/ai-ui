@@ -43,6 +43,11 @@ const en = {
   sendAll: (count: number, name: string) => (count === 1 ? `Send 1 note to ${name}` : `Send ${count} notes to ${name}`),
   notSentYet: (name: string) => `${name} sees nothing until you send it.`,
   copy: 'Download with the notes',
+  draft: 'Draft it for me',
+  drafting: 'Looking at the page…',
+  drafted: 'A draft from what is on the page. Read it before you save it.',
+  noDraft: 'Nothing here plainly needs doing. Write a few words about what you mean, and ask again.',
+  yourWords: 'Bring back my words',
   copyHasPrivate: 'The copy also has the notes only your team sees, marked as such.',
 };
 
@@ -89,6 +94,11 @@ const fr: DocumentNoteWords = {
   sendAll: (count, name) => (count === 1 ? `Envoyer 1 note à ${name}` : `Envoyer ${count} notes à ${name}`),
   notSentYet: (name) => `${name} ne voit rien avant l’envoi.`,
   copy: 'Télécharger avec les notes',
+  draft: 'Rédiger pour moi',
+  drafting: 'Lecture de la page…',
+  drafted: 'Un brouillon d’après ce qui est sur la page. Lisez-le avant de l’enregistrer.',
+  noDraft: 'Rien ici ne semble à faire. Écrivez quelques mots sur ce que vous voulez dire, puis redemandez.',
+  yourWords: 'Remettre mes mots',
   copyHasPrivate: 'La copie contient aussi les notes visibles par votre équipe seulement, indiquées comme telles.',
 };
 

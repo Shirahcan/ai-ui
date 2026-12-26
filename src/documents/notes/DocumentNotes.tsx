@@ -131,6 +131,13 @@ function Notes({ file, name, api, onDownload, labels, onChanged, onError = ignor
             <p className="text-sm font-semibold text-slate-900">{words.page(draft.page)}</p>
             <Writing label={words.writeNote} busy={busy} save={words.save} cancel={words.cancel} onClose={stop}
               about={state?.sent_to ? words.notSentYet(state.sent_to) : undefined}
+              drafts={state?.drafts && api.draft ? {
+                words,
+                ask: (said, stopped) => api.draft!(draft, said, locale, stopped).catch((e: unknown) => {
+                  if (!stopped.aborted) onError(e);
+                  throw e;
+                }),
+              } : undefined}
               onSave={async (text) => { if (await act(() => api.add(draft, text))) stop(); }} />
           </div>
         )}

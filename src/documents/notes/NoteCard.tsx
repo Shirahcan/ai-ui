@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { aiVar } from '../../theme';
 import { Pill, TextButton } from '../parts';
 import type { DocumentNote, DocumentNoteAnswer, DocumentNotesState } from './api';
@@ -86,26 +86,58 @@ const Status = ({ note, text }: { note: DocumentNote; text: string }) => (
 const Chip = ({ look, children }: { look: string; children: string }) => <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${look}`}>{children}</span>;
 
 /** Writing a note, or an answer to one. */
-export function Writing({ label, first = '', about, busy, save, cancel, onSave, onClose }: {
+export function Writing({ label, first = '', about, busy, save, cancel, drafts, onSave, onClose }: {
   label: string;
   first?: string;
   about?: string;
   busy: boolean;
   save: string;
   cancel: string;
+  /** Offers to draft it (1.216.0). `ask` rejects when it cannot; the product has shown why. */
+  drafts?: { ask: (said: string, stop: AbortSignal) => Promise<string | null>; words: DocumentNoteWords };
   onSave: (text: string) => Promise<void> | void;
   onClose: () => void;
 }) {
   const id = useId();
   const [text, setText] = useState(first);
+  const [draft, setDraft] = useState<{ is: 'asked' } | { is: 'nothing' } | { is: 'made'; text: string; before: string } | null>(null);
+  const stop = useRef<AbortController | null>(null);
+  useEffect(() => () => stop.current?.abort(), []);
+
+  const ask = async () => {
+    const mine = new AbortController();
+    stop.current = mine;
+    setDraft({ is: 'asked' });
+    const said = text.trim();
+    let made: string | null;
+    try {
+      made = await drafts!.ask(said, mine.signal);
+    } catch {
+      if (!mine.signal.aborted) setDraft(null);
+      return;
+    }
+    if (mine.signal.aborted) return;
+    setDraft(made ? { is: 'made', text: made, before: said } : { is: 'nothing' });
+    if (made) setText(made);
+  };
+  const asking = draft?.is === 'asked';
   return (
     <form className="mt-2 space-y-2" onSubmit={(e) => { e.preventDefault(); if (text.trim() !== '') void onSave(text.trim()); }}>
       <label htmlFor={id} className="block text-sm font-medium text-slate-800">{label}</label>
-      <textarea id={id} autoFocus rows={3} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)}
+      <textarea id={id} autoFocus rows={3} maxLength={2000} value={text} readOnly={asking} aria-busy={asking || undefined} onChange={(e) => setText(e.target.value)}
         className="w-full rounded-xl border bg-white p-3 text-sm outline-none focus-visible:ring-2" style={{ borderColor: aiVar('--ai-border'), color: aiVar('--ai-fg') }} />
       {about && <p className="text-xs text-slate-600">{about}</p>}
+      {drafts && draft && (
+        <p role="status" className="text-xs text-slate-700">
+          {asking ? drafts.words.drafting : draft.is === 'nothing' ? drafts.words.noDraft : drafts.words.drafted}
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-2">
-        <Pill filled type="submit" busy={busy} disabled={text.trim() === ''}>{save}</Pill>
+        <Pill filled type="submit" busy={busy} disabled={asking || text.trim() === ''}>{save}</Pill>
+        {drafts && <Pill busy={asking} disabled={busy} onClick={() => void ask()}>{drafts.words.draft}</Pill>}
+        {drafts && draft?.is === 'made' && draft.before !== '' && text === draft.text && (
+          <TextButton onClick={() => { setText(draft.before); setDraft(null); }}>{drafts.words.yourWords}</TextButton>
+        )}
         <TextButton onClick={onClose}>{cancel}</TextButton>
       </div>
     </form>

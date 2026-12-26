@@ -39,6 +39,8 @@ export interface DocumentNotesState {
   sent_to: string | null;
   /** A copy with the notes printed on it can be asked for (ai-client 1.126.0). */
   copy?: boolean;
+  /** A note about a place can be drafted for this person (ai-client 1.128.0). */
+  drafts?: boolean;
   notes: DocumentNote[];
 }
 
@@ -58,7 +60,11 @@ export interface DocumentNotesApi {
   done(id: string, done: boolean): Promise<DocumentNotesState>;
   /** The document with these notes on it, as this person sees them (1.209.0). Without it, none is offered. */
   copy?(locale: string): Promise<{ name: string; file: Blob }>;
+  /** A note about this place, proposed (1.216.0): null when nothing there is plainly to be done. `said`: a few words they wrote. */
+  draft?(place: DocumentNotePlace, said: string, locale: string, stop: AbortSignal): Promise<string | null>;
 }
+
+const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 /** The requests, on a product that mounts ai-client's `DocumentNoteRoutes`. ⚠ Memoise it: a new one asks again. */
 export function documentNotesApi(url: string, { json }: DocumentNoteRequests): DocumentNotesApi {
@@ -71,6 +77,15 @@ export function documentNotesApi(url: string, { json }: DocumentNoteRequests): D
     send: (ids) => ask('POST', `${url}/send`, ids ? { ids } : {}),
     answer: (id, text) => ask('POST', `${url}/${id}/answers`, { text }),
     done: (id, done) => ask('PUT', `${url}/${id}/done`, { done }),
+    draft: async (place, text, locale, stop) => {
+      type Draft = { draft: string; ready: boolean; text: string | null };
+      let made = (await json('POST', `${url}/draft`, { ...place, text, locale })) as Draft;
+      while (!made.ready && !stop.aborted) {
+        await wait(1500);
+        if (!stop.aborted) made = (await json('GET', `${url}/draft?draft=${encodeURIComponent(made.draft)}`)) as Draft;
+      }
+      return made.text;
+    },
     copy: async (locale) => {
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone ?? 'UTC';
       const { name, pdf } = (await json('GET', `${url}/copy?locale=${locale}&tz=${encodeURIComponent(tz)}`)) as { name: string; pdf: string };
