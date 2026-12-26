@@ -6,10 +6,11 @@ const POLL_MS = 2500;
 /**
  * One document's state, asked again while a check or a translation is under way.
  *
- * ⚠ OPENING ASKS, IT NEVER STARTS: AI runs only when the reader presses something. `api` must keep its identity between
+ * ⚠ OPENING ASKS, IT NEVER STARTS: AI runs only when the reader presses something, unless the product says a document
+ * opens in the reader's own language (`openIn`): then opening it is the asking, once. `api` must keep its identity between
  * renders (memoise it), or every render would ask again.
  */
-export function useTranslatedDocument(api: TranslatedDocumentApi, onError: (error: unknown) => void) {
+export function useTranslatedDocument(api: TranslatedDocumentApi, onError: (error: unknown) => void, openIn: string | null = null) {
   const [state, setState] = useState<TranslatedDocumentState | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -53,6 +54,20 @@ export function useTranslatedDocument(api: TranslatedDocumentApi, onError: (erro
     const timer = window.setInterval(() => void ask(() => api.state(target), true), POLL_MS);
     return () => window.clearInterval(timer);
   }, [pending, busy, target, api, ask]);
+
+  // `openIn`: check its language if nobody has, then view it in that one, each once, and never over what they chose.
+  const did = useRef<{ api: TranslatedDocumentApi; steps: Set<string> }>({ api, steps: new Set() });
+  useEffect(() => {
+    if (openIn === null || state === null) return;
+    if (did.current.api !== api) did.current = { api, steps: new Set() };
+    const { steps } = did.current;
+    const wanted = state.offer === 'view' && state.translation === null && state.language !== null && state.language !== openIn
+      && state.languages.some((l) => l.code === openIn);
+    const step = state.offer === 'check' ? 'check' : wanted ? 'view' : null;
+    if (step === null || steps.has(step) || steps.has('view')) return;
+    steps.add(step);
+    void ask(() => (step === 'check' ? api.check() : api.choose(openIn)));
+  }, [openIn, state, api, ask]);
 
   return { state, failed, busy, pending, ask };
 }
