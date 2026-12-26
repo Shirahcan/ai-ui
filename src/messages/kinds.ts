@@ -382,6 +382,8 @@ export interface AssistantOperation {
   consequential: boolean;
   undoable: boolean;
   reasonOptions: string[];
+  /** False for something that changes nothing for anybody yet (a draft, a look): the card is confirmed without a reason. */
+  asksWhy: boolean;
   verb: string;
 }
 
@@ -417,6 +419,7 @@ export function readOperation(meta: AssistantMeta): AssistantOperation | null {
     consequential: preview.consequential === true,
     undoable: preview.undoable !== false,
     reasonOptions: strings(bag.reason_options),
+    asksWhy: preview.asks_why !== false,
     verb: readString(bag.verb) ?? 'Confirm',
   };
 }

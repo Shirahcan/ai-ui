@@ -120,6 +120,20 @@ describe('OperationConfirm in the background', () => {
     expect(Array.from(container.querySelectorAll('strong')).map((n) => n.textContent)).toEqual(['4', '204.20 CAD']);
   });
 
+  it('a draft is made with one press: no reason is asked for what changes nothing yet', async () => {
+    const onRunOperation = vi.fn(async () => ({ summary: 'I am matching it now.' }));
+    const meta = message.meta as { preview: object };
+    const draft = { ...message, meta: { ...meta, preview: { ...meta.preview, asks_why: false }, reason_options: [], verb: 'Make the draft' } } as unknown as PanelMessage;
+    render(<AssistantMessageBody message={draft} handlers={{ onRunOperation }} />);
+
+    expect(screen.queryByText('Why are you making this change?')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Not now' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Make the draft' }));
+
+    await waitFor(() => expect(screen.getByText('I am matching it now.')).toBeTruthy());
+    expect(onRunOperation).toHaveBeenCalledWith(expect.objectContaining({ reason: 'Asked for in the chat' }));
+  });
+
   it('never re-offers a started run after a re-mount', () => {
     render(
       <AssistantMessageBody

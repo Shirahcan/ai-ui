@@ -16,6 +16,9 @@ import type { AssistantActionOutcome, AssistantActionResult, AssistantRunCheck }
  * "Submit", and a change that moves money or removes something says so, and whether it can be
  * undone, BEFORE the button.
  *
+ * ⚠ EXCEPT WHAT CHANGES NOTHING YET. A draft or a look (`asksWhy: false`) is confirmed with one press,
+ * and the audit says it was asked for in the chat: there is no change to give a reason for.
+ *
  * Same state machine as {@link ActionConfirm}: the product runs it and may throw, the card stays
  * on failure so the reader can retry, and a settled outcome survives a re-mount.
  *
@@ -60,7 +63,7 @@ export function OperationConfirm({
   const [summary, setSummary] = useState<string | null>(settledSummary ?? null);
   const [error, setError] = useState<string | null>(null);
 
-  const reason = choice === OTHER ? other.trim() : (choice ?? '');
+  const reason = !operation.asksWhy ? 'Asked for in the chat' : choice === OTHER ? other.trim() : (choice ?? '');
   const ready = reason.length >= 3 && status !== 'busy';
 
   const confirm = async () => {
@@ -193,7 +196,7 @@ export function OperationConfirm({
         <p className="text-sm text-[var(--ai-muted)]">Cancelled. Nothing was changed.</p>
       ) : (
         <div className="space-y-3">
-          <fieldset className="space-y-1.5">
+          {operation.asksWhy ? <fieldset className="space-y-1.5">
             <legend className="mb-1 text-[13px] font-semibold text-[var(--ai-fg)]">
               Why are you making this change?
             </legend>
@@ -220,7 +223,7 @@ export function OperationConfirm({
                 className="w-full rounded-xl border border-[var(--ai-border)] bg-[var(--ai-surface)] px-3 py-2 text-[13px] text-[var(--ai-fg)] outline-none focus:border-[var(--ai-accent)]"
               />
             ) : null}
-          </fieldset>
+          </fieldset> : null}
 
           {error ? <p className="text-[13px] text-[var(--ai-danger)]">{error}</p> : null}
 
@@ -239,7 +242,7 @@ export function OperationConfirm({
               disabled={status === 'busy'}
               className="whitespace-nowrap text-sm text-[var(--ai-muted)] underline underline-offset-2 outline-none hover:opacity-80"
             >
-              Cancel
+              {operation.asksWhy ? 'Cancel' : 'Not now'}
             </button>
           </div>
         </div>
