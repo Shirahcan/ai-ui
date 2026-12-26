@@ -650,6 +650,17 @@ Over ai-client's `Laravel\TranslationPacks` (1.127). Our translation is only a d
 `<DocumentQualityNote quality={notes[ref]} onSendAgain={...} />` draws what ai-client's `DocumentQualities::notes()` says
 beside an upload: hard to read, on which page, and why. ⚠ It advises. Never make somebody answer it to go on.
 
+**Every upload in the product at once** (1.222, ai-client 1.134 `CheckUploads`), with nothing to write for each screen:
+
+```tsx
+// where every request goes through (an axios response interceptor, say)
+receiveUploadChecks(response.headers[UPLOAD_CHECKS_HEADER], filesIn(response.config.data));
+// once, at the root
+<UploadCheckNotes read={(passes) => post('ai/upload-checks', { passes }).then((r) => r.data.data.notes)} />
+// and beside a file, where there is room for it; the corner then stays quiet about that one
+<UploadCheckNote fileName={file.name} onSendAgain={() => picker.click()} />
+```
+
 ## The same file sent twice: `SameFileNote`, in `@shirahcan/ai-ui/documents` (1.210)
 
 One quiet line under a file: "The same file is also under “Bank statement”." It never blocks. Pairs with ai-client's
