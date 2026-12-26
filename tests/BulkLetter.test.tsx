@@ -61,9 +61,15 @@ describe('one letter for many people', () => {
     const file = new File(['a'], 'people.csv');
     fireEvent.change(container.querySelector('input[type=file]') as HTMLInputElement, { target: { files: [file] } });
     expect(api.sheet).not.toHaveBeenCalled();
+    // While it is on its way, the choice stays on the spreadsheet: it used to jump back to the list (1.223.1).
+    let arrived = () => {};
+    api.sheet.mockImplementationOnce(() => new Promise((done) => { arrived = () => done(reading); }));
     const reading = draft({ source: 'sheet', people: [], sheet: { file: 'people.csv', status: 'reading', problem: null, left_out: 0, columns: [] } });
     set(reading);
     fireEvent.click(screen.getByRole('button', { name: 'Go on' }));
+    await waitFor(() => expect(api.sheet).toHaveBeenCalled());
+    expect((screen.getByRole('radio', { name: 'Bring a spreadsheet' }) as HTMLInputElement).checked).toBe(true);
+    arrived();
     await screen.findByText(/Reading the spreadsheet/);
     expect(api.sheet).toHaveBeenCalledWith('l1', file);
     set({ ...reading, people: [person()], sheet: { ...reading.sheet!, status: 'ready', left_out: 3 } });

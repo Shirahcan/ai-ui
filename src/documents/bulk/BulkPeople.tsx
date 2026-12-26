@@ -28,7 +28,7 @@ export function BulkPeople({ letter, work, labels }: BulkStepProps) {
     void work.keep({ choose: letter.offered.map((o) => o.ref).filter((ref) => on.has(ref)).slice(0, letter.most) });
   };
   const all = shown.length > 0 && shown.every((o) => chosen.includes(o.ref));
-  const bring = (brought: File) => { setHeld(null); setWay(null); void work.sheet(brought); };
+  const bring = (brought: File) => { setHeld(null); setWay('sheet'); void work.sheet(brought); };
 
   return (
     <div className="space-y-4">
