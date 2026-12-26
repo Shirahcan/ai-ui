@@ -22,6 +22,8 @@ export { PageTools } from './pages/PageTools';
 export type { PageToolsProps } from './pages/PageTools';
 export { SORT_SCAN_LABELS } from './pages/SortScan';
 export type { SortScanLabels } from './pages/SortScan';
+export { PDF_PLACES_LABELS } from './pages/places';
+export type { PdfPlace, PdfPlaces, PdfPlacesLabels } from './pages/places';
 export { scanSortApi } from './pages/scanSort';
 export type { ScanSortApi, SortedDocument } from './pages/scanSort';
 export { pageToolsApi } from './pages/api';

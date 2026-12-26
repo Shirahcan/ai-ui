@@ -5,6 +5,7 @@ import type { MadePdf, PageToolsApi } from './api';
 import { moved, nudged, pagesOf, removed, splitAt, takenOut, turned } from './arrange';
 import { MadeFiles } from './MadeFiles';
 import { PageTile } from './PageTile';
+import { PDF_PLACES_LABELS, type PdfPlaces, type PdfPlacesLabels } from './places';
 import { SORT_SCAN_LABELS, SortScan, type SortScanLabels } from './SortScan';
 import type { ScanSortApi } from './scanSort';
 import { usePageDrag } from './usePageDrag';
@@ -23,6 +24,9 @@ export interface PageToolsProps {
   sortLabels?: SortScanLabels;
   /** Files already on the table when it opens: a scan the product holds (1.208). Read once; give another `key` for others. */
   start?: File[];
+  /** Where a finished PDF can go in the product. A document sorted to one of them by name starts there (1.212). */
+  places?: PdfPlaces;
+  placesLabels?: PdfPlacesLabels;
 }
 
 const TAKES = '.pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,application/pdf,image/*';
@@ -34,8 +38,9 @@ const nothing = () => {};
  * changed: new PDFs are made. (1.202, Portify plan shared-document-tools-2-2026-12-26; pairs with ai-client's
  * `PageToolRoutes`.) Needs `providePdfLibrary`.
  */
-export function PageTools({ api, sizes = [], actionsFor, onError = nothing, sort, sortLabels = SORT_SCAN_LABELS.en, start: begin }: PageToolsProps) {
+export function PageTools({ api, sizes = [], actionsFor, onError = nothing, sort, sortLabels = SORT_SCAN_LABELS.en, start: begin, places, placesLabels = PDF_PLACES_LABELS.en }: PageToolsProps) {
   const t = usePageTools(api, onError);
+  const [given] = useState(() => new Set<string>());
   const begun = useRef(false);
   const { bring } = t;
   useEffect(() => {
@@ -115,7 +120,7 @@ export function PageTools({ api, sizes = [], actionsFor, onError = nothing, sort
     if (by && e.altKey) focus(key);
   };
 
-  if (t.made) return <MadeFiles made={t.made} api={api} actionsFor={actionsFor} onBack={t.backToPages} onError={onError} />;
+  if (t.made) return <MadeFiles made={t.made} api={api} actionsFor={actionsFor} places={places} placesLabels={placesLabels} given={given} onBack={t.backToPages} onError={onError} />;
 
   const add = <Pill filled={all.length === 0} busy={t.opening} onClick={() => input.current?.click()}><span className="whitespace-nowrap">{all.length === 0 ? 'Choose files' : 'Add files'}</span></Pill>;
   return (

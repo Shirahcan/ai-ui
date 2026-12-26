@@ -608,6 +608,10 @@ scanSortApi({ post, get }, 'v1/ai/sort-scan', `v1/cases/${id}/sort-scan`)
 
 * Words: `SORT_SCAN_LABELS.en` and `.fr`, through `sortLabels`. ⚠ Memoise the api.
 
+**Putting the PDFs somewhere** (1.212): `places={{ list, put }}` gives every finished PDF a list of the product's places, an
+"Add" and one "Add all". A document sorted to a place by name starts on it, once. `put(made, place)` files it on your server and
+rejects with words for the person. `waiting: false` lists a place under "Already has a file". Words: `PDF_PLACES_LABELS`.
+
 `<DocumentQualityNote quality={notes[ref]} onSendAgain={...} />` draws what ai-client's `DocumentQualities::notes()` says
 beside an upload: hard to read, on which page, and why. ⚠ It advises. Never make somebody answer it to go on.
 

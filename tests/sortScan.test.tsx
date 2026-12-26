@@ -110,6 +110,29 @@ describe('PageTools with sort', () => {
     expect(screen.getAllByText(/^for /).map((e) => e.textContent)).toEqual(['for nothing', 'for nothing', 'for Work permit']);
   });
 
+  it('puts each PDF in its place, says a refusal beside it, and never proposes a place twice', async () => {
+    const put = vi.fn(async (_m: MadePdf, _place: { id: string }) => {});
+    const onError = vi.fn();
+    await open({ onError, places: { put, list: [{ id: 'wp', name: 'Work permit' }, { id: 'pass', name: 'Passport' }, { id: 'pay', name: 'Payslips', waiting: false }] } });
+    press('Sort into documents');
+    await act(async () => answer.found([{ ...passport, match: 'Passport' }, second, permit]));
+    await act(async () => press('Make 3 PDFs'));
+    const goes = () => screen.getAllByRole('combobox') as HTMLSelectElement[];
+    expect(goes().map((s) => s.value)).toEqual(['pass', '', 'wp']);
+    expect((screen.getAllByRole('button', { name: 'Add' }) as HTMLButtonElement[]).map((b) => b.disabled)).toEqual([false, true, false]);
+    await act(async () => press('Add all 2'));
+    expect(put.mock.calls.map(([m, p]) => [m.output, p.id])).toEqual([[0, 'pass'], [2, 'wp']]);
+    expect(screen.getByText('Added to Work permit')).toBeTruthy();
+    put.mockImplementationOnce(async () => { throw new Error('That checklist item is closed.'); });
+    fireEvent.change(goes()[0]!, { target: { value: 'pay' } });
+    await act(async () => press('Add'));
+    expect(screen.getByRole('alert').textContent).toBe('That checklist item is closed.');
+    expect(onError).toHaveBeenCalledTimes(1);
+    press('Change the pages');
+    await act(async () => press('Make 3 PDFs'));
+    expect(goes().map((s) => s.value)).toEqual(['', '', '']);
+  });
+
   it('can be stopped, and a failure leaves the scan as it was', async () => {
     const onError = vi.fn();
     await open({ onError });
