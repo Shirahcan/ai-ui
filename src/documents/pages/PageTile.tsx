@@ -46,7 +46,7 @@ export function PageTile({ item, file, place, chosen, dragged, mark, reachable, 
           <span className="absolute inset-x-2 bottom-2 flex items-center justify-center gap-2 rounded-full bg-white/95 px-2 py-1 text-xs font-medium text-slate-700 shadow-sm"><Spinner />Cleaning up</span>
         )}
       </button>
-      <p className="m-0 mt-1.5 truncate text-center text-xs text-slate-600" title={from}>{from}</p>
+      <p className="m-0 mt-1.5 truncate text-center text-xs text-slate-600" title={from}>{source.pages > 1 ? `Page ${item.page}, ${file.name}` : file.name}</p>
       {file.clean && (
         <button type="button" onClick={() => onUseClean(!file.useClean)} className="mx-auto mt-0.5 block min-h-7 rounded px-1 text-xs font-medium underline underline-offset-2 outline-none hover:no-underline focus-visible:ring-2" style={{ color: aiVar('--ai-accent') }}>
           {file.useClean ? 'Use the photo as it is' : 'Use the clean page'}

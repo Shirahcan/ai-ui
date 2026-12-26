@@ -594,6 +594,19 @@ const api = pageToolsApi({ post, get, blob }, 'v1/ai/page-tools');
 * Needs `providePdfLibrary` (above). `onError` is for your log or assistant: the screen has already told the person.
 * `made.run` and `made.output` let your own server take the file: `documents()->pagesFile($run, $output)`.
 * ⚠ Nothing somebody brought is changed, and a photo can always be used as it is.
+* `start={[file]}` opens it with a file you hold (1.208).
+
+**Several papers in one scan** (1.208): give it `sort` and it offers "Sort into documents". Each paper is found and named, and
+the arrangement is filled in for the person to check: one Undo takes it back, unsure ones say so, blank pages can be left out.
+
+```tsx
+// Laravel: ScanSortingRoutes::mount() (ai-client 1.124). It asks a model, so it has a mount, and may have a switch, of its own.
+<PageTools api={api} sort={scanSortApi({ post, get }, 'v1/ai/sort-scan')} />
+// You wait for certain papers: start it at your own route. `made.match` then says which of them a finished PDF is.
+scanSortApi({ post, get }, 'v1/ai/sort-scan', `v1/cases/${id}/sort-scan`)
+```
+
+* Words: `SORT_SCAN_LABELS.en` and `.fr`, through `sortLabels`. ⚠ Memoise the api.
 
 `<DocumentQualityNote quality={notes[ref]} onSendAgain={...} />` draws what ai-client's `DocumentQualities::notes()` says
 beside an upload: hard to read, on which page, and why. ⚠ It advises. Never make somebody answer it to go on.

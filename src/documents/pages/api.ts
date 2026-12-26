@@ -9,6 +9,8 @@ export interface MadePdf {
   /** Which run and which of its files, for a product that puts the result somewhere itself. */
   run: string;
   output: number;
+  /** Sorted out of a scan and matched to a paper the product waits for: that paper, in the product's words (1.208). */
+  match?: string;
 }
 
 export interface PageToolsApi {

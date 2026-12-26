@@ -1,10 +1,12 @@
-import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { aiVar } from '../../theme';
 import { Note, Pill, Spinner, TextButton } from '../parts';
 import type { MadePdf, PageToolsApi } from './api';
 import { moved, nudged, pagesOf, removed, splitAt, takenOut, turned } from './arrange';
 import { MadeFiles } from './MadeFiles';
 import { PageTile } from './PageTile';
+import { SORT_SCAN_LABELS, SortScan, type SortScanLabels } from './SortScan';
+import type { ScanSortApi } from './scanSort';
 import { usePageDrag } from './usePageDrag';
 import { usePageTools } from './usePageTools';
 
@@ -16,6 +18,11 @@ export interface PageToolsProps {
   actionsFor?: (made: MadePdf) => ReactNode;
   /** Every failure, for the product's own log or assistant. The screen has already said it. */
   onError?: (error: unknown) => void;
+  /** Offers to find the documents in one scan of several papers (1.208; pairs with ai-client's `ScanSortingRoutes`). */
+  sort?: ScanSortApi;
+  sortLabels?: SortScanLabels;
+  /** Files already on the table when it opens: a scan the product holds (1.208). Read once; give another `key` for others. */
+  start?: File[];
 }
 
 const TAKES = '.pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,application/pdf,image/*';
@@ -27,8 +34,15 @@ const nothing = () => {};
  * changed: new PDFs are made. (1.202, Portify plan shared-document-tools-2-2026-12-26; pairs with ai-client's
  * `PageToolRoutes`.) Needs `providePdfLibrary`.
  */
-export function PageTools({ api, sizes = [], actionsFor, onError = nothing }: PageToolsProps) {
+export function PageTools({ api, sizes = [], actionsFor, onError = nothing, sort, sortLabels = SORT_SCAN_LABELS.en, start: begin }: PageToolsProps) {
   const t = usePageTools(api, onError);
+  const begun = useRef(false);
+  const { bring } = t;
+  useEffect(() => {
+    if (begun.current || !begin?.length) return;
+    begun.current = true;
+    void bring(begin);
+  }, [begin, bring]);
   const { docs, chosen } = t;
   const input = useRef<HTMLInputElement>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -103,7 +117,7 @@ export function PageTools({ api, sizes = [], actionsFor, onError = nothing }: Pa
 
   if (t.made) return <MadeFiles made={t.made} api={api} actionsFor={actionsFor} onBack={t.backToPages} onError={onError} />;
 
-  const add = <Pill filled={all.length === 0} busy={t.opening} onClick={() => input.current?.click()}>{all.length === 0 ? 'Choose files' : 'Add files'}</Pill>;
+  const add = <Pill filled={all.length === 0} busy={t.opening} onClick={() => input.current?.click()}><span className="whitespace-nowrap">{all.length === 0 ? 'Choose files' : 'Add files'}</span></Pill>;
   return (
     <div
       ref={root}
@@ -167,13 +181,16 @@ export function PageTools({ api, sizes = [], actionsFor, onError = nothing }: Pa
             </span>
           </div>
 
+          {sort && <SortScan api={sort} t={t} labels={sortLabels} onError={onError} />}
+
           {docs.map((doc, n) => (
             <section key={doc.key} aria-label={doc.name || `Document ${n + 1}`} className="space-y-3 rounded-[2rem] border border-slate-200 bg-white/70 p-4 sm:p-5">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <label className="flex min-w-0 flex-1 basis-56 items-center gap-2 text-sm text-slate-600">
+                <label className="flex min-w-0 flex-1 basis-full flex-wrap items-center gap-2 text-sm text-slate-600 sm:basis-56 sm:flex-nowrap">
                   <span className="shrink-0">{docs.length > 1 ? `Name of document ${n + 1}` : 'Name'}</span>
                   <input value={doc.name} maxLength={120} onChange={(e) => t.rename(doc.key, e.target.value)} className="min-h-9 w-full min-w-0 max-w-md rounded-full border bg-white px-4 text-sm font-semibold text-slate-900 outline-none focus-visible:ring-2" style={{ borderColor: aiVar('--ai-border') }} />
                 </label>
+                {doc.sorted && !doc.sorted.sure && <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-900">{sortLabels.unsure}</span>}
                 <span className="text-sm text-slate-500">{count(doc.pages.length)}</span>
               </div>
               <ul className="m-0 grid list-none gap-x-4 gap-y-4 p-0" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(min(${large ? 320 : 140}px, 100%), 1fr))` }}>

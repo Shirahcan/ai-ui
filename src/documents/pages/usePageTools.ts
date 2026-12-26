@@ -120,14 +120,15 @@ export function usePageTools(api: PageToolsApi, onError: (error: unknown) => voi
   }, [change, tidy]);
 
   const make = useCallback(async (maxBytes: number | null) => {
-    const { files: keys, outputs } = asked(now.current.docs);
+    const from = now.current.docs;
+    const { files: keys, outputs } = asked(from);
     if (outputs.length === 0) return;
     setProblems([]);
     setMaking(true);
     try {
       const sources = keys.map((k) => inUse(now.current.files.find((f) => f.key === k)!).file);
       const result = await now.current.api.make(sources, outputs, maxBytes);
-      if (alive.current) setMade(result);
+      if (alive.current) setMade(result.map((m) => (from[m.output]?.sorted?.match ? { ...m, match: from[m.output]!.sorted!.match! } : m)));
     } catch (error) {
       if (alive.current) setProblems([error instanceof Error && error.message ? error.message : 'This could not be done. Try again.']);
       now.current.onError(error);

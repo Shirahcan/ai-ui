@@ -9,12 +9,16 @@ export interface PageItem {
   /** From 1. */
   page: number;
   rotate: Turn;
+  /** Nothing on it, as far as somebody who looked could tell (1.208). */
+  blank?: boolean;
 }
 
 export interface Doc {
   key: string;
   name: string;
   pages: PageItem[];
+  /** Found in a scan rather than arranged by the person (1.208). `match`: which paper the product waits for it is. */
+  sorted?: { sure: boolean; match: string | null };
 }
 
 let made = 0;
