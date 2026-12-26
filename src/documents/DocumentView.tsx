@@ -19,6 +19,10 @@ export interface DocumentViewProps {
    * up. Every page's box carries `data-page` (counted from 1). ⚠ Nothing is drawn over text, sound or video.
    */
   over?: (page: number) => ReactNode;
+  /** Open a PDF at this page, counted from 1: where a search found something. */
+  page?: number;
+  /** Words to mark on that page. A scanned page has none to mark: its words are part of the picture. */
+  mark?: string[];
   /** The language the viewer's own buttons speak. English, or what is around it. */
   locale?: DocumentLocale;
 }
@@ -53,7 +57,7 @@ export function DocumentView({ locale, ...props }: DocumentViewProps) {
   return <DocumentLocaleContext.Provider value={locale ?? around}><Viewer {...props} /></DocumentLocaleContext.Provider>;
 }
 
-function Viewer({ file, name, onDownload, over, children }: Omit<DocumentViewProps, 'locale'>) {
+function Viewer({ file, name, onDownload, over, page, mark, children }: Omit<DocumentViewProps, 'locale'>) {
   const { words } = useDocumentWords();
   const [known, setKnown] = useState<{ of: Blob; kind: Kind; text: string; url: string } | null>(null);
   const [cannot, setCannot] = useState<{ of: Blob; why: WhyNot } | null>(null);
@@ -104,7 +108,7 @@ function Viewer({ file, name, onDownload, over, children }: Omit<DocumentViewPro
             ? <div role="status" aria-label={words.openingDocument} className="flex min-h-[320px] items-center justify-center text-slate-500"><Spinner /></div>
             : now.kind === 'pdf'
               ? library
-                ? <PdfPages bytes={file} name={name} library={library} zoom={zoom} over={over} onPages={setPages} onCannot={refuse} />
+                ? <PdfPages bytes={file} name={name} library={library} zoom={zoom} over={over} open={page ? { page, words: mark ?? [] } : undefined} onPages={setPages} onCannot={refuse} />
                 : <iframe src={now.url} title={name} className="h-full min-h-[60vh] w-full rounded-lg bg-white" />
               : now.kind === 'picture'
                 ? (

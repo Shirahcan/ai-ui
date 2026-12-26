@@ -5,12 +5,14 @@
 export interface PdfViewport {
   width: number;
   height: number;
+  /** From points on the page to the page as shown. Without it no words can be marked. */
+  transform?: number[];
 }
 
 export interface PdfPage {
   getViewport(options: { scale: number }): PdfViewport;
   render(options: { canvas: HTMLCanvasElement; viewport: PdfViewport; transform?: number[] }): { promise: Promise<void>; cancel(): void };
-  getTextContent(): Promise<{ items: { str?: string; hasEOL?: boolean }[] }>;
+  getTextContent(): Promise<{ items: { str?: string; hasEOL?: boolean; transform?: number[]; width?: number; height?: number }[] }>;
 }
 
 export interface PdfFile {

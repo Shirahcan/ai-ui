@@ -556,6 +556,7 @@ providePdfLibrary(async () => {                     // once, at module scope; lo
 * Ask the server for an Office file as pages first (ai-client `ViewAsPdf`); one that arrives unconverted is offered as a
   download. So is a dynamic Adobe form, a locked file and a damaged one, each with its reason. HTML is never run.
 * Without a library a PDF falls back to the browser's own viewer.
+* `page={3} mark={['Queen Street']}` opens a PDF at that page with the words marked. A scan opens there, unmarked.
 
 ## What changed between two versions: `CompareTool`, `CompareView`, in `@shirahcan/ai-ui/documents` (1.203)
 
@@ -660,6 +661,20 @@ One quiet line under a file: "The same file is also under “Bank statement”."
 
 * `here: true` for a twin in the same place ("This file is here more than once"). No places: nothing is drawn.
 * `fileName` names the file, where the note is not right under it. `labels` replaces any sentence with your own.
+
+## Searching inside documents: `DocumentSearch`, in `@shirahcan/ai-ui/documents`
+
+"Which document has the employer's address?" A box, and what was found: the document, the page, the words around it.
+Pairs with ai-client's `DocumentSearchAnswers`; the product's route names the files this reader may open.
+
+```tsx
+const api = useMemo(() => documentSearchApi(`/api/v1/cases/${id}/documents/search`, { json }), [id]);
+<DocumentSearch api={api} onOpen={(doc, at) => show(doc.ref, at?.page, at?.words)} onError={report} />
+```
+
+* Open the result with `DocumentView`'s `page` and `mark`. `at` is null when only the file's name matched.
+* The first search of a document reads it, and says how many are left. What could not be read is listed.
+* `onActive` tells the page to put its own list aside. `labels` replaces any word; `locale="fr"` is built in.
 
 ## Any document, filled in and signed: `@shirahcan/ai-ui/fillable` (1.190)
 

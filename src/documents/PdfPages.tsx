@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { placesOf, type MarkedPlace } from './marks';
 import { needsAdobe, pageText, type PdfFile, type PdfLibrary, type PdfPage } from './pdf';
 import { Spinner } from './parts';
 import { bytesOf } from './saveFile';
@@ -19,12 +20,14 @@ interface PdfPagesProps {
   sizes?: { width: number; height: number }[];
   /** Drawn over a page (counted from 0) once it is there. Place it in percentages, and any zoom lines up. */
   over?: (page: number) => ReactNode;
+  /** Open at this page, counted from 1, with these words marked on it. */
+  open?: { page: number; words: string[] };
   onPages?: (count: number) => void;
   onCannot: (why: WhyNot, error?: unknown) => void;
 }
 
 /** Every page, drawn by us: the same on a phone, and whatever the browser is set to do with a PDF. */
-export function PdfPages({ bytes, name, library, zoom, sizes, over, onPages, onCannot }: PdfPagesProps) {
+export function PdfPages({ bytes, name, library, zoom, sizes, over, open, onPages, onCannot }: PdfPagesProps) {
   const { words: said } = useDocumentWords();
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -74,17 +77,55 @@ export function PdfPages({ bytes, name, library, zoom, sizes, over, onPages, onC
   }, [bytes, library]);
 
   const pdf = file?.of === bytes ? file.pdf : null;
+  const found = useOpenedAt(pdf, open);
+  const ready = pdf !== null && width > 0;
+  useEffect(() => {
+    if (!ready || !found) return;
+    const sheet = box.current?.querySelector(`[data-page="${found.page}"]`);
+    const mark = sheet?.querySelector('[data-marked]');
+    (mark ?? sheet)?.scrollIntoView?.({ block: mark ? 'center' : 'start', inline: 'nearest' });
+  }, [ready, found]);
+
   return (
     <div ref={box} className="w-full">
       {pdf && width > 0
-        ? Array.from({ length: pdf.numPages }, (_, i) => <Page key={i} pdf={pdf} number={i + 1} name={name} width={Math.floor(width * zoom)} size={sizes?.[i]} over={over?.(i)} />)
+        ? Array.from({ length: pdf.numPages }, (_, i) => <Page key={i} pdf={pdf} number={i + 1} name={name} width={Math.floor(width * zoom)} size={sizes?.[i] ?? found?.sizes[i]} marks={found?.page === i + 1 ? found.marks : undefined} over={over?.(i)} />)
         : <div role="status" aria-label={said.openingDocument} className="flex min-h-[320px] items-center justify-center text-slate-500"><Spinner /></div>}
     </div>
   );
 }
 
+interface OpenedAt {
+  page: number;
+  /** Of the pages up to it: a wide page above it, not drawn yet, would otherwise push it away once it is. */
+  sizes: { width: number; height: number }[];
+  marks: MarkedPlace[];
+}
+
+/** Where to open, once everything needed to stay there is known. */
+function useOpenedAt(pdf: PdfFile | null, open?: { page: number; words: string[] }): OpenedAt | null {
+  const [at, setAt] = useState<{ of: PdfFile; asked: string; is: OpenedAt } | null>(null);
+  const asked = open ? JSON.stringify([open.page, open.words]) : null;
+  useEffect(() => {
+    if (!pdf || asked === null) return;
+    let gone = false;
+    const [wanted, words] = JSON.parse(asked) as [number, string[]];
+    const page = Math.min(Math.max(1, Math.round(wanted)), pdf.numPages);
+    void (async () => {
+      const before = await Promise.all(Array.from({ length: page }, (_, i) => pdf.getPage(i + 1)));
+      const sizes = before.map((p) => p.getViewport({ scale: 1 })).map(({ width, height }) => ({ width, height }));
+      const marks = await placesOf(before[page - 1]!, words).catch(() => []);
+      if (!gone) setAt({ of: pdf, asked, is: { page, sizes, marks } });
+    })().catch(() => {});   // it opens at the first page, as it would have
+    return () => {
+      gone = true;
+    };
+  }, [pdf, asked]);
+  return at && at.of === pdf && at.asked === asked ? at.is : null;
+}
+
 /** One page, drawn when it comes near the screen: a 200 page file opens as fast as a letter. */
-function Page({ pdf, number, name, width, size, over }: { pdf: PdfFile; number: number; name: string; width: number; size?: { width: number; height: number }; over?: ReactNode }) {
+function Page({ pdf, number, name, width, size, marks, over }: { pdf: PdfFile; number: number; name: string; width: number; size?: { width: number; height: number }; marks?: MarkedPlace[]; over?: ReactNode }) {
   const { words: said } = useDocumentWords();
   const holder = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -151,6 +192,9 @@ function Page({ pdf, number, name, width, size, over }: { pdf: PdfFile; number: 
   return (
     <div ref={holder} data-page={number} className="relative mx-auto mb-3 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm last:mb-0" style={{ width, height }}>
       <canvas ref={canvas} role="img" aria-label={said.pageOf(name, number, pdf.numPages)} className="block h-full w-full" />
+      {marks?.map((m, i) => (
+        <span key={i} data-marked aria-hidden="true" className="pointer-events-none absolute rounded-sm bg-yellow-300/50 outline outline-1 outline-yellow-600" style={{ left: `${m.left * 100}%`, top: `${m.top * 100}%`, width: `${m.width * 100}%`, height: `${m.height * 100}%`, mixBlendMode: 'multiply' }} />
+      ))}
       {page && over}
       {words !== '' && <p className="sr-only">{words}</p>}
     </div>
