@@ -60,6 +60,8 @@ describe('notes on a page', () => {
     const json = await open(state([]), state([note('a')]), { onChanged: changed });
     fireEvent.click(screen.getByRole('button', { name: 'Add a note' }));
     const sheet = screen.getByRole('button', { name: 'Put the note on page 2' });
+    // Chromium throws this for a press that is no live pointer, which is what a recorded walk makes.
+    sheet.setPointerCapture = () => { throw new DOMException('No active pointer', 'NotFoundError'); };
     mouse('pointerDown', sheet, 300, 400);
     mouse('pointerMove', sheet, 120, 200);
     mouse('pointerUp', sheet, 150, 200);

@@ -54,7 +54,7 @@ export function PageMarks({ page, notes, selected, placing, draft, words, onSele
           onPointerDown={(e) => {
             finger.current = e.pointerType === 'touch';
             if (!draws(e)) return;
-            e.currentTarget.setPointerCapture?.(e.pointerId);
+            follow(e);
             setFrom(at(e, e.currentTarget));
           }}
           onPointerMove={(e) => from && setDrawn(between(page, from, at(e, e.currentTarget)))}
@@ -143,7 +143,7 @@ function Draft({ place, words, at, onPlace }: {
         className="absolute -bottom-3 -right-3 h-6 w-6 cursor-nwse-resize touch-none rounded-full border-2 border-white bg-amber-700 shadow"
         style={place.w === null ? { bottom: -30, right: -30 } : undefined}
         onPointerDown={(e) => {
-          e.currentTarget.setPointerCapture?.(e.pointerId);
+          follow(e);
           setSizing(true);
         }}
         onPointerMove={(e) => {
@@ -156,4 +156,13 @@ function Draft({ place, words, at, onPlace }: {
       />
     </div>
   );
+}
+
+/** Keep hearing the pointer when it leaves the element. A press that is not a live pointer (a test, a script) cannot be held. */
+function follow(e: PointerEvent) {
+  try {
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  } catch {
+    // The press still places the note.
+  }
 }
