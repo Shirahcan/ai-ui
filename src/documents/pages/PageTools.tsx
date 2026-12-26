@@ -4,6 +4,8 @@ import { Note, Pill, Spinner, TextButton } from '../parts';
 import type { MadePdf, PageToolsApi } from './api';
 import { moved, nudged, pagesOf, removed, splitAt, takenOut, turned } from './arrange';
 import { MadeFiles } from './MadeFiles';
+import { ORDER_PAGES_LABELS, OrderNote, useOrderPages, type OrderPagesLabels } from './OrderPages';
+import type { PageOrderApi } from './pageOrder';
 import { PageTile } from './PageTile';
 import { PDF_PLACES_LABELS, type PdfPlaces, type PdfPlacesLabels } from './places';
 import { SORT_SCAN_LABELS, SortScan, type SortScanLabels } from './SortScan';
@@ -22,6 +24,9 @@ export interface PageToolsProps {
   /** Offers to find the documents in one scan of several papers (1.208; pairs with ai-client's `ScanSortingRoutes`). */
   sort?: ScanSortApi;
   sortLabels?: SortScanLabels;
+  /** Offers to put loose pages in reading order (1.217; pairs with ai-client's `PageOrderingRoutes`). */
+  order?: PageOrderApi;
+  orderLabels?: OrderPagesLabels;
   /** Files already on the table when it opens: a scan the product holds (1.208). Read once; give another `key` for others. */
   start?: File[];
   /** What the document made of `start` is called, when the product already knows (1.213). Else its first file's name. */
@@ -40,8 +45,9 @@ const nothing = () => {};
  * changed: new PDFs are made. (1.202, Portify plan shared-document-tools-2-2026-12-26; pairs with ai-client's
  * `PageToolRoutes`.) Needs `providePdfLibrary`.
  */
-export function PageTools({ api, sizes = [], actionsFor, onError = nothing, sort, sortLabels = SORT_SCAN_LABELS.en, start: begin, startName, places, placesLabels = PDF_PLACES_LABELS.en }: PageToolsProps) {
+export function PageTools({ api, sizes = [], actionsFor, onError = nothing, sort, sortLabels = SORT_SCAN_LABELS.en, order, orderLabels = ORDER_PAGES_LABELS.en, start: begin, startName, places, placesLabels = PDF_PLACES_LABELS.en }: PageToolsProps) {
   const t = usePageTools(api, onError);
+  const ordering = useOrderPages(order, t, orderLabels, onError);
   const [given] = useState(() => new Set<string>());
   const begun = useRef(false);
   const { bring } = t;
@@ -178,6 +184,7 @@ export function PageTools({ api, sizes = [], actionsFor, onError = nothing, sort
             ) : (
               <>
                 {add}
+                {ordering.offered && <Tool disabled={ordering.working || t.tidying || t.opening} onClick={() => void ordering.order()}>{orderLabels.start}</Tool>}
                 <Tool onClick={() => t.setChosen(new Set(all.map((p) => p.key)))}>Choose all</Tool>
                 <span className="hidden px-2 text-sm text-slate-600 md:inline">Choose pages to turn, move or leave them out.</span>
               </>
@@ -188,6 +195,7 @@ export function PageTools({ api, sizes = [], actionsFor, onError = nothing, sort
             </span>
           </div>
 
+          <OrderNote o={ordering} docs={docs} labels={orderLabels} />
           {sort && <SortScan api={sort} t={t} labels={sortLabels} onError={onError} />}
 
           {docs.map((doc, n) => (
@@ -237,8 +245,8 @@ export function PageTools({ api, sizes = [], actionsFor, onError = nothing, sort
   );
 }
 
-function Tool({ children, onClick, danger = false, pressed }: { children: ReactNode; onClick: () => void; danger?: boolean; pressed?: boolean }) {
+function Tool({ children, onClick, danger = false, pressed, disabled = false }: { children: ReactNode; onClick: () => void; danger?: boolean; pressed?: boolean; disabled?: boolean }) {
   return (
-    <button type="button" onClick={onClick} aria-pressed={pressed} className={`min-h-9 whitespace-nowrap rounded-full border border-slate-200 px-3 text-sm font-medium outline-none hover:bg-slate-50 focus-visible:ring-2 ${danger ? 'text-red-600' : 'text-slate-700'} ${pressed ? 'bg-slate-200' : 'bg-white'}`}>{children}</button>
+    <button type="button" onClick={onClick} disabled={disabled} aria-pressed={pressed} className={`min-h-9 disabled:opacity-50 whitespace-nowrap rounded-full border border-slate-200 px-3 text-sm font-medium outline-none hover:bg-slate-50 focus-visible:ring-2 ${danger ? 'text-red-600' : 'text-slate-700'} ${pressed ? 'bg-slate-200' : 'bg-white'}`}>{children}</button>
   );
 }

@@ -609,6 +609,16 @@ scanSortApi({ post, get }, 'v1/ai/sort-scan', `v1/cases/${id}/sort-scan`)
 
 * Words: `SORT_SCAN_LABELS.en` and `.fr`, through `sortLabels`. ⚠ Memoise the api.
 
+**Loose pages in the wrong order** (1.217): give it `order` and "Put these in order" stands in the toolbar once there are two
+pages. Pages move only inside the document the person has them in; one Undo puts them back, and what was hard to tell says so.
+
+```tsx
+// Laravel: PageOrderingRoutes::mount() (ai-client 1.129). It asks a model, so it has a mount of its own.
+<PageTools api={api} order={pageOrderApi({ post, get }, 'v1/ai/order-pages')} />
+```
+
+* Words: `ORDER_PAGES_LABELS.en` and `.fr`, through `orderLabels`. Up to 60 pages at a time.
+
 **Putting the PDFs somewhere** (1.212): `places={{ list, put }}` gives every finished PDF a list of the product's places, an
 "Add" and one "Add all". A document sorted to a place by name starts on it, once. `put(made, place)` files it on your server and
 rejects with words for the person. `waiting: false` lists a place under "Already has a file". Words: `PDF_PLACES_LABELS`.
