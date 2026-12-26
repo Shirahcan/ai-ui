@@ -1,11 +1,54 @@
-import { DocumentQualityNote } from './DocumentQualityNote';
+import { useState } from 'react';
+import { DocumentQualityNote, type DocumentQuality } from './DocumentQualityNote';
 import { dropUploadCheck, isSpokenFor, useAskingUploadChecks, useUploadCheckOf, useUploadChecks, type ReadUploadChecks } from './uploadChecks';
 
-/** Beside one uploaded file: "Checking that it can be read", then what was found, if anything. By the name it was sent under. */
-export function UploadCheckNote({ fileName, onSendAgain }: { fileName: string | null | undefined; onSendAgain?: () => void }) {
+const LEFT = 'ai-ui.upload-checks.left';
+
+function leftAsTheyAre(): string[] {
+  try {
+    const left: unknown = JSON.parse(window.localStorage.getItem(LEFT) ?? '[]');
+    return Array.isArray(left) ? left.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export interface UploadCheckNoteProps {
+  /** The name it was sent under: finds what this tab has just sent. */
+  fileName: string | null | undefined;
+  onSendAgain?: () => void;
+  /** What the server keeps with the document (ai-client 1.138 `notesOnStored`), for anybody, on any device. */
+  quality?: DocumentQuality | null;
+  /** With `quality`: "Keep it" is remembered for this document on this device. */
+  documentId?: string | null;
+  /** Somebody reading what another person sent: said, and nothing asked of them. */
+  reviewer?: boolean;
+}
+
+/**
+ * Beside one uploaded file: "Checking that it can be read", then what was found, if anything. What this tab has just sent
+ * comes first (it is newer than the page), then what is kept with the document.
+ */
+export function UploadCheckNote({ documentId, ...props }: UploadCheckNoteProps) {
+  return <NoteOnOne key={documentId ?? ''} documentId={documentId} {...props} />;
+}
+
+function NoteOnOne({ fileName, onSendAgain, quality, documentId, reviewer = false }: UploadCheckNoteProps) {
   const check = useUploadCheckOf(fileName);
-  if (!check) return null;
-  return <DocumentQualityNote key={check.pass} quality={check.quality} onSendAgain={onSendAgain} onKeep={() => dropUploadCheck(check.pass)} />;
+  const [left, setLeft] = useState(() => !!documentId && leftAsTheyAre().includes(documentId));
+  const leave = () => {
+    if (check) dropUploadCheck(check.pass);
+    if (!documentId) return;
+    setLeft(true);
+    try {
+      window.localStorage.setItem(LEFT, JSON.stringify([...leftAsTheyAre().filter((id) => id !== documentId), documentId].slice(-200)));
+    } catch {
+      // A browser that keeps nothing says it again next time.
+    }
+  };
+  if (check) return <DocumentQualityNote key={check.pass} quality={check.quality} onSendAgain={onSendAgain} onKeep={leave} />;
+  if (reviewer) return <DocumentQualityNote quality={quality} reviewer />;
+  return left ? null : <DocumentQualityNote quality={quality} onSendAgain={onSendAgain} onKeep={leave} />;
 }
 
 export interface UploadCheckNotesProps {

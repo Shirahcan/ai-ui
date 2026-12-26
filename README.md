@@ -661,7 +661,11 @@ receiveUploadChecks(response.headers[UPLOAD_CHECKS_HEADER], filesIn(response.con
 <UploadCheckNote fileName={file.name} onSendAgain={() => picker.click()} />
 // when a file is replaced or removed (1.223), or the corner goes on about the one that is gone
 forgetUploadCheck(file.name);
+// kept with the document (1.224, ai-client 1.138 `notesOnStored`): said on any device, and to whoever reads it
+<UploadCheckNote fileName={doc.file_name} quality={doc.readability} documentId={doc.id} reviewer={!isMine} />
 ```
+
+⚠ Call `forgetUploadCheck` only after the new file is in: if it fails to arrive, the old file is still the one held.
 
 ## The same file sent twice: `SameFileNote`, in `@shirahcan/ai-ui/documents` (1.210)
 

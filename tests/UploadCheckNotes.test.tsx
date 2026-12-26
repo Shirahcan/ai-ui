@@ -80,6 +80,30 @@ describe('UploadCheckNotes', () => {
     expect(screen.queryByRole('region')).toBeNull();
   });
 
+  it('says what is kept with the document, remembers Keep it for that document, and asks a reviewer for nothing', () => {
+    const note = (id: string, reviewer = false) => <UploadCheckNote fileName="letter.jpg" quality={blurred} documentId={id} reviewer={reviewer} />;
+    const { unmount } = render(note('d1'));
+    fireEvent.click(screen.getByRole('button', { name: 'Keep it' }));
+    expect(screen.queryByRole('note')).toBeNull();
+    unmount();
+    const again = render(note('d1'));
+    expect(screen.queryByRole('note')).toBeNull();
+    again.rerender(note('d2'));
+    expect(screen.getByText('This will be hard to read')).toBeTruthy();
+    again.rerender(note('d1', true));
+    expect(screen.getByText('This is hard to read.')).toBeTruthy();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('believes what this tab has just sent over what the page was given', async () => {
+    const read = vi.fn().mockResolvedValue({ a: null });
+    render(<><UploadCheckNote fileName="letter.jpg" quality={blurred} documentId="old" /><UploadCheckNotes read={read} /></>);
+    expect(screen.getByText('This will be hard to read')).toBeTruthy();
+    act(() => receiveUploadChecks('a', [file('letter.jpg')]));
+    await wait(3100);
+    expect(screen.queryByRole('note')).toBeNull();
+  });
+
   it('gives up on one that is never answered', async () => {
     const read = vi.fn().mockRejectedValue(new Error('offline'));
     render(<UploadCheckNotes read={read} />);
