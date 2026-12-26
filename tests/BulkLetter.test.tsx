@@ -53,6 +53,30 @@ describe('one letter for many people', () => {
     expect(screen.getByText('No email address yet, Cook')).toBeTruthy();
   });
 
+  it('ticks at once, counts on the tick before it, and takes a refused one back (1.223.2)', async () => {
+    const { api } = server(draft({ people: [] }));
+    const answers: ((ok: boolean) => void)[] = [];
+    const two = draft({ people: [person(), person({ id: 'p2', ref: 'w:2', name: 'Bo Li' })] });
+    api.keep.mockImplementation(() => new Promise((done, no) => { answers.push((ok) => (ok ? done(two) : no(new Error('Not that.')))); }));
+    render(<Page api={api} step="people" />);
+    const box = (name: RegExp) => screen.getByRole('checkbox', { name }) as HTMLInputElement;
+    await screen.findByText('0 chosen');
+    fireEvent.click(box(/Ana Lima/));
+    expect(box(/Ana Lima/).checked).toBe(true);
+    fireEvent.click(box(/Bo Li/));
+    expect(box(/Everybody/).checked).toBe(true);
+    await waitFor(() => expect(answers).toHaveLength(1));
+    await act(async () => { answers[0]!(true); });
+    await waitFor(() => expect(api.keep).toHaveBeenLastCalledWith('l1', { choose: ['w:1', 'w:2'] }));
+    await act(async () => { answers[1]!(true); });
+    fireEvent.click(box(/Bo Li/));
+    expect(box(/Bo Li/).checked).toBe(false);
+    await waitFor(() => expect(answers).toHaveLength(3));
+    await act(async () => { answers[2]!(false); });
+    expect(box(/Bo Li/).checked).toBe(true);
+    expect(screen.getByRole('alert').textContent).toBe('Not that.');
+  });
+
   it('asks before a spreadsheet takes the place of the people chosen, and polls while it is read', async () => {
     const { api, set } = server(draft());
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -61,9 +85,15 @@ describe('one letter for many people', () => {
     const file = new File(['a'], 'people.csv');
     fireEvent.change(container.querySelector('input[type=file]') as HTMLInputElement, { target: { files: [file] } });
     expect(api.sheet).not.toHaveBeenCalled();
+    // While it is on its way, the choice stays on the spreadsheet: it used to jump back to the list (1.223.1).
+    let arrived = () => {};
+    api.sheet.mockImplementationOnce(() => new Promise((done) => { arrived = () => done(reading); }));
     const reading = draft({ source: 'sheet', people: [], sheet: { file: 'people.csv', status: 'reading', problem: null, left_out: 0, columns: [] } });
     set(reading);
     fireEvent.click(screen.getByRole('button', { name: 'Go on' }));
+    await waitFor(() => expect(api.sheet).toHaveBeenCalled());
+    expect((screen.getByRole('radio', { name: 'Bring a spreadsheet' }) as HTMLInputElement).checked).toBe(true);
+    arrived();
     await screen.findByText(/Reading the spreadsheet/);
     expect(api.sheet).toHaveBeenCalledWith('l1', file);
     set({ ...reading, people: [person()], sheet: { ...reading.sheet!, status: 'ready', left_out: 3 } });

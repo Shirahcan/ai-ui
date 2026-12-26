@@ -62,16 +62,34 @@ export async function placesOf(page: PdfPage, wanted: string[]): Promise<MarkedP
 
 type Item = Awaited<ReturnType<PdfPage['getTextContent']>>['items'][number];
 
+/**
+ * How wide a letter is beside an ordinary one, as most typefaces draw it. The file says how wide a whole run is, not each
+ * letter: counted all alike, a mark stopped a letter short of a word that follows an "i" or an "l".
+ */
+function wide(letter: string): number {
+  if (/[iljI|.,:;'’!]/.test(letter)) return 0.47;
+  if (/[ftr\s()[\]/-]/.test(letter)) return 0.6;
+  if (/[mMW@%]/.test(letter)) return 1.5;
+  if (/[w\p{Lu}]/u.test(letter)) return 1.25;
+  return /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(letter) ? 1.8 : 1;
+}
+
+/** How far along a run its first `n` letters reach, from 0 to 1. */
+function reach(str: string, n: number): number {
+  const sum = (s: string) => Array.from(s).reduce((all, letter) => all + wide(letter), 0);
+  return sum(str.slice(0, n)) / sum(str);
+}
+
 /** Letters `a` to `b` of one run of text, as a box on the page as it is shown, turned pages included. */
 function placed(item: Item, a: number, b: number, view: number[], size: { width: number; height: number }): MarkedPlace | null {
   const t = item.transform;
-  const length = item.str?.length ?? 0;
-  if (!t || !item.width || length === 0) return null;
+  const str = item.str ?? '';
+  if (!t || !item.width || str === '') return null;
   const [along, up] = [Math.hypot(t[0]!, t[1]!) || 1, Math.hypot(t[2]!, t[3]!) || 1];
   const [ux, uy, vx, vy] = [t[0]! / along, t[1]! / along, t[2]! / up, t[3]! / up];
   const tall = item.height || up;
-  const corners = [a, b].flatMap((n) => [-0.22, 0.85].map((h) => {
-    const [x, y] = [t[4]! + ux * item.width! * (n / length) + vx * tall * h, t[5]! + uy * item.width! * (n / length) + vy * tall * h];
+  const corners = [a, b].map((n) => item.width! * reach(str, n)).flatMap((far) => [-0.22, 0.85].map((h) => {
+    const [x, y] = [t[4]! + ux * far + vx * tall * h, t[5]! + uy * far + vy * tall * h];
     return [view[0]! * x + view[2]! * y + view[4]!, view[1]! * x + view[3]! * y + view[5]!] as const;
   }));
   const [xs, ys] = [corners.map((c) => c[0]), corners.map((c) => c[1])];

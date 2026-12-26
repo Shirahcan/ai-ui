@@ -127,9 +127,15 @@ describe('the words on a page', () => {
   it('are found whole, whatever their capitals and accents, and placed where they stand', async () => {
     const places = await placesOf(page([run('The Employer of Montréal', 60, 700), run('Employers', 60, 600)]), ['employer', 'MONTREAL']);
     expect(places).toHaveLength(2);
-    expect(places[0]!.left).toBeCloseTo((60 + 4 * 5) / 600);
-    expect(places[0]!.width).toBeCloseTo((8 * 5) / 600);
     expect(places[0]!.top).toBeCloseTo((800 - 708.5) / 800);
+  });
+
+  // Measured on a real page (2026-12-26), where counting every letter alike stopped the mark a letter short.
+  it('are covered to their last letter, narrow and wide ones before them or not', async () => {
+    const line = run('14 Marigold Street, Halifax', 0, 700);
+    const places = await placesOf(page([line]), ['Marigold', 'Street']);
+    const along = places.map((p) => [p.left, p.left + p.width].map((x) => (x * 600) / line.width!));
+    [[0.117, 0.438], [0.466, 0.693]].forEach((real, i) => real.forEach((at, j) => expect(Math.abs(along[i]![j]! - at)).toBeLessThan(0.01)));
   });
 
   it('are found across two runs and a line break, as a box on each', async () => {
