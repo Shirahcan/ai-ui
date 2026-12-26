@@ -613,6 +613,16 @@ scanSortApi({ post, get }, 'v1/ai/sort-scan', `v1/cases/${id}/sort-scan`)
 "Add" and one "Add all". A document sorted to a place by name starts on it, once. `put(made, place)` files it on your server and
 rejects with words for the person. `waiting: false` lists a place under "Already has a file". Words: `PDF_PLACES_LABELS`.
 
+### A document translated by a person (1.214)
+
+Over ai-client's `Laravel\TranslationPacks` (1.127). Our translation is only a draft for the translator; theirs counts.
+
+- `<GetTranslated api={getTranslatedApi('/documents/7/translation', { json, blob })} onOpen={(file, name) => ...} setUp={<a ...>} />`:
+  who to ask, where it stands, what came back, accept it or ask for a change. `setUp` is shown while no rule is set.
+- `<TranslatorPage api={translatorApi(`${API}/translate-for/${token}`)} />`: the page behind the emailed link, no account: a
+  code, the document and the draft, who they are, their file, their signed declaration. ⚠ Memoise both `api`s.
+
+
 `<DocumentQualityNote quality={notes[ref]} onSendAgain={...} />` draws what ai-client's `DocumentQualities::notes()` says
 beside an upload: hard to read, on which page, and why. ⚠ It advises. Never make somebody answer it to go on.
 
