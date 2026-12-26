@@ -1,6 +1,7 @@
 import type { ButtonHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react';
 import { aiVar } from '../theme';
 import type { DocumentLanguageOption } from './types';
+import { useDocumentWords } from './words';
 
 const PILL = 'inline-flex min-h-9 items-center justify-center gap-2 rounded-full px-4 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60';
 
@@ -44,6 +45,7 @@ export function Note({ tone = 'plain', role, children }: { tone?: 'plain' | 'war
 
 /** The phone's own list: long, searchable by typing, and reachable with any keyboard. */
 export function LanguageSelect({ options, empty, ...rest }: SelectHTMLAttributes<HTMLSelectElement> & { options: DocumentLanguageOption[]; empty: string }) {
+  const { languageName } = useDocumentWords();
   return (
     <select
       {...rest}
@@ -52,8 +54,13 @@ export function LanguageSelect({ options, empty, ...rest }: SelectHTMLAttributes
     >
       <option value="">{empty}</option>
       {options.map((o) => (
-        <option key={o.code} value={o.code}>{o.own_name === o.name ? o.name : `${o.name} (${o.own_name})`}</option>
+        <option key={o.code} value={o.code}>{optionName(languageName(o.code, o.name), o.own_name)}</option>
       ))}
     </select>
   );
+}
+
+/** "French (Français)", and only once when both read the same. */
+function optionName(name: string, own: string): string {
+  return name.toLowerCase() === own.toLowerCase() ? own : `${name} (${own})`;
 }

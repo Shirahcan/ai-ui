@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { LanguageSelect, Pill, TextButton } from './parts';
 import type { TranslatedDocumentState } from './types';
+import { useDocumentWords } from './words';
 
 /** "This document is in French." and, beside it, the way to say otherwise. */
 export function LanguageLine({ state, busy, onCorrect }: {
@@ -8,6 +9,7 @@ export function LanguageLine({ state, busy, onCorrect }: {
   busy: boolean;
   onCorrect: (code: string) => Promise<boolean>;
 }) {
+  const { words, languageName } = useDocumentWords();
   const [open, setOpen] = useState(false);
   const [code, setCode] = useState('');
   const known = state.language !== null;
@@ -17,15 +19,15 @@ export function LanguageLine({ state, busy, onCorrect }: {
     <div className="space-y-2 text-sm text-slate-700">
       <p className="flex flex-wrap items-center gap-x-2">
         {known
-          ? <span>This document is in <strong className="font-semibold text-slate-900">{state.language_name}</strong>{state.language_corrected ? ' (corrected)' : ''}.</span>
-          : <span>The language of this document could not be told. Which one is it in?</span>}
-        {known && !open && <TextButton onClick={() => setOpen(true)}>Not right?</TextButton>}
+          ? <span>{words.isIn}<strong className="font-semibold text-slate-900">{languageName(state.language ?? '', state.language_name ?? '')}</strong>{state.language_corrected ? words.corrected : ''}.</span>
+          : <span>{words.notTold}</span>}
+        {known && !open && <TextButton onClick={() => setOpen(true)}>{words.notRight}</TextButton>}
       </p>
       {asking && (
         <div className="flex flex-wrap items-center gap-2">
           <LanguageSelect
-            aria-label="The language this document is in"
-            empty="Choose its language"
+            aria-label={words.itsLanguage}
+            empty={words.chooseLanguage}
             options={state.document_languages.filter((l) => l.code !== state.language)}
             value={code}
             onChange={(e) => setCode(e.target.value)}
@@ -41,9 +43,9 @@ export function LanguageLine({ state, busy, onCorrect }: {
               }
             })}
           >
-            Save language
+            {words.saveLanguage}
           </Pill>
-          {known && <TextButton onClick={() => setOpen(false)}>Cancel</TextButton>}
+          {known && <TextButton onClick={() => setOpen(false)}>{words.cancel}</TextButton>}
         </div>
       )}
     </div>

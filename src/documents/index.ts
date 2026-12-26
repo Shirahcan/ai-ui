@@ -16,3 +16,7 @@ export { saveFile } from './saveFile';
 export { TranslatedDocument } from './TranslatedDocument';
 export type { TranslatedDocumentProps } from './TranslatedDocument';
 export type { DocumentLanguageOption, TranslatedDocumentApi, TranslatedDocumentState, TranslatedPassage } from './types';
+export { DocumentLocaleContext } from './words';
+export type { DocumentLocale } from './words';
+export { translatedDocumentApi } from './translatedDocumentApi';
+export type { DocumentRequests, DocumentTranslationPaths } from './translatedDocumentApi';

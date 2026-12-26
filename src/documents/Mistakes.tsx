@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from 'react';
 import { aiVar } from '../theme';
 import { Note, Pill, Spinner, TextButton } from './parts';
 import type { TranslatedPassage } from './types';
+import { useDocumentWords } from './words';
 
 const FIELD = 'block w-full rounded-2xl border bg-white px-3 py-2 text-sm text-slate-900 outline-none focus-visible:ring-2';
 
@@ -13,14 +14,15 @@ export function Mistakes({ language, load, onCorrect, onReport, onError }: {
   onReport: (note: string) => Promise<boolean>;
   onError: (error: unknown) => void;
 }) {
+  const { words } = useDocumentWords();
   const [open, setOpen] = useState<'correct' | 'report' | null>(null);
 
   return (
-    <section aria-label="Mistakes in the translation" className="space-y-3">
+    <section aria-label={words.mistakes} className="space-y-3">
       <div className="flex flex-wrap items-center gap-x-3 text-sm text-slate-700">
-        <span>Something wrong in the {language}?</span>
-        {onCorrect && <TextButton aria-expanded={open === 'correct'} onClick={() => setOpen(open === 'correct' ? null : 'correct')}>Correct a passage</TextButton>}
-        <TextButton aria-expanded={open === 'report'} onClick={() => setOpen(open === 'report' ? null : 'report')}>Report a problem</TextButton>
+        <span>{words.somethingWrong(language)}</span>
+        {onCorrect && <TextButton aria-expanded={open === 'correct'} onClick={() => setOpen(open === 'correct' ? null : 'correct')}>{words.correctPassage}</TextButton>}
+        <TextButton aria-expanded={open === 'report'} onClick={() => setOpen(open === 'report' ? null : 'report')}>{words.reportProblem}</TextButton>
       </div>
       {onCorrect && open === 'correct' && <Passages load={load} onCorrect={onCorrect} onError={onError} />}
       {open === 'report' && <Report onReport={onReport} />}
@@ -29,6 +31,7 @@ export function Mistakes({ language, load, onCorrect, onReport, onError }: {
 }
 
 function Passages({ load, onCorrect, onError }: Required<Pick<Parameters<typeof Mistakes>[0], 'load' | 'onCorrect' | 'onError'>>) {
+  const { words } = useDocumentWords();
   const [passages, setPassages] = useState<TranslatedPassage[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [find, setFind] = useState('');
@@ -42,13 +45,13 @@ function Passages({ load, onCorrect, onError }: Required<Pick<Parameters<typeof 
     return () => { gone = true; };
   }, [load, onError]);
 
-  if (failed) return <Note tone="bad" role="alert">The passages could not be opened. Close this and try again.</Note>;
-  if (passages === null) return <Note role="status"><span className="flex items-center gap-2"><Spinner /> Opening the passages...</span></Note>;
+  if (failed) return <Note tone="bad" role="alert">{words.passagesFailed}</Note>;
+  if (passages === null) return <Note role="status"><span className="flex items-center gap-2"><Spinner /> {words.openingPassages}</span></Note>;
 
-  const words = find.trim().toLowerCase();
+  const wanted = find.trim().toLowerCase();
   const found = passages
     .map((p, index) => ({ ...p, index }))
-    .filter((p) => words === '' || `${p.original}\n${p.text}`.toLowerCase().includes(words));
+    .filter((p) => wanted === '' || `${p.original}\n${p.text}`.toLowerCase().includes(wanted));
 
   const save = async (original: string, text: string | null) => {
     if (!(await onCorrect(original, text))) return false;
@@ -59,12 +62,12 @@ function Passages({ load, onCorrect, onError }: Required<Pick<Parameters<typeof 
 
   return (
     <div className="space-y-2 rounded-2xl border p-3" style={{ borderColor: aiVar('--ai-border') }}>
-      <p className="text-sm text-slate-600">What you change here is changed for everyone who opens this translation.</p>
-      <input type="search" aria-label="Find a passage" placeholder="Find a passage" value={find} onChange={(e) => setFind(e.target.value)} className={FIELD} style={{ borderColor: aiVar('--ai-border') }} />
+      <p className="text-sm text-slate-600">{words.changedForAll}</p>
+      <input type="search" aria-label={words.findPassage} placeholder={words.findPassage} value={find} onChange={(e) => setFind(e.target.value)} className={FIELD} style={{ borderColor: aiVar('--ai-border') }} />
       {found.length === 0
-        ? <p className="px-1 py-3 text-sm text-slate-600">No passage has those words.</p>
+        ? <p className="px-1 py-3 text-sm text-slate-600">{words.noPassage}</p>
         : (
-          <ul tabIndex={0} aria-label="Passages" className="m-0 max-h-80 list-none divide-y divide-slate-100 overflow-y-auto p-0 outline-none focus-visible:ring-2">
+          <ul tabIndex={0} aria-label={words.passages} className="m-0 max-h-80 list-none divide-y divide-slate-100 overflow-y-auto p-0 outline-none focus-visible:ring-2">
             {found.map((p) => <Passage key={p.index} passage={p} onSave={(text) => save(p.original, text)} />)}
           </ul>
         )}
@@ -73,6 +76,7 @@ function Passages({ load, onCorrect, onError }: Required<Pick<Parameters<typeof 
 }
 
 function Passage({ passage, onSave }: { passage: TranslatedPassage; onSave: (text: string | null) => Promise<boolean> }) {
+  const { words } = useDocumentWords();
   const [draft, setDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const field = useId();
@@ -91,18 +95,18 @@ function Passage({ passage, onSave }: { passage: TranslatedPassage; onSave: (tex
         <div className="space-y-1">
           <p dir="auto" className="m-0 whitespace-pre-line break-words text-slate-900">{passage.text}</p>
           <p className="m-0 flex flex-wrap items-center gap-x-3">
-            {passage.corrected && <span className="text-xs font-medium text-emerald-700">Corrected</span>}
-            <TextButton disabled={busy} aria-label={`Correct: ${passage.text.slice(0, 60)}`} onClick={() => setDraft(passage.text)}>Correct</TextButton>
-            {passage.corrected && <TextButton disabled={busy} aria-label={`Undo the correction: ${passage.text.slice(0, 60)}`} onClick={() => void send(null)}>Undo</TextButton>}
+            {passage.corrected && <span className="text-xs font-medium text-emerald-700">{words.isCorrected}</span>}
+            <TextButton disabled={busy} aria-label={words.correctThis(passage.text.slice(0, 60))} onClick={() => setDraft(passage.text)}>{words.correct}</TextButton>
+            {passage.corrected && <TextButton disabled={busy} aria-label={words.undoThis(passage.text.slice(0, 60))} onClick={() => void send(null)}>{words.undo}</TextButton>}
           </p>
         </div>
       ) : (
         <div className="space-y-2">
-          <label htmlFor={field} className="sr-only">It should say</label>
+          <label htmlFor={field} className="sr-only">{words.shouldSay}</label>
           <textarea id={field} autoFocus dir="auto" rows={3} value={draft} onChange={(e) => setDraft(e.target.value)} className={FIELD} style={{ borderColor: aiVar('--ai-border') }} />
           <div className="flex flex-wrap items-center gap-2">
-            <Pill filled busy={busy} disabled={draft.trim() === '' || draft.trim() === passage.text} onClick={() => void send(draft.trim())}>Save correction</Pill>
-            <TextButton onClick={() => setDraft(null)}>Cancel</TextButton>
+            <Pill filled busy={busy} disabled={draft.trim() === '' || draft.trim() === passage.text} onClick={() => void send(draft.trim())}>{words.saveCorrection}</Pill>
+            <TextButton onClick={() => setDraft(null)}>{words.cancel}</TextButton>
           </div>
         </div>
       )}
@@ -111,16 +115,17 @@ function Passage({ passage, onSave }: { passage: TranslatedPassage; onSave: (tex
 }
 
 function Report({ onReport }: { onReport: (note: string) => Promise<boolean> }) {
+  const { words } = useDocumentWords();
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const field = useId();
 
-  if (sent) return <Note role="status">Your report was sent to the team.</Note>;
+  if (sent) return <Note role="status">{words.reportSent}</Note>;
 
   return (
     <div className="space-y-2 rounded-2xl border p-3" style={{ borderColor: aiVar('--ai-border') }}>
-      <label htmlFor={field} className="block text-sm text-slate-700">What is wrong?</label>
+      <label htmlFor={field} className="block text-sm text-slate-700">{words.whatIsWrong}</label>
       <textarea id={field} rows={3} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} className={FIELD} style={{ borderColor: aiVar('--ai-border') }} />
       <Pill
         filled
@@ -131,7 +136,7 @@ function Report({ onReport }: { onReport: (note: string) => Promise<boolean> }) 
           void onReport(note.trim()).then((done) => { setBusy(false); setSent(done); });
         }}
       >
-        Send report
+        {words.sendReport}
       </Pill>
     </div>
   );

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { DocumentView } from './DocumentView';
 import { saveFile } from './saveFile';
 import { LanguageLine } from './LanguageLine';
@@ -7,6 +7,7 @@ import { Note, Pill, Spinner } from './parts';
 import type { TranslatedDocumentApi } from './types';
 import { useFile, useTranslatedDocument } from './useTranslatedDocument';
 import { ViewIn } from './ViewIn';
+import { DocumentLocaleContext, useDocumentWords, type DocumentLocale } from './words';
 
 export interface TranslatedDocumentProps {
   /** ⚠ Memoise it: a new object each render asks the server again. */
@@ -16,6 +17,8 @@ export interface TranslatedDocumentProps {
   notice?: ReactNode;
   /** The real reason a request failed. ⚠ Keep its identity between renders. */
   onError?: (error: unknown) => void;
+  /** The language the viewer's own words are in. English, or what is around it. */
+  locale?: DocumentLocale;
 }
 
 const quiet = () => {};
@@ -28,7 +31,13 @@ const quiet = () => {};
  * ⚠ A WORKING TRANSLATION, never a certified one, and the page always says so.
  * ⚠ AI runs only on a press.
  */
-export function TranslatedDocument({ api, fileName, notice, onError = quiet }: TranslatedDocumentProps) {
+export function TranslatedDocument({ locale, ...props }: TranslatedDocumentProps) {
+  const around = useContext(DocumentLocaleContext);
+  return <DocumentLocaleContext.Provider value={locale ?? around}><Translated {...props} /></DocumentLocaleContext.Provider>;
+}
+
+function Translated({ api, fileName, notice, onError = quiet }: Omit<TranslatedDocumentProps, 'locale'>) {
+  const { words, languageName } = useDocumentWords();
   const { state, failed, busy, pending, ask } = useTranslatedDocument(api, onError);
   const [showing, setShowing] = useState<'translation' | 'original'>('translation');
 
@@ -56,23 +65,23 @@ export function TranslatedDocument({ api, fileName, notice, onError = quiet }: T
 
   if (state === null) {
     return failed
-      ? <Note tone="bad" role="alert">This document could not be opened. Close this and try again.</Note>
-      : <Note role="status"><span className="flex items-center gap-2"><Spinner /> Opening the document...</span></Note>;
+      ? <Note tone="bad" role="alert">{words.couldNotOpen}</Note>
+      : <Note role="status"><span className="flex items-center gap-2"><Spinner /> {words.openingDocument}...</span></Note>;
   }
 
-  const language = state.languages.find((l) => l.code === target)?.name ?? '';
-  const from = state.language_name;
+  const language = target === null ? '' : languageName(target, state.languages.find((l) => l.code === target)?.name ?? '');
+  const from = state.language === null ? '' : languageName(state.language, state.language_name ?? '');
 
   return (
     <div className="space-y-4">
       {state.offer === 'check' && (
         <Note>
-          <p className="m-0 mb-3">Nobody has looked at which language this document is in yet. It takes a few seconds.</p>
-          <Pill filled busy={busy} onClick={() => void ask(() => api.check())}>Check the language</Pill>
+          <p className="m-0 mb-3">{words.notChecked}</p>
+          <Pill filled busy={busy} onClick={() => void ask(() => api.check())}>{words.check}</Pill>
         </Note>
       )}
       {state.offer === 'checking' && (
-        <Note role="status"><span className="flex items-center gap-2"><Spinner /> Checking which language this document is in...</span></Note>
+        <Note role="status"><span className="flex items-center gap-2"><Spinner /> {words.checking}</span></Note>
       )}
       {state.offer === 'view' && (
         <>
@@ -91,26 +100,26 @@ export function TranslatedDocument({ api, fileName, notice, onError = quiet }: T
 
       {updating && (
         <Note role="status">
-          <span className="flex items-center gap-2"><Spinner /> <span>{again ? 'Updating the pages with your change.' : `Writing it in ${language}. This usually takes under a minute, and carries on if you close this.`}</span></span>
+          <span className="flex items-center gap-2"><Spinner /> <span>{again ? words.updating : words.writing(language)}</span></span>
         </Note>
       )}
       {translation?.status === 'failed' && target !== null && (
         <Note tone="bad" role="alert">
-          <p className="m-0 mb-3">The translation did not finish: {translation.error ?? 'it stopped before the end.'}</p>
-          <Pill busy={busy} onClick={() => void ask(() => api.choose(target))}>Try again</Pill>
+          <p className="m-0 mb-3">{words.didNotFinish(translation.error)}</p>
+          <Pill busy={busy} onClick={() => void ask(() => api.choose(target))}>{words.tryAgain}</Pill>
         </Note>
       )}
 
       {ready && target !== null && (
         <>
           <Note tone="warn" role="note">
-            <p className="m-0"><strong>Working translation{from ? ` from ${from}` : ''}.</strong> {notice ?? 'It is not a certified translation.'}</p>
-            {translation.needs_review && <p className="m-0 mt-1">Parts of this document were hard to read. Check names, dates and numbers against the original.</p>}
+            <p className="m-0"><strong>{words.working(from)}</strong> {notice ?? words.notCertified}</p>
+            {translation.needs_review && <p className="m-0 mt-1">{words.hardToRead}</p>}
             {translation.corrections_unplaced > 0 && (
-              <p className="m-0 mt-1">{translation.corrections_unplaced === 1 ? '1 earlier correction no longer matches' : `${translation.corrections_unplaced} earlier corrections no longer match`} this document and could not be used.</p>
+              <p className="m-0 mt-1">{words.unplaced(translation.corrections_unplaced)}</p>
             )}
           </Note>
-          <div role="group" aria-label="Which version to show" className="inline-flex max-w-full rounded-full bg-slate-100 p-1">
+          <div role="group" aria-label={words.whichVersion} className="inline-flex max-w-full rounded-full bg-slate-100 p-1">
             {(['translation', 'original'] as const).map((v) => (
               <button
                 key={v}
@@ -119,7 +128,7 @@ export function TranslatedDocument({ api, fileName, notice, onError = quiet }: T
                 onClick={() => setShowing(v)}
                 className={`min-h-9 rounded-full px-4 text-sm outline-none focus-visible:ring-2 ${showing === v ? 'bg-white font-medium text-slate-900 shadow-sm' : 'text-slate-600'}`}
               >
-                {v === 'translation' ? language : `Original${from ? ` (${from})` : ''}`}
+                {v === 'translation' ? words.version(language) : words.original(from)}
               </button>
             ))}
           </div>
@@ -128,12 +137,12 @@ export function TranslatedDocument({ api, fileName, notice, onError = quiet }: T
 
       <div className="relative flex h-[65vh] min-h-[320px] flex-col">
         {(loading || (again && view === 'translation')) && (
-          <div className="absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-white/70 text-slate-500" role="status" aria-label="Loading the pages"><Spinner /></div>
+          <div className="absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-white/70 text-slate-500" role="status" aria-label={words.loadingPages}><Spinner /></div>
         )}
         {file && (
           <DocumentView
             file={file.blob}
-            name={file.version === 'original' ? fileName : `${fileName} in ${language}`}
+            name={file.version === 'original' ? fileName : words.nameIn(fileName, language)}
             onDownload={() => saveFile(file.blob, file.version === 'original' ? fileName : `${fileName.replace(/\.[a-z0-9]{2,5}$/i, '')} (${language}).pdf`)}
           />
         )}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { needsAdobe, pageText, type PdfFile, type PdfLibrary, type PdfPage } from './pdf';
 import { Spinner } from './parts';
 import { bytesOf } from './saveFile';
+import { useDocumentWords } from './words';
 
 /** Safari on a phone draws nothing at all on a canvas larger than this. */
 const MOST_PIXELS = 16_000_000;
@@ -24,6 +25,7 @@ interface PdfPagesProps {
 
 /** Every page, drawn by us: the same on a phone, and whatever the browser is set to do with a PDF. */
 export function PdfPages({ bytes, name, library, zoom, sizes, over, onPages, onCannot }: PdfPagesProps) {
+  const { words: said } = useDocumentWords();
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [file, setFile] = useState<{ of: Blob; pdf: PdfFile } | null>(null);
@@ -76,13 +78,14 @@ export function PdfPages({ bytes, name, library, zoom, sizes, over, onPages, onC
     <div ref={box} className="w-full">
       {pdf && width > 0
         ? Array.from({ length: pdf.numPages }, (_, i) => <Page key={i} pdf={pdf} number={i + 1} name={name} width={Math.floor(width * zoom)} size={sizes?.[i]} over={over?.(i)} />)
-        : <div role="status" aria-label="Opening the document" className="flex min-h-[320px] items-center justify-center text-slate-500"><Spinner /></div>}
+        : <div role="status" aria-label={said.openingDocument} className="flex min-h-[320px] items-center justify-center text-slate-500"><Spinner /></div>}
     </div>
   );
 }
 
 /** One page, drawn when it comes near the screen: a 200 page file opens as fast as a letter. */
 function Page({ pdf, number, name, width, size, over }: { pdf: PdfFile; number: number; name: string; width: number; size?: { width: number; height: number }; over?: ReactNode }) {
+  const { words: said } = useDocumentWords();
   const holder = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [near, setNear] = useState(number === 1);
@@ -147,7 +150,7 @@ function Page({ pdf, number, name, width, size, over }: { pdf: PdfFile; number: 
 
   return (
     <div ref={holder} data-page={number} className="relative mx-auto mb-3 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm last:mb-0" style={{ width, height }}>
-      <canvas ref={canvas} role="img" aria-label={`${name}, page ${number} of ${pdf.numPages}`} className="block h-full w-full" />
+      <canvas ref={canvas} role="img" aria-label={said.pageOf(name, number, pdf.numPages)} className="block h-full w-full" />
       {page && over}
       {words !== '' && <p className="sr-only">{words}</p>}
     </div>
