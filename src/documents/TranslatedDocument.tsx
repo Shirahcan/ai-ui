@@ -19,6 +19,11 @@ export interface TranslatedDocumentProps {
   onError?: (error: unknown) => void;
   /** The language the viewer's own words are in. English, or what is around it. */
   locale?: DocumentLocale;
+  /**
+   * Open it in this language, with no press: for a product whose readers expect their own language first. The original
+   * shows meanwhile. Opening the document is then what asks for the translation, so give it only where that is wanted.
+   */
+  openIn?: string;
 }
 
 const quiet = () => {};
@@ -29,16 +34,16 @@ const quiet = () => {};
  * and the box this sits in.
  *
  * ⚠ A WORKING TRANSLATION, never a certified one, and the page always says so.
- * ⚠ AI runs only on a press.
+ * ⚠ AI runs only on a press, or on opening it where the product sets `openIn`.
  */
 export function TranslatedDocument({ locale, ...props }: TranslatedDocumentProps) {
   const around = useContext(DocumentLocaleContext);
   return <DocumentLocaleContext.Provider value={locale ?? around}><Translated {...props} /></DocumentLocaleContext.Provider>;
 }
 
-function Translated({ api, fileName, notice, onError = quiet }: Omit<TranslatedDocumentProps, 'locale'>) {
+function Translated({ api, fileName, notice, onError = quiet, openIn }: Omit<TranslatedDocumentProps, 'locale'>) {
   const { words, languageName } = useDocumentWords();
-  const { state, failed, busy, pending, ask } = useTranslatedDocument(api, onError);
+  const { state, failed, busy, pending, ask } = useTranslatedDocument(api, onError, openIn ?? null);
   const [showing, setShowing] = useState<'translation' | 'original'>('translation');
 
   const translation = state?.offer === 'view' ? state.translation : null;

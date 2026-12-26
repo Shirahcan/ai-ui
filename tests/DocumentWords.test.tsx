@@ -83,3 +83,36 @@ describe('translatedDocumentApi', () => {
     expect(api.correctPassage).toBeUndefined();
   });
 });
+
+describe('openIn', () => {
+  const base = { translation: '/d/translation', original: '/d/file' };
+  const posts = (r: ReturnType<typeof requests>) => r.json.mock.calls.filter(([m]) => m === 'POST');
+
+  it('views it in that language as it opens, once', async () => {
+    const r = requests({ 'POST /d/translation': ready });
+    const api = translatedDocumentApi(base, r);
+    const { rerender } = render(<TranslatedDocument api={api} fileName="cv.pdf" openIn="fr" />);
+    await settle();
+    rerender(<TranslatedDocument api={api} fileName="cv.pdf" openIn="fr" />);
+    await settle();
+    expect(posts(r)).toEqual([['POST', '/d/translation', { language: 'fr' }]]);
+    expect(r.file.mock.calls).toContainEqual(['/d/translation/file?language=fr']);
+  });
+
+  it('checks an unread document first, then views it', async () => {
+    let answers = 0;
+    const r = requests();
+    r.json.mockImplementation(async (method: string) => (method === 'GET' ? { ...english, offer: 'check', language: null } : answers++ === 0 ? english : ready));
+    render(<TranslatedDocument api={translatedDocumentApi(base, r)} fileName="cv.pdf" openIn="fr" />);
+    await settle();
+    await settle();
+    expect(posts(r)).toEqual([['POST', '/d/translation', {}], ['POST', '/d/translation', { language: 'fr' }]]);
+  });
+
+  it('asks for nothing when it is already in that language', async () => {
+    const r = requests();
+    render(<TranslatedDocument api={translatedDocumentApi(base, r)} fileName="cv.pdf" openIn="en" />);
+    await settle();
+    expect(posts(r)).toEqual([]);
+  });
+});
