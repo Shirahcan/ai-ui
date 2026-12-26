@@ -493,7 +493,7 @@ original one press away, and ways to set right what was detected or translated. 
 ```tsx
 import { TranslatedDocument } from '@shirahcan/ai-ui/documents';
 
-const api = useMemo(() => translatedDocumentApi(doc.id), [doc.id]);   // ⚠ memoised: a new object asks the server again
+const api = useMemo(() => translatedDocumentApi(paths, requests), [doc.id]);   // ⚠ memoised: a new object asks the server again
 <TranslatedDocument api={api} fileName={doc.name} notice="Not a certified translation: ..." onError={reportError} />
 ```
 
@@ -505,6 +505,10 @@ const api = useMemo(() => translatedDocumentApi(doc.id), [doc.id]);   // ⚠ mem
   api. They read, set the document's language right and report a problem; "Correct a passage" is not drawn (1.185).
 * ⚠ It always says the translation is a working one; `notice` says what it may not be used for.
 * Set `--ai-accent` on a parent for the product's colour.
+* `locale="fr"` (1.199) puts the viewer's own words, and the languages' names, in French; `DocumentView` takes it too. A
+  product that already knows its reader's language can set `DocumentLocaleContext` once instead.
+* `translatedDocumentApi({ translation, original }, { json, file }, mayReword)` (1.199) is the api for a product that
+  mounts ai-client's `TranslatedViewRoutes`: bring only how it calls its own server.
 
 ## Look at any file: `DocumentView`, in `@shirahcan/ai-ui/documents` (1.196)
 

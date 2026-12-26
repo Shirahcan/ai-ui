@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { aiVar } from '../theme';
 import { Note, Spinner } from './parts';
 import { pdfLibrary } from './pdf';
 import { PdfPages, type WhyNot } from './PdfPages';
 import { bytesOf } from './saveFile';
+import { DocumentLocaleContext, useDocumentWords, type DocumentLocale } from './words';
 
 export interface DocumentViewProps {
   /** ⚠ Keep its identity between renders: a new Blob is a new document. */
@@ -13,6 +14,8 @@ export interface DocumentViewProps {
   onDownload?: () => void;
   /** More buttons for the bar, beside the zoom. */
   children?: ReactNode;
+  /** The language the viewer's own buttons speak. English, or what is around it. */
+  locale?: DocumentLocale;
 }
 
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
@@ -40,7 +43,13 @@ async function kindOf(file: Blob): Promise<Kind> {
  * it never depends on a browser's own PDF viewer: one that has none, or is set to download PDFs, SAVED every "preview"
  * (Portify, 2026-12-25). Anything that cannot be shown says so and offers the download; nothing is ever saved by itself.
  */
-export function DocumentView({ file, name, onDownload, children }: DocumentViewProps) {
+export function DocumentView({ locale, ...props }: DocumentViewProps) {
+  const around = useContext(DocumentLocaleContext);
+  return <DocumentLocaleContext.Provider value={locale ?? around}><Viewer {...props} /></DocumentLocaleContext.Provider>;
+}
+
+function Viewer({ file, name, onDownload, children }: Omit<DocumentViewProps, 'locale'>) {
+  const { words } = useDocumentWords();
   const [known, setKnown] = useState<{ of: Blob; kind: Kind; text: string; url: string } | null>(null);
   const [cannot, setCannot] = useState<{ of: Blob; why: WhyNot } | null>(null);
   const [pages, setPages] = useState(0);
@@ -70,13 +79,13 @@ export function DocumentView({ file, name, onDownload, children }: DocumentViewP
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <div className="flex shrink-0 flex-wrap items-center gap-2 text-sm text-slate-600">
         {zoomable && (
-          <div role="group" aria-label="Zoom" className="inline-flex items-center rounded-full border border-slate-200 bg-white">
-            <BarButton label="Zoom out" onClick={() => step(-1)} disabled={zoom === ZOOMS[0]}>−</BarButton>
-            <button type="button" onClick={() => setZoom(1)} title="Fit the width" className="min-h-9 min-w-[3.25rem] text-center text-xs font-medium outline-none focus-visible:ring-2">{Math.round(zoom * 100)}%</button>
-            <BarButton label="Zoom in" onClick={() => step(1)} disabled={zoom === ZOOMS[ZOOMS.length - 1]}>+</BarButton>
+          <div role="group" aria-label={words.zoom} className="inline-flex items-center rounded-full border border-slate-200 bg-white">
+            <BarButton label={words.zoomOut} onClick={() => step(-1)} disabled={zoom === ZOOMS[0]}>−</BarButton>
+            <button type="button" onClick={() => setZoom(1)} title={words.fitWidth} className="min-h-9 min-w-[3.25rem] text-center text-xs font-medium outline-none focus-visible:ring-2">{Math.round(zoom * 100)}%</button>
+            <BarButton label={words.zoomIn} onClick={() => step(1)} disabled={zoom === ZOOMS[ZOOMS.length - 1]}>+</BarButton>
           </div>
         )}
-        {zoomable && now.kind === 'pdf' && pages > 0 && <span className="whitespace-nowrap text-xs">{pages === 1 ? '1 page' : `${pages} pages`}</span>}
+        {zoomable && now.kind === 'pdf' && pages > 0 && <span className="whitespace-nowrap text-xs">{words.pages(pages)}</span>}
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {children}
           {onDownload && <Save onClick={onDownload} />}
@@ -87,7 +96,7 @@ export function DocumentView({ file, name, onDownload, children }: DocumentViewP
         {why || now?.kind === 'other'
           ? <Cannot why={why} onDownload={onDownload} />
           : now === null
-            ? <div role="status" aria-label="Opening the document" className="flex min-h-[320px] items-center justify-center text-slate-500"><Spinner /></div>
+            ? <div role="status" aria-label={words.openingDocument} className="flex min-h-[320px] items-center justify-center text-slate-500"><Spinner /></div>
             : now.kind === 'pdf'
               ? library
                 ? <PdfPages bytes={file} name={name} library={library} zoom={zoom} onPages={setPages} onCannot={refuse} />
@@ -102,16 +111,11 @@ export function DocumentView({ file, name, onDownload, children }: DocumentViewP
   );
 }
 
-const REASONS: Record<WhyNot, string> = {
-  adobe: 'This is a fillable government form. Only Adobe Reader shows what is filled in, so download it and open it there.',
-  password: 'This file is locked with a password. Download it and open it with the password.',
-  damaged: 'This file could not be opened here; it may be damaged. You can still download it.',
-};
-
 function Cannot({ why, onDownload }: { why: WhyNot | null; onDownload?: () => void }) {
+  const { words } = useDocumentWords();
   return (
     <Note>
-      <p className="m-0 mb-3">{why ? REASONS[why] : 'This kind of file cannot be shown here. Download it to open it.'}</p>
+      <p className="m-0 mb-3">{why ? words[why] : words.cannotShow}</p>
       {onDownload && <Save onClick={onDownload} />}
     </Note>
   );
@@ -124,7 +128,8 @@ function BarButton({ label, onClick, disabled, children }: { label: string; onCl
 }
 
 function Save({ onClick }: { onClick: () => void }) {
+  const { words } = useDocumentWords();
   return (
-    <button type="button" onClick={onClick} className="inline-flex min-h-9 items-center whitespace-nowrap rounded-full border border-slate-200 bg-white px-4 text-xs font-semibold outline-none hover:bg-slate-50 focus-visible:ring-2" style={{ color: aiVar('--ai-accent') }}>Download</button>
+    <button type="button" onClick={onClick} className="inline-flex min-h-9 items-center whitespace-nowrap rounded-full border border-slate-200 bg-white px-4 text-xs font-semibold outline-none hover:bg-slate-50 focus-visible:ring-2" style={{ color: aiVar('--ai-accent') }}>{words.download}</button>
   );
 }
