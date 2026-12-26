@@ -14,7 +14,11 @@ export interface MadePdf {
 }
 
 export interface PageToolsApi {
-  make(files: File[], outputs: PagesAsked[], maxBytes: number | null): Promise<MadePdf[]>;
+  /**
+   * `brought` is the same list as `files`, each as it was brought: a tidied photo is a new file, so a product that must
+   * know which of its own documents are inside a PDF looks there (1.213).
+   */
+  make(files: File[], outputs: PagesAsked[], maxBytes: number | null, brought?: File[]): Promise<MadePdf[]>;
   open(made: MadePdf): Promise<Blob>;
   /** A photo as a clean page. Left out, photos are used as they are. */
   tidy?(photo: File): Promise<{ pdf: Blob; cropped: boolean }>;

@@ -127,6 +127,13 @@ describe('PageTools', () => {
     await screen.findByText('Use the photo as it is');
     press('Make the PDF');
     await waitFor(() => expect(api.make.mock.calls[1]![0][0].name).toBe('permit.pdf'));
+    expect(api.make.mock.calls[1]![3]).toEqual([photo]); // which of the product's own files that clean page is
+  });
+
+  it('opens with files and a name the product already has', async () => {
+    render(<PageTools api={api as unknown as PageToolsApi} start={[file('a.pdf'), file('b.pdf')]} startName="Proof of funds" />);
+    await waitFor(() => expect(screen.getAllByRole('checkbox')).toHaveLength(4));
+    expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Proof of funds');
   });
 
   it('a photo that could not be cleaned is still there, and a refusal keeps the pages', async () => {

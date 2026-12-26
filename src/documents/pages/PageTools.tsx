@@ -24,6 +24,8 @@ export interface PageToolsProps {
   sortLabels?: SortScanLabels;
   /** Files already on the table when it opens: a scan the product holds (1.208). Read once; give another `key` for others. */
   start?: File[];
+  /** What the document made of `start` is called, when the product already knows (1.213). Else its first file's name. */
+  startName?: string;
   /** Where a finished PDF can go in the product. A document sorted to one of them by name starts there (1.212). */
   places?: PdfPlaces;
   placesLabels?: PdfPlacesLabels;
@@ -38,7 +40,7 @@ const nothing = () => {};
  * changed: new PDFs are made. (1.202, Portify plan shared-document-tools-2-2026-12-26; pairs with ai-client's
  * `PageToolRoutes`.) Needs `providePdfLibrary`.
  */
-export function PageTools({ api, sizes = [], actionsFor, onError = nothing, sort, sortLabels = SORT_SCAN_LABELS.en, start: begin, places, placesLabels = PDF_PLACES_LABELS.en }: PageToolsProps) {
+export function PageTools({ api, sizes = [], actionsFor, onError = nothing, sort, sortLabels = SORT_SCAN_LABELS.en, start: begin, startName, places, placesLabels = PDF_PLACES_LABELS.en }: PageToolsProps) {
   const t = usePageTools(api, onError);
   const [given] = useState(() => new Set<string>());
   const begun = useRef(false);
@@ -46,8 +48,8 @@ export function PageTools({ api, sizes = [], actionsFor, onError = nothing, sort
   useEffect(() => {
     if (begun.current || !begin?.length) return;
     begun.current = true;
-    void bring(begin);
-  }, [begin, bring]);
+    void bring(begin, startName);
+  }, [begin, bring, startName]);
   const { docs, chosen } = t;
   const input = useRef<HTMLInputElement>(null);
   const root = useRef<HTMLDivElement>(null);

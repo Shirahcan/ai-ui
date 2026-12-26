@@ -594,7 +594,8 @@ const api = pageToolsApi({ post, get, blob }, 'v1/ai/page-tools');
 * Needs `providePdfLibrary` (above). `onError` is for your log or assistant: the screen has already told the person.
 * `made.run` and `made.output` let your own server take the file: `documents()->pagesFile($run, $output)`.
 * ⚠ Nothing somebody brought is changed, and a photo can always be used as it is.
-* `start={[file]}` opens it with a file you hold (1.208).
+* `start={[file]}` opens it with a file you hold (1.208), `startName` names what is made of it (1.213). To know which of YOUR
+  files are inside a PDF, wrap `api.make`: its fourth argument is each file as you gave it (a cleaned photo is a new file).
 
 **Several papers in one scan** (1.208): give it `sort` and it offers "Sort into documents". Each paper is found and named, and
 the arrangement is filled in for the person to check: one Undo takes it back, unsure ones say so, blank pages can be left out.

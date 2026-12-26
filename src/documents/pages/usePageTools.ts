@@ -78,7 +78,8 @@ export function usePageTools(api: PageToolsApi, onError: (error: unknown) => voi
     }
   }, [patch]);
 
-  const bring = useCallback(async (list: Iterable<File>) => {
+  /** `called`: the name of a document these files begin; without it, their first file's own. */
+  const bring = useCallback(async (list: Iterable<File>, called?: string) => {
     const brought = [...list];
     if (brought.length === 0) return;
     setProblems([]);
@@ -104,7 +105,7 @@ export function usePageTools(api: PageToolsApi, onError: (error: unknown) => voi
         const tidying = photo && !!now.current.api.tidy;
         now.current.files = [...now.current.files, { key, name: file.name, original: source, clean: null, tidying, useClean: true }];
         setFiles(now.current.files);
-        change((d) => added(d, key, source.pages, file.name.replace(/\.[^.]+$/, '')));
+        change((d) => added(d, key, source.pages, called || file.name.replace(/\.[^.]+$/, '')));
         if (tidying) void tidy(key, file);
       } catch (error) {
         if (error instanceof CannotUse) wrong.push(error.message);
@@ -126,8 +127,8 @@ export function usePageTools(api: PageToolsApi, onError: (error: unknown) => voi
     setProblems([]);
     setMaking(true);
     try {
-      const sources = keys.map((k) => inUse(now.current.files.find((f) => f.key === k)!).file);
-      const result = await now.current.api.make(sources, outputs, maxBytes);
+      const used = keys.map((k) => now.current.files.find((f) => f.key === k)!);
+      const result = await now.current.api.make(used.map((f) => inUse(f).file), outputs, maxBytes, used.map((f) => f.original.file));
       if (alive.current) setMade(result.map((m) => (from[m.output]?.sorted?.match ? { ...m, match: from[m.output]!.sorted!.match! } : m)));
     } catch (error) {
       if (alive.current) setProblems([error instanceof Error && error.message ? error.message : 'This could not be done. Try again.']);
