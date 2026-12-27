@@ -255,19 +255,53 @@ function readLink(args: Record<string, unknown>): Reading {
     error: within && !scope ? `There is no banner, card or section with "${within}" on ${location.pathname}.` : `Nothing${where} links to ${href}.` };
 }
 
-function readVisible(target: WalkTarget): Reading {
-  if (findTarget(target[0], target[1])) {
-    return { holds: true, evidence: { visible: named(target) }, notError: `The ${named(target)} is on ${location.pathname}, and it should not be.` };
+/** The section a check was limited to, in words, or null for the whole page. */
+function sectionName(args: Record<string, unknown>): string | null {
+  if (typeof args.within === 'string') return `"${args.within}"`;
+  return Array.isArray(args.within_target) ? named(args.within_target as WalkTarget) : null;
+}
+
+/** The thing a check names, looked for only in the section it names. */
+function targetIn(args: Record<string, unknown>): Element | null {
+  const target = args.target as WalkTarget;
+  const scope = scopeOf(args);
+  return scope ? findTarget(target[0], target[1], scope) : null;
+}
+
+/** Why it was not found: not on the page at all, or on the page but outside the section named. */
+function missingIn(args: Record<string, unknown>): WalkOutcome {
+  const target = args.target as WalkTarget;
+  const section = sectionName(args);
+  if (section === null) return missing(target);
+  const elsewhere = findTarget(target[0], target[1]) !== null;
+  const shown = scopeOf(args) !== null;
+  return {
+    status: 'failed',
+    evidence: { looked_for: named(target), within: section, page: location.pathname, section: shown ? 'shown' : 'not shown at all', elsewhere_on_the_page: elsewhere },
+    error: (shown ? `No ${named(target)} in ${section} on ${location.pathname}.` : `There is no ${section} on ${location.pathname}.`)
+      + (elsewhere ? ` There is one elsewhere on the page.` : ''),
+  };
+}
+
+// `in ...` limits these three as it limits `text` (2026-12-27: `expect not visible link "Messages" in region "Case
+// sections"` failed on the side menu's own Messages, and the positive form passed on it with the tab missing).
+function readVisible(args: Record<string, unknown>): Reading {
+  const target = args.target as WalkTarget;
+  const section = sectionName(args);
+  if (targetIn(args)) {
+    return { holds: true, evidence: { visible: named(target), ...(section ? { within: section } : {}) },
+      notError: `The ${named(target)} is ${section ? `in ${section} ` : ''}on ${location.pathname}, and it should not be.` };
   }
   // Gone, or never there (2026-12-02: a walk could say "the button is shown" but not "it is not").
-  const miss = missing(target);
+  const miss = missingIn(args);
   return { holds: false, evidence: { ...miss.evidence, absent: named(target) }, error: miss.error };
 }
 
-function readSwitch(what: string, target: WalkTarget): Reading {
+function readSwitch(what: string, args: Record<string, unknown>): Reading {
   // Owner 2026-12-04: "Decline for good" stays off until the reason is long enough.
-  const el = findTarget(target[0], target[1]);
-  if (!el) return { holds: null, evidence: {}, unreadable: missing(target) };
+  const target = args.target as WalkTarget;
+  const el = targetIn(args);
+  if (!el) return { holds: null, evidence: {}, unreadable: missingIn(args) };
   const off = (el as HTMLButtonElement).disabled === true || el.getAttribute('aria-disabled') === 'true';
   const wantOff = what === 'disabled';
   const is = off ? 'off' : 'on';
@@ -279,9 +313,11 @@ function readSwitch(what: string, target: WalkTarget): Reading {
   };
 }
 
-function readField(target: WalkTarget, want: string): Reading {
-  const el = findTarget(target[0], target[1]);
-  if (!el) return { holds: null, evidence: {}, unreadable: missing(target) };
+function readField(args: Record<string, unknown>): Reading {
+  const target = args.target as WalkTarget;
+  const want = String(args.value);
+  const el = targetIn(args);
+  if (!el) return { holds: null, evidence: {}, unreadable: missingIn(args) };
   const field = el instanceof HTMLLabelElement ? (el.control ?? el) : el;
   const value =
     field instanceof HTMLSelectElement
@@ -304,10 +340,10 @@ function readState(what: string, args: Record<string, unknown>): Reading {
     case 'link_to':
       return readLink(args);
     case 'visible':
-      return readVisible(args.target as WalkTarget);
+      return readVisible(args);
     case 'disabled':
     case 'enabled':
-      return readSwitch(what, args.target as WalkTarget);
+      return readSwitch(what, args);
     case 'money':
       return readMoney(String(args.label), String(args.value), scopeOf(args));
     case 'reachable':
@@ -331,7 +367,7 @@ function readState(what: string, args: Record<string, unknown>): Reading {
     case 'a11y':
       return readA11y(scopeOf(args));
     default:
-      return readField(args.target as WalkTarget, String(args.value));
+      return readField(args);
   }
 }
 
