@@ -245,7 +245,7 @@ export function highlight(target: WalkTarget | null, kind: HighlightKind = 'ring
     e.style.setProperty('anchor-name', own ? `${own}, ${name}` : name);
     held = { el: e, own };
   };
-  const ring = document.createElement('div');
+  let ring = document.createElement('div');
   ring.setAttribute('data-demo-highlight', '');
   ring.setAttribute('data-highlight-kind', kind);
   if (anchored) ring.setAttribute('data-highlight-anchored', '');
@@ -299,8 +299,15 @@ export function highlight(target: WalkTarget | null, kind: HighlightKind = 'ring
   const byHand = () => {
     anchored = false;
     letGo();
-    ring.removeAttribute('data-highlight-anchored');
-    ring.style.cssText = `${RING_CSS};${KIND_CSS[kind]}display:block;`;
+    // ⚠ A NEW ring, never the anchored one with its anchor taken away: the browser goes on painting that one shifted by
+    // the scroll it last followed, while getBoundingClientRect() reports it in place (Chromium 143 and 159, seen only in
+    // the pixels: a text field in a phone's scrolled window, 2026-12-28).
+    const fresh = document.createElement('div');
+    fresh.setAttribute('data-demo-highlight', '');
+    fresh.setAttribute('data-highlight-kind', kind);
+    fresh.style.cssText = `${RING_CSS};${KIND_CSS[kind]}display:block;`;
+    ring.replaceWith(fresh);
+    ring = fresh;
     startFollowing();
   };
   const place = () => {

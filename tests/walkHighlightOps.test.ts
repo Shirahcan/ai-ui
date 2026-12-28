@@ -89,7 +89,9 @@ describe('where the ring sits (owner 2026-12-18: anchored to its target, a frame
     (globalThis as { CSS?: unknown }).CSS = { supports: () => true };
     const box = (left: number, top: number, width: number, height: number) => ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
     // The menu stands at 150, 300; the browser left that shift out.
+    let first: HTMLElement | null = null;
     HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      if (this.hasAttribute('data-highlight-anchored')) first = this;
       return this.hasAttribute('data-demo-highlight') ? box(4, 14, 112, 42) : box(160, 320, 100, 30);
     };
     try {
@@ -104,7 +106,12 @@ describe('where the ring sits (owner 2026-12-18: anchored to its target, a frame
       const btn = document.querySelector('button') as HTMLElement;
       btn.scrollIntoView = () => undefined;
       const clear = highlight(['button', 'Remind me later']);
+      expect(rings()).toHaveLength(1);
+      const anchoredOne = first;
       const ring = rings()[0] as HTMLElement;
+      // A new ring: the anchored one goes on being painted shifted by the scroll, whatever its styles say.
+      expect(anchoredOne).not.toBeNull();
+      expect(ring).not.toBe(anchoredOne);
       expect([ring.style.left, ring.style.top, ring.style.width]).toEqual(['154px', '314px', '112px']);
       expect(ring.hasAttribute('data-highlight-anchored')).toBe(false);
       expect(ring.style.cssText).not.toContain('anchor');
