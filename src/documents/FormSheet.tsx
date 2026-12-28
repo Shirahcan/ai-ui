@@ -77,6 +77,14 @@ function lookOnly(sheet: HTMLElement): void {
   }
   // A form's crest comes without a word about it. An empty one says "nothing to read", where none at all reads the address out.
   for (const el of sheet.querySelectorAll<HTMLImageElement>('img:not([alt])')) el.alt = el.getAttribute('aria-label') ?? '';
+  // A picture the form names and does not carry (the little arrow beside two dates of IMM 1344) was a broken icon.
+  for (const el of sheet.querySelectorAll<HTMLImageElement>('img')) {
+    const away = () => {
+      el.style.visibility = 'hidden';
+    };
+    if (el.getAttribute('src')) el.addEventListener('error', away, { once: true });
+    else away();
+  }
 }
 
 /**

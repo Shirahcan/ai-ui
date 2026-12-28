@@ -107,6 +107,18 @@ describe('DocumentView', () => {
       expect(draw).toHaveBeenCalledTimes(1);
     });
 
+    it('a picture the form names and does not carry leaves its place empty, not a broken icon', async () => {
+      const page = await pdf(['a']).getPage(1);
+      const draw = async (_: unknown, box: HTMLElement) => {
+        box.innerHTML = '<img alt="arrow"><img alt="crest" src="blob:crest"><img alt="lost" src="blob:lost">';
+      };
+      const { container } = render(<FormSheet page={page} form={{ open: vi.fn(), draw }} scale={1} />);
+      await waitFor(() => expect(container.querySelectorAll('img')).toHaveLength(3));
+      const [arrow, crest, lost] = [...container.querySelectorAll('img')];
+      fireEvent.error(lost!);
+      expect([arrow, crest, lost].map((el) => el!.style.visibility)).toEqual(['hidden', '', 'hidden']);
+    });
+
     it('one that will not draw is opened in Adobe, never called damaged', async () => {
       drawing(() => Promise.reject(new Error('no pages')));
       render(<DocumentView file={PDF()} name="imm5257.pdf" drawForms />);
