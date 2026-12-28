@@ -4,6 +4,7 @@
  * event), and returns evidence of what it touched.
  */
 import { find, insideRole, isClickable, nameOf, nearby, norm, otherKind, visible, waitFind } from './targets';
+import { unfoldTab } from './folded';
 import type { WalkOutcome, WalkTarget } from './types';
 import { since as journalSince } from './journal';
 
@@ -142,6 +143,14 @@ function fieldOf(el: HTMLElement): HTMLElement {
  * impatient double press and sends no dblclick.
  */
 export async function click(target: WalkTarget, within?: () => ParentNode | null, double = false): Promise<WalkOutcome> {
+  if (!double) {
+    const folded = await unfoldTab(target, pressLikeAPerson, within);
+    if (folded) {
+      const clicked = `menuitem "${nameOf(folded.item).trim()}"`;
+      pressLikeAPerson(folded.item);
+      return passed({ clicked, opened_first: folded.menu });
+    }
+  }
   let el = await resolve(target, within);
   let as: string | null = null;
   if (!el && !within) {
