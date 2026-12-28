@@ -110,7 +110,7 @@ const DEMO_CHROME = '[data-walk-overlay], [data-porter-chrome], [data-demo-highl
 export type HighlightKind = 'ring' | 'flash' | 'breathe' | 'spotlight';
 export const HIGHLIGHT_KINDS: readonly HighlightKind[] = ['ring', 'flash', 'breathe', 'spotlight'];
 
-const RING_CSS = 'position:fixed;pointer-events:none;z-index:2147482000;border:3px solid #4361EE;border-radius:12px;box-shadow:0 0 0 6px rgba(67,97,238,0.18);transition:opacity .2s ease,box-shadow .2s ease;display:none';
+const RING_CSS = 'box-sizing:border-box;position:fixed;pointer-events:none;z-index:2147482000;border:3px solid #4361EE;border-radius:12px;box-shadow:0 0 0 6px rgba(67,97,238,0.18);transition:opacity .2s ease,box-shadow .2s ease;display:none';
 const KIND_CSS: Record<HighlightKind, string> = {
   ring: '',
   // (The ring's POSITION never animates: it is placed every frame, and a slide made it trail a scroll, owner 2026-12-18.)
@@ -226,7 +226,7 @@ export function highlight(target: WalkTarget | null, kind: HighlightKind = 'ring
   // The full name of what it ringed, and that name once the element has left the page.
   let ringed = '';
   let left: string | null = null;
-  const anchored = anchorsSupported();
+  let anchored = anchorsSupported();
   const name = `--qa-hl-${++anchorSeq}`;
   // The element carrying this ring's anchor name, and the anchor names it had of its own (put back when it is let go).
   let held: { el: HTMLElement; own: string } | null = null;
@@ -261,6 +261,47 @@ export function highlight(target: WalkTarget | null, kind: HighlightKind = 'ring
       return b.height > 0 && b.height < window.innerHeight / 3 && (b.top <= 1 || b.bottom >= window.innerHeight - 1) && n.closest('[role="dialog"], [role="alertdialog"]') === null;
     }
     return false;
+  };
+  // The fallback, where the browser cannot anchor (owner 2026-12-18, autoplay): a walk moves on while the page is still
+  // smooth-scrolling and its lists are still loading in, so a ring placed only on a scroll event or a 250 ms tick sat
+  // 30 to 100 px off its element. Placed each frame, it stays on it.
+  let loop = 0;
+  const follow = () => {
+    place();
+    loop = window.requestAnimationFrame(follow);
+  };
+  const startFollowing = () => {
+    if (!loop && typeof window.requestAnimationFrame === 'function') loop = window.requestAnimationFrame(follow);
+  };
+  /** Whether something the target stands in (or itself) is put in place by a shift: a menu, a window. */
+  const shifted = (e: Element) => {
+    for (let n: Element | null = e; n && n !== document.documentElement; n = n.parentElement) {
+      const s = window.getComputedStyle(n);
+      if ([s.transform, s.translate, s.scale, s.rotate].some((v) => v && v !== 'none')) return true;
+    }
+    return false;
+  };
+  /**
+   * Whether the browser really drew the anchored ring around its target. Measured only inside something shifted: in the
+   * middle of a smooth scroll the two are read a frame apart, and a ring on an ordinary page was let go for nothing.
+   */
+  const aroundIt = (e: Element) => {
+    if (!shifted(e)) return true;
+    const t = (held?.el ?? e).getBoundingClientRect();
+    const at = ring.getBoundingClientRect();
+    if (at.width === 0 && at.height === 0) return true;
+    return Math.abs(at.left - (t.left - 6)) <= 2 && Math.abs(at.top - (t.top - 6)) <= 2
+      && Math.abs(at.right - (t.right + 6)) <= 2 && Math.abs(at.bottom - (t.bottom + 6)) <= 2;
+  };
+  // ⚠ A browser can say it anchors and still miss (2026-12-28, Portify's phone films). Chromium 143, which records the
+  // videos, leaves a parent's `transform` out: every menu and window is put in place by one, so the ring for a menu's
+  // "Remind me later" stood on the page's name, off by exactly that shift. Measured, never guessed from the version.
+  const byHand = () => {
+    anchored = false;
+    letGo();
+    ring.removeAttribute('data-highlight-anchored');
+    ring.style.cssText = `${RING_CSS};${KIND_CSS[kind]}display:block;`;
+    startFollowing();
   };
   const place = () => {
     // A dialog that opened on top wins: the same name behind its overlay is not what a person is looking at.
@@ -318,7 +359,8 @@ export function highlight(target: WalkTarget | null, kind: HighlightKind = 'ring
     }
     ring.style.display = '';
     // Anchored, the browser places it; otherwise its position is copied from the element (every frame, below).
-    if (anchored) return;
+    if (anchored && aroundIt(el)) return;
+    if (anchored) byHand();
     ring.style.left = `${r.left - 6}px`;
     ring.style.top = `${r.top - 6}px`;
     ring.style.width = `${r.width + 12}px`;
@@ -330,15 +372,7 @@ export function highlight(target: WalkTarget | null, kind: HighlightKind = 'ring
   window.addEventListener('scroll', place, true);
   window.addEventListener('resize', place);
   const timer = window.setInterval(place, 250);
-  // The fallback, where the browser cannot anchor (owner 2026-12-18, autoplay): a walk moves on while the page is still
-  // smooth-scrolling and its lists are still loading in, so a ring placed only on a scroll event or a 250 ms tick sat
-  // 30 to 100 px off its element. Placed each frame, it stays on it.
-  let loop = 0;
-  const follow = () => {
-    place();
-    loop = window.requestAnimationFrame(follow);
-  };
-  if (!anchored && typeof window.requestAnimationFrame === 'function') loop = window.requestAnimationFrame(follow);
+  if (!anchored) startFollowing();
   // A modal that opens adds nodes: re-check on the next frame, so the ring leaves a button it covers at once instead of
   // up to a tick later (owner 2026-12-04). Child lists only: the ring's own style changes are attributes, never a loop.
   let frame = 0;

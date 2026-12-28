@@ -83,6 +83,41 @@ describe('where the ring sits (owner 2026-12-18: anchored to its target, a frame
     expect(anchoredRingCss('--qa-hl-7')).toContain('top:calc(anchor(top) - 6px)');
   });
 
+  it('is placed by hand when the browser says it anchors and draws the ring elsewhere (2026-12-28, Chromium 143 in a menu)', () => {
+    const real = globalThis.CSS;
+    const realRect = HTMLElement.prototype.getBoundingClientRect;
+    (globalThis as { CSS?: unknown }).CSS = { supports: () => true };
+    const box = (left: number, top: number, width: number, height: number) => ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
+    // The menu stands at 150, 300; the browser left that shift out.
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      return this.hasAttribute('data-demo-highlight') ? box(4, 14, 112, 42) : box(160, 320, 100, 30);
+    };
+    try {
+      // On an ordinary page (mid-scroll, read a frame apart) the browser keeps the ring.
+      document.body.innerHTML = '<main><button>Pay now</button></main>';
+      (document.querySelector('button') as HTMLElement).scrollIntoView = () => undefined;
+      const plain = highlight(['button', 'Pay now']);
+      expect((rings()[0] as HTMLElement).hasAttribute('data-highlight-anchored')).toBe(true);
+      plain();
+
+      document.body.innerHTML = '<div role="menu" style="transform: translate(150px, 300px)"><button>Remind me later</button></div>';
+      const btn = document.querySelector('button') as HTMLElement;
+      btn.scrollIntoView = () => undefined;
+      const clear = highlight(['button', 'Remind me later']);
+      const ring = rings()[0] as HTMLElement;
+      expect([ring.style.left, ring.style.top, ring.style.width]).toEqual(['154px', '314px', '112px']);
+      expect(ring.hasAttribute('data-highlight-anchored')).toBe(false);
+      expect(ring.style.cssText).not.toContain('anchor');
+      expect(ring.style.display).toBe('block');
+      expect(btn.style.getPropertyValue('anchor-name')).toBe('');
+      clear();
+      expect(rings()).toHaveLength(0);
+    } finally {
+      (globalThis as { CSS?: unknown }).CSS = real;
+      HTMLElement.prototype.getBoundingClientRect = realRect;
+    }
+  });
+
   it('never writes into a rich text editor: words being edited anchor on the box that holds the editor (2026-12-19)', () => {
     const real = globalThis.CSS;
     (globalThis as { CSS?: unknown }).CSS = { supports: () => true };
