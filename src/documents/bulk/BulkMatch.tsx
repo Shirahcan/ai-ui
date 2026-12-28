@@ -24,7 +24,8 @@ export function BulkMatch({ letter, work, labels }: BulkStepProps) {
           </div>
         </fieldset>
       ))}
-      <div className="grid gap-3 md:grid-cols-2">
+      {/* Two beside each other only where a whole choice can be read: beside a menu a tablet has room for one (1.229.2). */}
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] gap-3">
         {letter.source === 'sheet' && ([['name', say.theirName], ['email', say.theirEmail]] as const).map(([key, called]) => (
           <Card key={key} bad={letter[key] === null}>
             <Field label={called} help={sampleOf(letter[key]?.columns, columns, say)}>
