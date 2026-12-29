@@ -16,7 +16,7 @@ import { pageHealthy, quick, readA11y, readCount, readFirstPerson, readFocus, re
 import { consoleErrors } from './capture';
 import { duration, since as journalSince, update as journalUpdate, type JournalEntry } from './journal';
 import { loadingSeen, settle, stillArriving } from './settle';
-import { find as findTarget, nearby, norm } from './targets';
+import { drawnParts, find as findTarget, nearby, norm } from './targets';
 import { walkExpressions, WalkExpressionError, workOut } from './types';
 import type { WalkOutcome, WalkTarget } from './types';
 
@@ -49,9 +49,7 @@ export function formTrouble(): { form_says?: string[]; invalid_fields?: string[]
 }
 
 function pageText(): string {
-  const parts = Array.from(document.body?.children ?? [])
-    .filter((el) => !el.hasAttribute('data-walk-overlay'))
-    .map((el) => (el as HTMLElement).innerText ?? el.textContent ?? '');
+  const parts = drawnParts().map((el) => el.innerText ?? el.textContent ?? '');
   return norm([...parts, ...framedText()].join(' '));
 }
 

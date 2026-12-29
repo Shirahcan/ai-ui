@@ -5,7 +5,7 @@
  * ⚠ Names only, never a field's VALUE: a textbox is named by its label or placeholder, never by what was typed into
  * it. The walk's own overlay is never read (`visible` skips it).
  */
-import { nameOf, visible } from './targets';
+import { drawnParts, nameOf, visible } from './targets';
 
 const ROLES: Array<[string, string]> = [
   ['heading', 'h1, h2, h3, [role=heading]'],
@@ -114,7 +114,7 @@ export function pageForJudge(limit = 12_000): string {
     .map((el) => `- "${el.getAttribute('aria-label') ?? el.getAttribute('role')}": ${text(el).slice(0, 600)}`);
   if (sections.length) out.push('Labelled sections:', ...sections.slice(0, 30));
   out.push('Controls:', pageControls(120));
-  const body = Array.from(document.body?.children ?? []).filter((el) => !own(el)).map(text).join(' ');
+  const body = drawnParts().map(text).join(' ');
   out.push('Visible text:', body);
   return out.join('\n').slice(0, limit);
 }

@@ -27,6 +27,16 @@ const IMPLICIT: Record<string, string> = {
 
 export const norm = (s: string | null | undefined): string => (s ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
 
+/**
+ * The parts of the page whose words a person can read, without the walk's own card.
+ *
+ * ⚠ What draws nothing is left out: `innerText` of an element that is not drawn is its whole text, and the scripts Next
+ * writes into the body are full of data. `expect not text "$"` failed on a page without a dollar sign, and `expect text`
+ * could pass on words nobody saw (Portify 2026-12-29).
+ */
+export const drawnParts = (): HTMLElement[] =>
+  (Array.from(document.body?.children ?? []) as HTMLElement[]).filter((el) => !el.closest('[data-walk-overlay]') && window.getComputedStyle(el).display !== 'none');
+
 export function visible(el: Element): boolean {
   if (!(el instanceof HTMLElement || el instanceof SVGElement)) return false;
   if (el.closest('[aria-hidden=true], [hidden], [data-walk-overlay]')) return false;

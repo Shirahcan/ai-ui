@@ -6,7 +6,7 @@
  */
 import { consoleErrors } from './capture';
 import { duration, since as journalSince, type JournalEntry } from './journal';
-import { candidates, find, nameOf, norm, visible } from './targets';
+import { candidates, drawnParts, find, nameOf, norm, visible } from './targets';
 import type { WalkOutcome, WalkTarget } from './types';
 
 export interface Reading {
@@ -357,7 +357,7 @@ export function pageHealthy(walkId: string, since: number): WalkOutcome {
   if (shownErrors.length) {
     faults.push(`an error message showed: ${shownErrors.slice(0, 2).map((f) => `"${(f.text ?? []).join(' / ').slice(0, 160)}"`).join(', ')}`);
   }
-  const text = norm(Array.from(document.body?.children ?? []).filter((el) => !el.hasAttribute('data-walk-overlay')).map((el) => (el as HTMLElement).innerText ?? el.textContent ?? '').join(' '));
+  const text = norm(drawnParts().map((el) => el.innerText ?? el.textContent ?? '').join(' '));
   const screen = ERROR_SCREENS.find((w) => text.includes(w));
   if (screen) faults.push(`the page shows "${screen}"`);
   return faults.length === 0

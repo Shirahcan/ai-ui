@@ -24,6 +24,15 @@ describe('expect not <check>', () => {
     expect(Date.now() - started).toBeLessThan(200);
   });
 
+  it('reads only what is drawn: not the scripts Next writes into the body, nor a part that is hidden', async () => {
+    document.body.innerHTML = '<main><p>Paid by Ama</p></main><script type="application/json">["$","p",null,"Paid in full"]</script><div style="display:none">Paid twice</div>';
+    const at = { walkId: 'w-drawn', since: Date.now() };
+    expect((await expectTab({ what: 'text', words: '$', negated: true }, at)).status).toBe('passed');
+    expect((await expectTab({ what: 'text', words: 'Paid in full', negated: true }, at)).status).toBe('passed');
+    expect((await expectTab({ what: 'text', words: 'Paid twice', negated: true }, at)).status).toBe('passed');
+    expect((await expectTab({ what: 'text', words: 'Paid by Ama' }, at)).status).toBe('passed');
+  });
+
   it('never passes not disabled on a control that is not there', async () => {
     document.body.innerHTML = '<main><button>Save</button></main>';
     const out = await expectTab({ what: 'disabled', target: ['button', 'Send'], negated: true }, { walkId: 'w-gone', since: Date.now() });
