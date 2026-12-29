@@ -94,4 +94,18 @@ describe('goto the page the tab is already on', () => {
     expect(out.evidence).toMatchObject({ reloaded: true, load: '/?payment=success' });
     expect(navigated).toBeNull();
   });
+
+  it('leaves the view behind when the same page is asked for without a query (Portify 2026-12-29: /list?view=before, then goto /list)', async () => {
+    const adapter = { navigate: () => undefined } as unknown as WalkAdapter;
+    window.history.pushState({}, '', '/?view=before');
+    const plain = await runTabStep(steps[0]!, { adapter, walk: walkAt(steps, 0), since: 0 });
+    expect(plain.evidence).toMatchObject({ reloaded: true, load: '/' });
+
+    // The app put the query there itself while this very goto was arriving: that is the page asked for.
+    window.sessionStorage.setItem('qa-walk-goto:w:0', '1');
+    const added = await runTabStep(steps[0]!, { adapter, walk: walkAt(steps, 0), since: 0 });
+    expect(added.status).toBe('passed');
+    expect(added.evidence?.reloaded).toBeUndefined();
+    window.history.pushState({}, '', '/');
+  });
 });

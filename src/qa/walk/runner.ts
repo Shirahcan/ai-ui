@@ -152,9 +152,12 @@ async function takeTabStep(step: WalkStep, ctx: StepContext): Promise<WalkOutcom
         // a person would, so it shows what changed (2026-12-07: after `server pay`, `goto` the same journey read the
         // stale page and still saw the pre-payment offer). The runtime loads it afresh once this is recorded, exactly
         // like `reload`. With nothing changed behind it, the page stays as it is.
-        const here = window.location.pathname === wantPath && (wantQuery === undefined || window.location.search === `?${wantQuery}`);
         // Marks a navigation this goto already sent (see THE APP MAY SEND THE BROWSER ELSEWHERE below); arriving clears it.
         const sentKey = `qa-walk-goto:${ctx.walk.id}:${ctx.walk.cursor}`;
+        // An address without a query is an address of its own: from `/list?view=before`, `goto /list` stayed on the view
+        // (Portify 2026-12-29, twice in one day). A query the app itself added while this goto arrived is still the page.
+        const arrivedByThis = wantQuery === undefined && timesSent(sentKey) > 0;
+        const here = window.location.pathname === wantPath && (arrivedByThis || window.location.search === (wantQuery ? `?${wantQuery}` : ''));
         if (window.location.pathname === wantPath) forgetSent(sentKey);
         if (here && changedBehindThePage(ctx.walk)) {
           return { status: 'passed', evidence: { opened: path, reloaded: true } };
