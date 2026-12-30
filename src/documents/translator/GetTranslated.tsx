@@ -3,7 +3,7 @@ import { Note, Pill, Spinner, TextButton } from '../parts';
 import { saveFile } from '../saveFile';
 import { DocumentLocaleContext, type DocumentLocale } from '../words';
 import type { GetTranslatedApi, GetTranslatedState, TranslationPackFile, TranslationPackShown, TranslationRuleShown } from './api';
-import { Barred, Choice, Field, LongBox, RuleSource, TextBox } from './bits';
+import { Barred, Choice, Field, LongBox, NeededLine, RuleSource, TextBox } from './bits';
 import { useTranslationPackWords } from './words';
 
 /** What a button is about to write to the translator (1.232): the values its request will carry. */
@@ -124,10 +124,11 @@ function Ask({ rule, before, busy, onAsk, onCancel }: { rule: NonNullable<GetTra
       <div className="space-y-2 text-sm text-slate-700">
         <p>{words.about(rule.authority)}</p>
         <p className="font-medium text-slate-900">{words.notOurs}</p>
+        <NeededLine />
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label={words.theirName}>{(f) => <TextBox {...f} required maxLength={150} autoComplete="off" value={asked.name} onChange={(e) => set({ name: e.target.value })} />}</Field>
-        <Field label={words.theirEmail}>{(f) => <TextBox {...f} required type="email" maxLength={200} autoComplete="off" value={asked.email} onChange={(e) => set({ email: e.target.value })} />}</Field>
+        <Field label={words.theirName} needed>{(f) => <TextBox {...f} required maxLength={150} autoComplete="off" value={asked.name} onChange={(e) => set({ name: e.target.value })} />}</Field>
+        <Field label={words.theirEmail} needed>{(f) => <TextBox {...f} required type="email" maxLength={200} autoComplete="off" value={asked.email} onChange={(e) => set({ email: e.target.value })} />}</Field>
       </div>
       {rule.languages.length > 1 && (
         <fieldset>
@@ -234,7 +235,7 @@ function Standing({ pack, rule, may, busy, canOpen, act, api, take, before }: {
             <Note><p className="font-medium">{words.check}</p><ul className="mt-1 list-disc pl-5">{words.checks(certified, pack.files.affidavit !== undefined, pack.member_number).map((c) => <li key={c}>{c}</li>)}</ul></Note>
             {asks === 'again' ? (
               <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void act('again', () => api.again(note)).then((ok) => { if (ok) { setAsks(null); setNote(''); } }); }}>
-                <Field label={words.whatChange}>{(f) => <LongBox {...f} required maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />}</Field>
+                <Field label={words.whatChange} needed>{(f) => <LongBox {...f} required maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />}</Field>
                 {before?.({ what: 'again', note })}
                 <div className="flex flex-wrap gap-3"><Pill type="submit" filled busy={busy === 'again'}>{words.sendAgain}</Pill><TextButton onClick={() => setAsks(null)}>{words.back}</TextButton></div>
               </form>

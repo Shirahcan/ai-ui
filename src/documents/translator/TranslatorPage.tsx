@@ -4,7 +4,7 @@ import { Note, Pill, Spinner, TextButton } from '../parts';
 import { saveFile } from '../saveFile';
 import { DocumentLocaleContext, type DocumentLocale } from '../words';
 import { TranslatorRefused, type TranslatorApi, type TranslatorFile, type TranslatorStanding, type TranslatorState } from './api';
-import { Barred, Choice, Field, LongBox, RuleSource, TextBox } from './bits';
+import { Barred, Choice, Field, LongBox, Needed, NeededLine, RuleSource, TextBox } from './bits';
 import { SignStep } from './SignStep';
 import { useTranslationPackWords } from './words';
 
@@ -125,7 +125,7 @@ function Door({ state, api, onIn, onError }: { state: Extract<TranslatorState, {
       <p role={sent ? 'status' : undefined} className="text-sm text-slate-700">{sent ? words.codeSent(sent.sent_to, sent.minutes) : words.codeFirst(state.sent_to)}</p>
       {sent ? (
         <form onSubmit={enter} className="space-y-4">
-          <Field label={words.code}>{(f) => <TextBox {...f} required inputMode="numeric" autoComplete="one-time-code" maxLength={8} value={code} onChange={(e) => setCode(e.target.value)} />}</Field>
+          <Field label={words.code} needed>{(f) => <TextBox {...f} required inputMode="numeric" autoComplete="one-time-code" maxLength={8} value={code} onChange={(e) => setCode(e.target.value)} />}</Field>
           <div className="flex flex-wrap items-center gap-3"><Pill type="submit" filled busy={busy}>{words.enter}</Pill><TextButton disabled={busy} onClick={() => void send()}>{words.newCode}</TextButton></div>
         </form>
       ) : <Pill filled busy={busy} onClick={() => void send()}>{words.sendCode}</Pill>}
@@ -172,8 +172,9 @@ function AboutYou({ state, busy, onBack, onSay }: { state: Work; busy: string | 
   const ready = free === false || (free === true && is !== null);
   return (
     <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); if (ready) void onSay(is ?? state.accepted[0] ?? 'not_certified', free === true); }}>
+      <NeededLine />
       <fieldset className="space-y-2">
-        <legend className="mb-1 text-sm font-medium text-slate-800">{words.areYou}</legend>
+        <legend className="mb-1 text-sm font-medium text-slate-800">{words.areYou}<Needed /></legend>
         <Barred rule={state.rule} />
         <div className="grid gap-2 sm:grid-cols-2">
           <Choice type="radio" name="free" checked={free === true} onChange={() => setFree(true)}>{words.no}</Choice>
@@ -183,7 +184,7 @@ function AboutYou({ state, busy, onBack, onSay }: { state: Work; busy: string | 
       {free === false && <Note tone="warn" role="status">{words.yesEnds(state.asked_by, state.rule.authority)}</Note>}
       {free === true && (
         <fieldset className="space-y-2">
-          <legend className="mb-1 text-sm font-medium text-slate-800">{words.whatAre}</legend>
+          <legend className="mb-1 text-sm font-medium text-slate-800">{words.whatAre}<Needed /></legend>
           {state.accepted.map((s) => (
             <Choice key={s} type="radio" name="standing" checked={is === s} onChange={() => setIs(s)}>
               {words.standing[s](state.rule.country)}
@@ -202,7 +203,7 @@ function Files({ state, busy, act, api, onBack, onGo }: { state: Work; busy: str
   const { words } = useTranslationPackWords();
   const one = (which: 'translation' | 'affidavit', label: string, how: string) => (
     <div className="space-y-2">
-      <h3 className="text-sm font-medium text-slate-800">{label}</h3>
+      <h3 className="text-sm font-medium text-slate-800">{label}<Needed /></h3>
       <p className="text-sm text-slate-600">{how}</p>
       {state.files[which] && <p className="break-all text-sm font-medium text-slate-900">✓ {state.files[which]}</p>}
       <PickFile label={busy === which ? words.sending : state.files[which] ? words.replace : words.choose} about={label} busy={busy === which} disabled={busy !== null}
@@ -212,6 +213,7 @@ function Files({ state, busy, act, api, onBack, onGo }: { state: Work; busy: str
   const all = state.files.translation && (!state.needs_affidavit || state.files.affidavit);
   return (
     <div className="space-y-5">
+      <NeededLine />
       {one('translation', words.addTranslation, words.addTranslationHow(state.standing !== 'not_certified'))}
       {state.needs_affidavit && one('affidavit', words.addAffidavit, state.rule.affidavit_means)}
       <div className="flex flex-wrap items-center gap-3"><Pill filled disabled={!all || busy !== null} onClick={onGo}>{words.goOn}</Pill><TextButton onClick={onBack}>{words.back}</TextButton></div>

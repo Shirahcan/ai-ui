@@ -3,13 +3,13 @@ import type { Answer, Mark } from '../../fillable/types';
 import { useSignaturePad } from '../../fillable/useSignaturePad';
 import { aiVar } from '../../theme';
 import { Pill, TextButton } from '../parts';
-import { TextBox } from './bits';
+import { Needed, TextBox } from './bits';
 import { useTranslationPackWords } from './words';
 
 export const isMark = (a: Answer | undefined): a is Mark => typeof a === 'object' && a !== null && ('typed' in a || 'image' in a);
 
 /** A signature, typed or drawn. Nothing is signed for anybody: it takes their own typing, drawing or press. */
-export function SignatureBox({ label, value, name, disabled, onChange }: { label: string; value: Answer | undefined; name: string; disabled?: boolean; onChange: (mark: Mark | null) => void }) {
+export function SignatureBox({ label, needed = false, value, name, disabled, onChange }: { label: string; needed?: boolean; value: Answer | undefined; name: string; disabled?: boolean; onChange: (mark: Mark | null) => void }) {
   const { words } = useTranslationPackWords();
   const drawn = isMark(value) && 'image' in value ? value.image : null;
   const typed = isMark(value) && 'typed' in value ? value.typed : '';
@@ -18,14 +18,14 @@ export function SignatureBox({ label, value, name, disabled, onChange }: { label
   const { onPointerUp, ...canvas } = pad.canvasProps;
   return (
     <fieldset className="space-y-2" disabled={disabled}>
-      <legend className="text-sm font-medium text-slate-800">{label}</legend>
+      <legend className="text-sm font-medium text-slate-800">{label}{needed && <Needed />}</legend>
       <div role="radiogroup" aria-label={words.signHow} className="flex gap-2">
         <Pill role="radio" aria-checked={way === 'type'} filled={way === 'type'} onClick={() => setWay('type')}>{words.typeIt}</Pill>
         <Pill role="radio" aria-checked={way === 'draw'} filled={way === 'draw'} onClick={() => setWay('draw')}>{words.drawIt}</Pill>
       </div>
       {way === 'type' ? (
         <>
-          <TextBox aria-label={label} maxLength={120} autoComplete="off" value={typed} onChange={(e) => onChange(e.target.value.trim() === '' ? null : { typed: e.target.value })} />
+          <TextBox aria-label={label} required={needed} maxLength={120} autoComplete="off" value={typed} onChange={(e) => onChange(e.target.value.trim() === '' ? null : { typed: e.target.value })} />
           {!typed && name.trim() !== '' && <TextButton onClick={() => onChange({ typed: name.trim() })}>{words.signAs(name.trim())}</TextButton>}
         </>
       ) : (

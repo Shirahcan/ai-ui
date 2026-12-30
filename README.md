@@ -654,6 +654,7 @@ Over ai-client's `Laravel\TranslationPacks` (1.127). Our translation is only a d
   `beforeSending={(email) => ...}` (1.232) draws who is written to, and the email itself, above each button that writes.
 - `<TranslatorPage api={translatorApi(`${API}/translate-for/${token}`)} />`: the page behind the emailed link, no account: a
   code, the document and the draft, who they are, their file, their signed declaration. ⚠ Memoise both `api`s.
+- What cannot be left empty carries a star, with "* Required" above it (1.233; the word is `needed`).
 
 
 `<DocumentQualityNote quality={notes[ref]} onSendAgain={...} />` draws what ai-client's `DocumentQualities::notes()` says

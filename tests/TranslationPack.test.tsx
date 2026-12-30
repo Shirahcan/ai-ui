@@ -36,6 +36,16 @@ describe('GetTranslated', () => {
     return { json, blob };
   }
 
+  it('marks what cannot be left empty, and only that', () => {
+    open(shown(null));
+    return waitFor(() => {
+      expect(screen.getByText('Required')).toBeTruthy();
+      const marked = [...document.querySelectorAll('[data-required]')].map((star) => star.parentElement?.textContent);
+      expect(marked).toEqual(["Translator's name", "Translator's email address", 'They are none of these people']);
+      expect((screen.getByLabelText("Translator's name") as HTMLInputElement).required).toBe(true);
+    });
+  });
+
   it('asks only once somebody says the translator is none of the barred people', async () => {
     const { json } = open(shown(null), shown({ status: 'preparing' }));
     fireEvent.change(await screen.findByLabelText("Translator's name"), { target: { value: 'Rosa Diaz' } });
