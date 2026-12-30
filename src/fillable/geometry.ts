@@ -7,7 +7,7 @@ export const SMALLEST = 6;
 /** What a blank is when somebody drops one with a click instead of drawing it, in points. */
 export const SIZES: Record<BlankType, [width: number, height: number]> = {
   text: [180, 16], long_text: [260, 60], date: [90, 16], number: [80, 16], checkbox: [12, 12],
-  choice: [140, 16], initials: [50, 22], signature: [180, 32], file: [180, 16],
+  choice: [140, 16], initials: [50, 22], signature: [180, 32], file: [180, 16], photo: [99, 128],
 };
 
 export type Corner = 'nw' | 'ne' | 'sw' | 'se';

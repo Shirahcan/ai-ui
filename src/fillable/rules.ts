@@ -42,6 +42,7 @@ export function fault(blank: Blank, value: Answer | undefined): string | null {
     case 'signature':
     case 'initials': return isMark(value) ? null : `${label} takes a drawn or typed signature.`;
     case 'file': return typeof value === 'object' && value !== null && 'ref' in value && 'name' in value ? null : `${label} takes a file.`;
+    case 'photo': return isPhoto(value) ? null : `${label} takes a picture.`;
   }
 }
 
@@ -51,6 +52,12 @@ function isDate(text: string): boolean {
   const at = new Date(Date.UTC(2000, Number(m) - 1, Number(d)));
   at.setUTCFullYear(Number(y), Number(m) - 1, Number(d));
   return at.getUTCMonth() === Number(m) - 1 && at.getUTCDate() === Number(d);
+}
+
+function isPhoto(value: Answer | undefined): boolean {
+  if (typeof value !== 'object' || value === null || !('ref' in value) || !('sha256' in value)) return false;
+  const c = value.crop;
+  return /^[0-9a-f]{64}$/.test(value.sha256) && (!c || (c.length === 4 && c.every((v) => v >= 0 && v <= 1) && c[2] - c[0] >= 0.02 && c[3] - c[1] >= 0.02));
 }
 
 function isMark(value: Answer | undefined): boolean {
@@ -78,7 +85,7 @@ export function missing(blanks: Blank[], answers: Answers, role: string | null, 
       group.required ||= blank.required ?? false;
       groups.set(blank.group, group);
     } else if (blank.required && (empty(value) || value === false)) {
-      said[blank.id] = blank.type === 'checkbox' ? `Tick "${blank.label}".` : `Fill in "${blank.label}".`;
+      said[blank.id] = `${blank.type === 'checkbox' ? 'Tick' : blank.type === 'photo' ? 'Add' : 'Fill in'} "${blank.label}".`;
     }
   }
   groups.forEach((group) => {

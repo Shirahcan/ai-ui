@@ -738,6 +738,26 @@ const pad = useSignaturePad();                                 // <canvas {...pa
 * `rules.ts` is the browser's copy of ai-client's `AnswerSheet`. Both run `tests/fixtures/fillable-rules.json`: change
   that file in both packages together.
 
+### Logos and pictures on it (1.234; ai-client 1.153)
+
+```tsx
+const e = usePictureEditor(pages, { pictures, removed });     // a step or a tool of its own, beside useLayoutEditor
+<div {...e.pageProps(n)} style={{ ...e.pageProps(n).style, position: 'relative' }}>
+  {e.on(n).map((p) => (
+    <div key={p.id} {...e.pictureProps(p.id, n)}><img src={url(p.ref)} alt="" draggable={false} style={{ width: '100%', height: '100%' }} />
+      <i {...e.handleProps(p.id, 'se', n)} /></div>))}
+</div>
+e.add(file); e.setWidth(id, points); e.align(id, 'centre'); e.update(id, { on: 'every' }); e.exchange(found, better); e.takeOff(found);
+```
+
+* `file` is what your server stored after `tidyPicture()` or `takePicture()`: `{ ref, sha256, name, width, height }`.
+* It never stretches. `looksSoft(p)` says it would print soft: offer a better copy, never forbid it.
+* A slider: `hold()` when it is taken, `letGo()` when it is let go, so its whole way is one step to undo.
+* `setBoxing(true)` lets somebody draw a box round a logo on the page; send `box` to `takePicture()`.
+* ⚠ Show the page picture WITHOUT the pictures under this (`FillableVersion::base()`), and the finished pages in the review.
+* ⚠ `pageProps` carries a `style` while a box is drawn: spread it first and merge yours.
+* A `photo` blank: `usePhotoFrame(photo, shape)` fits it to the box; the answer is `{ ref, name, sha256, crop }`.
+
 ## The video player: `@shirahcan/ai-ui/player` (1.181)
 
 One player for every demo, how-to and other video a product shows: play, seek, skip ten seconds, volume, captions with a

@@ -1,13 +1,8 @@
 /** A layout with undo. A whole drag is one step back, not one per pixel. No React, so it is tested as plain values. */
+import { became, started, stepped, type Step, type Steps } from './steps';
 import type { Blank, FillableLayout, FillableRole, Proposal } from './types';
 
-export type History = {
-  now: FillableLayout;
-  past: FillableLayout[];
-  future: FillableLayout[];
-  /** The layout as it was when the drag under way began. */
-  held: FillableLayout | null;
-};
+export type History = Steps<FillableLayout>;
 
 export type Change =
   | { do: 'add'; blank: Blank }
@@ -15,43 +10,27 @@ export type Change =
   | { do: 'remove'; ids: string[] }
   | { do: 'roles'; roles: FillableRole[] }
   | { do: 'accept'; proposals: Proposal[]; people: FillableRole[] }
-  | { do: 'hold' }
-  | { do: 'drop' }
-  | { do: 'undo' }
-  | { do: 'redo' }
+  | Step
   | { do: 'load'; layout: FillableLayout };
 
-const DEPTH = 100;
-
-export const begin = (layout: FillableLayout): History => ({ now: layout, past: [], future: [], held: null });
+export const begin = (layout: FillableLayout): History => started(layout);
 
 export function change(h: History, c: Change): History {
   switch (c.do) {
     case 'load': return begin(c.layout);
-    case 'hold': return h.held ? h : { ...h, held: h.now };
-    case 'drop': return h.held === null ? h : h.held === h.now ? { ...h, held: null }
-      : { now: h.now, past: [...h.past, h.held].slice(-DEPTH), future: [], held: null };
-    case 'undo': {
-      const last = h.past[h.past.length - 1];
-      return !last || h.held ? h : { now: last, past: h.past.slice(0, -1), future: [h.now, ...h.future], held: null };
-    }
-    case 'redo': {
-      const [next, ...rest] = h.future;
-      return !next || h.held ? h : { now: next, past: [...h.past, h.now], future: rest, held: null };
-    }
-    default: {
-      const now = applied(h.now, c);
-      if (now === h.now) return h;
-      return h.held ? { ...h, now } : { now, past: [...h.past, h.now].slice(-DEPTH), future: [], held: null };
-    }
+    case 'hold':
+    case 'drop':
+    case 'undo':
+    case 'redo': return stepped(h, c);
+    default: return became(h, applied(h.now, c));
   }
 }
 
 function applied(layout: FillableLayout, c: Extract<Change, { do: 'add' | 'set' | 'remove' | 'roles' | 'accept' }>): FillableLayout {
   switch (c.do) {
     case 'accept': {
-      const became = new Map<string, string>();
-      return c.proposals.reduce((now, p) => accepted(now, p, c.people, became), layout);
+      const ids = new Map<string, string>();
+      return c.proposals.reduce((now, p) => accepted(now, p, c.people, ids), layout);
     }
     case 'add': return { ...layout, blanks: [...layout.blanks, c.blank] };
     case 'set': return !layout.blanks.some((b) => c.ids.includes(b.id)) ? layout
@@ -90,10 +69,10 @@ const followed = (repeat: Blank, more: Partial<Blank>): Blank => {
 };
 
 /**
- * One suggestion taken, with the person it needs. One about a blank that has gone since changes nothing. `became`: the id
+ * One suggestion taken, with the person it needs. One about a blank that has gone since changes nothing. `ids`: the id
  * each new blank was given, by the id it was suggested under, so suggestions that repeat one another still do.
  */
-function accepted(layout: FillableLayout, p: Proposal, people: FillableRole[], became: Map<string, string>): FillableLayout {
+function accepted(layout: FillableLayout, p: Proposal, people: FillableRole[], ids: Map<string, string>): FillableLayout {
   if (p.do !== 'add' && !layout.blanks.some((b) => b.id === p.id)) return layout;
   if (p.do === 'remove') return applied(layout, { do: 'remove', ids: [p.id] });
   const role = p.do === 'add' ? p.blank.role : p.with.role;
@@ -105,10 +84,10 @@ function accepted(layout: FillableLayout, p: Proposal, people: FillableRole[], b
   if (p.do === 'change') return applied(now, { do: 'set', ids: [p.id], with: { ...p.with, ...nobody } });
   const id = freshId(now.blanks);
   const said = p.blank.same_as;
-  const first = said ? now.blanks.find((b) => b.id === (became.get(said) ?? said)) : undefined;
-  became.set(p.blank.id, id);
+  const first = said ? now.blanks.find((b) => b.id === (ids.get(said) ?? said)) : undefined;
+  ids.set(p.blank.id, id);
   // The one it repeats was not taken: this one is asked instead, and the others repeat it.
-  if (said && !first) became.set(said, id);
+  if (said && !first) ids.set(said, id);
   return applied(now, { do: 'add', blank: { ...p.blank, ...nobody, id, ...(first ? { same_as: first.id, role: first.role } : said ? { same_as: null } : {}) } });
 }
 
