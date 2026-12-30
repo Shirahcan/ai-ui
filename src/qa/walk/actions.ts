@@ -3,7 +3,7 @@
  * the events a real person's input fires (React only sees a value set through the native setter plus an `input`
  * event), and returns evidence of what it touched.
  */
-import { find, insideRole, isClickable, nameOf, nearby, norm, otherKind, visible, waitFind } from './targets';
+import { find, framedText, insideRole, isClickable, nameOf, nearby, norm, otherKind, visible, waitFind } from './targets';
 import { unfoldTab } from './folded';
 import type { WalkOutcome, WalkTarget } from './types';
 import { since as journalSince } from './journal';
@@ -488,7 +488,12 @@ export async function waitForEvent(event: string, channel: string | null, since:
 export async function waitFor(target: WalkTarget, withinMs?: number): Promise<WalkOutcome> {
   const bound = typeof withinMs === 'number' ? Math.min(Math.max(1000, Math.round(withinMs)), DELAY_MAX_MS) : undefined;
   const started = Date.now();
-  const el = await waitFind(target[0], target[1], bound);
-  if (!el) return missing(target);
+  const until = started + (bound ?? 20000);
+  // Words inside a framed document (an email read before it goes) are on the page, as `expect text` has read them since
+  // 2026-12-10: `wait_for text` never looked there and failed on an email everybody could see (Portify 2026-12-30).
+  const framed = () => target[0] === 'text' && framedText().some((words) => norm(words).includes(norm(target[1])));
+  let there = false;
+  while (!(there = find(target[0], target[1]) !== null || framed()) && Date.now() < until) await sleep(200);
+  if (!there) return missing(target);
   return passed(bound === undefined ? { appeared: `${target[0]} "${target[1]}"` } : { appeared: `${target[0]} "${target[1]}"`, after_ms: Date.now() - started, within_ms: bound });
 }

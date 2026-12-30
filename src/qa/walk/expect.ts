@@ -16,7 +16,7 @@ import { pageHealthy, quick, readA11y, readCount, readFirstPerson, readFocus, re
 import { consoleErrors } from './capture';
 import { duration, since as journalSince, update as journalUpdate, type JournalEntry } from './journal';
 import { loadingSeen, settle, stillArriving } from './settle';
-import { drawnParts, find as findTarget, nearby, norm } from './targets';
+import { drawnParts, find as findTarget, framedText, nearby, norm } from './targets';
 import { walkExpressions, WalkExpressionError, workOut } from './types';
 import type { WalkOutcome, WalkTarget } from './types';
 
@@ -51,27 +51,6 @@ export function formTrouble(): { form_says?: string[]; invalid_fields?: string[]
 function pageText(): string {
   const parts = drawnParts().map((el) => el.innerText ?? el.textContent ?? '');
   return norm([...parts, ...framedText()].join(' '));
-}
-
-/**
- * The words of the documents framed on the page that a tester reads as part of it: an email drawn with `srcDoc` in
- * Portify's Test inbox, a preview. Same origin only (a cross-origin frame cannot be read and is skipped).
- *
- * ⚠ Until 2026-12-10 `expect text` never looked inside a frame, so a walk checking an email's own words passed only
- * when the same words happened to sit on the page behind the inbox (Portify flow H1), and failed when they did not
- * (flow H2: "You can reply to this email").
- */
-function framedText(): string[] {
-  return Array.from(document.querySelectorAll('iframe'))
-    .filter((frame) => !frame.closest('[data-walk-overlay]'))
-    .map((frame) => {
-      try {
-        const body = frame.contentDocument?.body;
-        return body ? ((body as HTMLElement).innerText ?? body.textContent ?? '') : '';
-      } catch {
-        return '';
-      }
-    });
 }
 
 /** What counts as one banner, card or section around a heading's words: semantic first, then a bordered card. */
