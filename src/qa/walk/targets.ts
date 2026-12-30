@@ -63,6 +63,11 @@ export function visible(el: Element): boolean {
   if (el.closest('[aria-hidden=true], [hidden], [data-walk-overlay]')) return false;
   const style = window.getComputedStyle(el);
   if (style.visibility === 'hidden' || style.display === 'none') return false;
+  // What stands in a closed fold is not drawn, but a browser still gives it boxes and no words: `expect a11y` called three
+  // named buttons in one "a button with no name" (Portify 2026-12-30). Only the fold's own summary is seen.
+  for (let fold = el.parentElement?.closest('details:not([open])'); fold; fold = fold.parentElement?.closest('details:not([open])')) {
+    if (!Array.from(fold.children).some((c) => c.tagName === 'SUMMARY' && c.contains(el))) return false;
+  }
   // jsdom has no layout; a real browser draws nothing for an element with no boxes.
   if (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent)) return true;
   // `display: contents` (2026-12-18: a post's paragraph words sit in one) has no box of its own but draws its words:

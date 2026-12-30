@@ -313,7 +313,8 @@ export function readA11y(root: ParentNode | null): Reading {
     if (!norm(nameOf(el))) faults.push(`a field with no label (${tag(el)})`);
   }
   // A heading inside an editor is a heading of the document being written, not one of the page's.
-  const h1 = shown('h1').filter((el) => !el.closest('[contenteditable]:not([contenteditable="false"])'));
+  // The same in pml's editor, whose parts carry their place in the design: a published page's parts carry none.
+  const h1 = shown('h1').filter((el) => !el.closest('[contenteditable]:not([contenteditable="false"]), [data-pml-section], [data-pml-path]'));
   if (h1.length > 1) faults.push(`${h1.length} main headings (h1): ${h1.map((h) => `"${nameOf(h).trim().slice(0, 30)}"`).join(', ')}`);
   for (const el of shown('[tabindex]')) {
     if (Number(el.getAttribute('tabindex')) > 0) faults.push(`a positive tabindex (${tag(el)} tabindex=${el.getAttribute('tabindex')})`);

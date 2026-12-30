@@ -125,6 +125,16 @@ describe('the assistant speaks for itself, and the page is accessible (qa-kit 0.
     expect((await expectTab({ what: 'a11y' }, ctx())).status).toBe('passed');
     document.body.innerHTML = '<main><h1>Agreement</h1><div contenteditable="false"><h1>Service agreement</h1></div></main>';
     expect((await expectTab({ what: 'a11y' }, ctx())).status).toBe('failed');
+    document.body.innerHTML = '<main><h1>My post</h1><section data-pml-section="0"><h1>My post</h1></section></main>';
+    expect((await expectTab({ what: 'a11y' }, ctx())).status).toBe('passed');
+  });
+
+  it('a11y looks into a fold only while it is open', async () => {
+    const fold = (open: string) => `<main><h1>Check</h1><details ${open}><summary>Could be better</summary><button></button></details></main>`;
+    document.body.innerHTML = fold('');
+    expect((await expectTab({ what: 'a11y' }, ctx())).status).toBe('passed');
+    document.body.innerHTML = fold('open');
+    expect((await expectTab({ what: 'a11y' }, ctx())).status).toBe('failed');
   });
 });
 
