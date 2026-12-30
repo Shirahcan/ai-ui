@@ -598,6 +598,8 @@ const api = pageToolsApi({ post, get, blob }, 'v1/ai/page-tools');
 <PageTools api={api} sizes={[{ label: 'Up to 4 MB', bytes: 4 * 1024 * 1024 }]} actionsFor={(made) => <AddToCase made={made} />} onError={report} />
 ```
 
+`most={{ files: 10, mb: 5 }}` (1.231) takes fewer or smaller files than ai-service does, and says so. Refuse more on the server too.
+
 * Needs `providePdfLibrary` (above). `onError` is for your log or assistant: the screen has already told the person.
 * `made.run` and `made.output` let your own server take the file: `documents()->pagesFile($run, $output)`.
 * ⚠ Nothing somebody brought is changed, and a photo can always be used as it is.

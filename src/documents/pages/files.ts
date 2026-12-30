@@ -38,8 +38,17 @@ export class CannotUse extends Error {}
 const isPdf = (head: string) => head.includes('%PDF-');
 const PHOTO = /\.(jpe?g|png|webp|heic|heif)$/i;
 
-export async function openFile(file: File): Promise<{ source: Source; photo: boolean }> {
-  if (file.size > MOST_EACH) throw new CannotUse(`${file.name} is over 15 MB. Make it smaller first, or bring its pages in two files.`);
+/** What a product takes in one go, when that is less than ai-service does (1.231). */
+export interface PageToolsMost { files: number; mb: number }
+
+/** Never more than ai-service takes, whatever a product says. */
+export const mostOf = (most?: PageToolsMost): PageToolsMost => ({
+  files: Math.max(1, Math.min(MOST_FILES, most?.files ?? MOST_FILES)),
+  mb: Math.max(1, Math.min(MOST_EACH / 1024 / 1024, most?.mb ?? MOST_EACH / 1024 / 1024)),
+});
+
+export async function openFile(file: File, mb = MOST_EACH / 1024 / 1024): Promise<{ source: Source; photo: boolean }> {
+  if (file.size > mb * 1024 * 1024) throw new CannotUse(`${file.name} is over ${mb} MB. Make it smaller first, or bring its pages in two files.`);
   const head = new TextDecoder('latin1').decode(new Uint8Array(await bytesOf(file.slice(0, 1024)).catch(() => new ArrayBuffer(0))));
   if (isPdf(head)) return { source: await openPdf(file), photo: false };
   if (/^image\/(jpeg|png|webp|hei[cf])$/.test(file.type) || PHOTO.test(file.name)) return { source: openPhoto(file), photo: true };

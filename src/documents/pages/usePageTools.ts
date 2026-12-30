@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MadePdf, PageToolsApi } from './api';
 import { added, asked, newKey, pagesOf, renamed, type Doc } from './arrange';
-import { CannotUse, inUse, MOST_FILES, MOST_PAGES, MOST_TOGETHER, openFile, openPdf, type BroughtFile } from './files';
+import { CannotUse, inUse, MOST_PAGES, MOST_TOGETHER, mostOf, openFile, openPdf, type BroughtFile, type PageToolsMost } from './files';
 
 const NOBODY: ReadonlySet<string> = new Set();
 
 /** The files somebody brought, how they have arranged the pages, and the making of the PDFs. {@link PageTools} draws it. */
-export function usePageTools(api: PageToolsApi, onError: (error: unknown) => void) {
+export function usePageTools(api: PageToolsApi, onError: (error: unknown) => void, limits?: PageToolsMost) {
+  const most = mostOf(limits);
   const [files, setFiles] = useState<BroughtFile[]>([]);
   const [docs, setDocs] = useState<Doc[]>([]);
   const [past, setPast] = useState<Doc[][]>([]);
@@ -90,9 +91,9 @@ export function usePageTools(api: PageToolsApi, onError: (error: unknown) => voi
       try {
         const used = new Set(pagesOf(now.current.docs).map((p) => p.file));
         const there = now.current.files.filter((f) => used.has(f.key)); // only these will be sent
-        if (there.length >= MOST_FILES) throw new CannotUse(`${file.name} was left out: up to ${MOST_FILES} files at a time.`);
+        if (there.length >= most.files) throw new CannotUse(`${file.name} was left out: up to ${most.files === 1 ? '1 file' : `${most.files} files`} at a time.`);
         if (there.reduce((sum, f) => sum + f.original.file.size, file.size) > MOST_TOGETHER) throw new CannotUse(`${file.name} was left out: the files are more than 40 MB together.`);
-        const { source, photo } = await openFile(file);
+        const { source, photo } = await openFile(file, most.mb);
         if (!alive.current) {
           source.close();
           return;
@@ -118,7 +119,7 @@ export function usePageTools(api: PageToolsApi, onError: (error: unknown) => voi
     if (!alive.current) return;
     setProblems(wrong);
     setOpening((n) => n - 1);
-  }, [change, tidy]);
+  }, [change, most.files, most.mb, tidy]);
 
   const make = useCallback(async (maxBytes: number | null) => {
     const from = now.current.docs;

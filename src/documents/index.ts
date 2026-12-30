@@ -25,6 +25,7 @@ export { dropUploadCheck, filesIn, forgetUploadCheck, receiveUploadChecks, UPLOA
 export type { ReadUploadChecks, UploadCheck } from './uploadChecks';
 export { PageTools } from './pages/PageTools';
 export type { PageToolsProps } from './pages/PageTools';
+export type { PageToolsMost } from './pages/files';
 export { SORT_SCAN_LABELS } from './pages/SortScan';
 export type { SortScanLabels } from './pages/SortScan';
 export { PDF_PLACES_LABELS } from './pages/places';

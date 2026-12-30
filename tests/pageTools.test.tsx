@@ -56,6 +56,19 @@ const said = () => screen.getAllByRole('checkbox').map((t) => t.getAttribute('ar
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
 
 describe('PageTools', () => {
+  it('takes what the product says, and never more than ai-service does', async () => {
+    const some = { make: vi.fn(), tidy: vi.fn() } as unknown as PageToolsApi;
+    providePdfLibrary(async () => ({ open: () => ({ promise: Promise.resolve(pdf(1)), destroy: async () => {} }) }) as never);
+    const { unmount } = render(<PageTools api={some} most={{ files: 1, mb: 1 }} />);
+    expect(screen.getByText(/Up to 1 file, 1 MB each/)).toBeTruthy();
+    bring(new File(['%PDF-1.7', new Uint8Array(1024 * 1024)], 'big.pdf', { type: 'application/pdf' }), file('one.pdf'), file('two.pdf'));
+    expect(await screen.findByText(/big\.pdf is over 1 MB/)).toBeTruthy();
+    expect(screen.getByText(/two\.pdf was left out: up to 1 file at a time/)).toBeTruthy();
+    unmount();
+    render(<PageTools api={some} most={{ files: 99, mb: 99 }} />);
+    expect(screen.getByText(/Up to 20 files, 15 MB each/)).toBeTruthy();
+  });
+
   let api: { [K in keyof Required<PageToolsApi>]: ReturnType<typeof vi.fn> };
   beforeEach(() => {
     URL.createObjectURL = vi.fn(() => 'blob:1');

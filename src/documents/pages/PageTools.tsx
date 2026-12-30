@@ -3,6 +3,7 @@ import { aiVar } from '../../theme';
 import { Note, Pill, Spinner, TextButton } from '../parts';
 import type { MadePdf, PageToolsApi } from './api';
 import { moved, nudged, pagesOf, removed, splitAt, takenOut, turned } from './arrange';
+import { mostOf, type PageToolsMost } from './files';
 import { MadeFiles } from './MadeFiles';
 import { ORDER_PAGES_LABELS, OrderNote, useOrderPages, type OrderPagesLabels } from './OrderPages';
 import type { PageOrderApi } from './pageOrder';
@@ -34,6 +35,8 @@ export interface PageToolsProps {
   /** Where a finished PDF can go in the product. A document sorted to one of them by name starts there (1.212). */
   places?: PdfPlaces;
   placesLabels?: PdfPlacesLabels;
+  /** Fewer or smaller files than ai-service takes, when the product says so (1.231). Its own server has to refuse more too. */
+  most?: PageToolsMost;
 }
 
 const TAKES = '.pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,application/pdf,image/*';
@@ -45,8 +48,9 @@ const nothing = () => {};
  * changed: new PDFs are made. (1.202, Portify plan shared-document-tools-2-2026-12-26; pairs with ai-client's
  * `PageToolRoutes`.) Needs `providePdfLibrary`.
  */
-export function PageTools({ api, sizes = [], actionsFor, onError = nothing, sort, sortLabels = SORT_SCAN_LABELS.en, order, orderLabels = ORDER_PAGES_LABELS.en, start: begin, startName, places, placesLabels = PDF_PLACES_LABELS.en }: PageToolsProps) {
-  const t = usePageTools(api, onError);
+export function PageTools({ api, sizes = [], actionsFor, onError = nothing, sort, sortLabels = SORT_SCAN_LABELS.en, order, orderLabels = ORDER_PAGES_LABELS.en, start: begin, startName, places, placesLabels = PDF_PLACES_LABELS.en, most }: PageToolsProps) {
+  const t = usePageTools(api, onError, most);
+  const takes = mostOf(most);
   const ordering = useOrderPages(order, t, orderLabels, onError);
   const [given] = useState(() => new Set<string>());
   const begun = useRef(false);
@@ -164,7 +168,7 @@ export function PageTools({ api, sizes = [], actionsFor, onError = nothing, sort
           <p className="m-0 text-base font-semibold text-slate-900">Bring your PDFs and photos</p>
           <p className="m-0 max-w-md text-sm text-slate-600">Drop them here, or choose them. You will see every page, and can put them in order, turn them, leave some out, or split them into several PDFs.</p>
           {add}
-          <p className="m-0 text-xs text-slate-500">PDF, JPEG, PNG, WebP or iPhone photos. Up to 20 files, 15 MB each.</p>
+          <p className="m-0 text-xs text-slate-500">PDF, JPEG, PNG, WebP or iPhone photos. Up to {takes.files} {takes.files === 1 ? 'file' : 'files'}, {takes.mb} MB each.</p>
         </div>
       ) : (
         <>
