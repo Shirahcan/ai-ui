@@ -651,6 +651,7 @@ Over ai-client's `Laravel\TranslationPacks` (1.127). Our translation is only a d
 
 - `<GetTranslated api={getTranslatedApi('/documents/7/translation', { json, blob })} onOpen={(file, name) => ...} setUp={<a ...>} />`:
   who to ask, where it stands, what came back, accept it or ask for a change. `setUp` is shown while no rule is set.
+  `beforeSending={(email) => ...}` (1.232) draws who is written to, and the email itself, above each button that writes.
 - `<TranslatorPage api={translatorApi(`${API}/translate-for/${token}`)} />`: the page behind the emailed link, no account: a
   code, the document and the draft, who they are, their file, their signed declaration. ⚠ Memoise both `api`s.
 

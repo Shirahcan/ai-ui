@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GetTranslated, TranslatorPage, getTranslatedApi, translatorApi, type GetTranslatedState, type TranslationPackShown, type TranslatorState } from '../src/documents';
+import { GetTranslated, TranslatorPage, getTranslatedApi, translatorApi, type GetTranslatedState, type TranslationPackShown, type TranslatorEmail, type TranslatorState } from '../src/documents';
 
 const rule = {
   authority: 'IRCC', country: 'Canada', source_url: 'https://ircc.example.test/a', read_on: '2026-12-26',
@@ -71,6 +71,31 @@ describe('GetTranslated', () => {
     expect(json).toHaveBeenCalledTimes(1);
     await click('Yes, cancel it');
     expect(json).toHaveBeenLastCalledWith('POST', '/d/1/translation/cancel', {});
+  });
+
+  it('draws what is about to go above each button that writes, and a reminder takes a second press', async () => {
+    const beforeSending = vi.fn((email: TranslatorEmail) => <p>{`goes: ${email.what}`}</p>);
+    const { json } = open(shown({}), undefined, { beforeSending });
+    await screen.findByText(/With Rosa Diaz/);
+    await click('Send a reminder');
+    expect(screen.getByText('goes: remind')).toBeTruthy();
+    expect(json).toHaveBeenCalledTimes(1);
+    await click('Send a reminder');
+    expect(json).toHaveBeenLastCalledWith('POST', '/d/1/translation/remind', {});
+    expect(screen.queryByText('goes: remind')).toBeNull();
+    await click('Cancel this');
+    expect(screen.getByText('goes: cancel')).toBeTruthy();
+    cleanup();
+
+    open(shown(null), undefined, { beforeSending });
+    fireEvent.change(await screen.findByLabelText("Translator's email address"), { target: { value: 'rosa@example.test' } });
+    expect(beforeSending).toHaveBeenLastCalledWith(expect.objectContaining({ what: 'ask', email: 'rosa@example.test' }));
+    cleanup();
+
+    open(shown({ status: 'returned' }), undefined, { beforeSending });
+    await screen.findByText(/sent it back/);
+    await click('Ask for a change');
+    expect(beforeSending).toHaveBeenLastCalledWith({ what: 'again', note: '' });
   });
 
   it('says what to check, opens the file, and accepts it or sends it back with words', async () => {

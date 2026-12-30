@@ -78,7 +78,7 @@ export type { BulkResultsProps } from './bulk/BulkReview';
 export { BULK_LETTER_LABELS } from './bulk/words';
 export type { BulkLetterLabels } from './bulk/words';
 export { GetTranslated } from './translator/GetTranslated';
-export type { GetTranslatedProps } from './translator/GetTranslated';
+export type { GetTranslatedProps, TranslatorEmail } from './translator/GetTranslated';
 export { TranslatorPage } from './translator/TranslatorPage';
 export type { TranslatorPageProps } from './translator/TranslatorPage';
 export { getTranslatedApi, translatorApi } from './translator/api';

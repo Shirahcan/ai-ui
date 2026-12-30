@@ -6,6 +6,13 @@ import type { GetTranslatedApi, GetTranslatedState, TranslationPackFile, Transla
 import { Barred, Choice, Field, LongBox, RuleSource, TextBox } from './bits';
 import { useTranslationPackWords } from './words';
 
+/** What a button is about to write to the translator (1.232): the values its request will carry. */
+export type TranslatorEmail =
+  | ({ what: 'ask' } & Parameters<GetTranslatedApi['ask']>[0])
+  | { what: 'remind' }
+  | { what: 'again'; note: string }
+  | { what: 'cancel' };
+
 export interface GetTranslatedProps {
   /** ⚠ Memoise it: a new one asks again. */
   api: GetTranslatedApi;
@@ -13,6 +20,9 @@ export interface GetTranslatedProps {
   onOpen?: (file: Blob, name: string) => void;
   /** Shown when no rule is set: where an admin sets it. */
   setUp?: ReactNode;
+  /** Drawn above each button that writes to the translator: who gets it, and the email to read first. With it, a reminder
+   *  is a second press. ⚠ Called on every render with what is typed so far: return an element, call no hooks in it. */
+  beforeSending?: (email: TranslatorEmail) => ReactNode;
   /** After any change, with where it stands now. */
   onChanged?: (state: GetTranslatedState) => void;
   /** Every failure, for the product's own log or assistant. The screen has already said it. */
@@ -33,7 +43,7 @@ export function GetTranslated({ locale, ...props }: GetTranslatedProps) {
   return <DocumentLocaleContext.Provider value={locale ?? around}><Panel {...props} /></DocumentLocaleContext.Provider>;
 }
 
-function Panel({ api, onOpen, setUp, onChanged = nothing, onError = nothing }: Omit<GetTranslatedProps, 'locale'>) {
+function Panel({ api, onOpen, setUp, beforeSending, onChanged = nothing, onError = nothing }: Omit<GetTranslatedProps, 'locale'>) {
   const { words } = useTranslationPackWords();
   const [known, setKnown] = useState<{ of: GetTranslatedApi; state: GetTranslatedState | null } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -92,18 +102,18 @@ function Panel({ api, onOpen, setUp, onChanged = nothing, onError = nothing }: O
   const ended = pack === null || ['accepted', 'cancelled', 'declined'].includes(pack.status);
   return (
     <div className="space-y-4">
-      {pack && <Standing pack={pack} rule={rule} may={may} busy={busy} canOpen={onOpen !== undefined} act={act} api={api} take={take} />}
+      {pack && <Standing pack={pack} rule={rule} may={may} busy={busy} canOpen={onOpen !== undefined} act={act} api={api} take={take} before={beforeSending} />}
       {wrong && <Note tone="bad" role="alert">{wrong}</Note>}
       {ended && may && rule === null && <Note tone="warn"><p>{words.noRule}</p>{setUp}</Note>}
       {ended && may && rule && (pack === null || asking
-        ? <Ask rule={rule} busy={busy === 'ask'} onCancel={pack ? () => setAsking(false) : undefined}
+        ? <Ask rule={rule} before={beforeSending} busy={busy === 'ask'} onCancel={pack ? () => setAsking(false) : undefined}
           onAsk={async (asked) => { if (await act('ask', () => api.ask(asked))) setAsking(false); }} />
         : <Pill onClick={() => { setWrong(null); setAsking(true); }}>{words.another}</Pill>)}
     </div>
   );
 }
 
-function Ask({ rule, busy, onAsk, onCancel }: { rule: NonNullable<GetTranslatedState['rule']>; busy: boolean; onAsk: (asked: Parameters<GetTranslatedApi['ask']>[0]) => Promise<void>; onCancel?: () => void }) {
+function Ask({ rule, before, busy, onAsk, onCancel }: { rule: NonNullable<GetTranslatedState['rule']>; before?: GetTranslatedProps['beforeSending']; busy: boolean; onAsk: (asked: Parameters<GetTranslatedApi['ask']>[0]) => Promise<void>; onCancel?: () => void }) {
   const { words } = useTranslationPackWords();
   const [asked, setAsked] = useState({ name: '', email: '', to: rule.languages[0]?.code ?? '', message: '', not_barred: false });
   const set = (with_: Partial<typeof asked>) => setAsked((a) => ({ ...a, ...with_ }));
@@ -134,6 +144,7 @@ function Ask({ rule, busy, onAsk, onCancel }: { rule: NonNullable<GetTranslatedS
         <Choice type="checkbox" required checked={asked.not_barred} onChange={(e) => set({ not_barred: e.target.checked })}>{words.confirmNot}</Choice>
       </div>
       <Note><p><span className="font-medium">{words.prefer}</span> {rule.certified_means}</p>{affidavit && <p className="mt-2"><span className="font-medium">{words.otherwise}</span> {rule.affidavit_means}</p>}<div className="mt-2"><RuleSource rule={rule} /></div></Note>
+      {before?.({ what: 'ask', ...asked })}
       <div className="flex flex-wrap items-center gap-3">
         <Pill type="submit" filled busy={busy}>{words.send}</Pill>
         {onCancel && <TextButton onClick={onCancel}>{words.cancel}</TextButton>}
@@ -142,7 +153,7 @@ function Ask({ rule, busy, onAsk, onCancel }: { rule: NonNullable<GetTranslatedS
   );
 }
 
-function Standing({ pack, rule, may, busy, canOpen, act, api, take }: {
+function Standing({ pack, rule, may, busy, canOpen, act, api, take, before }: {
   pack: TranslationPackShown;
   rule: TranslationRuleShown | null;
   may: boolean;
@@ -151,9 +162,10 @@ function Standing({ pack, rule, may, busy, canOpen, act, api, take }: {
   act: (what: string, run: () => Promise<GetTranslatedState>) => Promise<boolean>;
   api: GetTranslatedApi;
   take: (which: TranslationPackFile, open: boolean) => Promise<void>;
+  before?: GetTranslatedProps['beforeSending'];
 }) {
   const { words, day } = useTranslationPackWords();
-  const [asks, setAsks] = useState<'stop' | 'again' | null>(null);
+  const [asks, setAsks] = useState<'stop' | 'again' | 'remind' | null>(null);
   const [note, setNote] = useState('');
   const [reminded, setReminded] = useState(false);
   const [now] = useState(() => Date.now());
@@ -170,6 +182,7 @@ function Standing({ pack, rule, may, busy, canOpen, act, api, take }: {
   const stop = may && (asks === 'stop' ? (
     <Note tone="warn">
       <p>{words.sureStop(pack.translator)}</p>
+      {before && <div className="mt-2">{before({ what: 'cancel' })}</div>}
       <div className="mt-2 flex flex-wrap gap-3">
         <Pill busy={busy === 'cancel'} onClick={() => void act('cancel', api.cancel)}>{words.yesStop}</Pill>
         <TextButton onClick={() => setAsks(null)}>{words.keep}</TextButton>
@@ -190,9 +203,14 @@ function Standing({ pack, rule, may, busy, canOpen, act, api, take }: {
           <p>{words.sentTo(pack.email, day(last('sent')?.at ?? null))} {opened ? words.opened(day(opened.at)) : words.notOpened}</p>
           <p className={out ? 'font-medium text-amber-800' : undefined}>{out ? words.ranOut(day(pack.expires_at)) : words.until(day(pack.expires_at))}</p>
         </div>
+        {may && asks === 'remind' && before?.({ what: 'remind' })}
         {may && <div className="flex flex-wrap items-center gap-3">
-          <Pill busy={busy === 'remind'} disabled={reminded} onClick={async () => setReminded(await act('remind', api.remind))}>{reminded ? words.reminded : words.remind}</Pill>
-          {asks !== 'stop' && stop}
+          <Pill filled={asks === 'remind'} busy={busy === 'remind'} disabled={reminded}
+            onClick={async () => {
+              if (before && asks !== 'remind') return setAsks('remind');
+              if (await act('remind', api.remind)) { setReminded(true); setAsks(null); }
+            }}>{reminded ? words.reminded : words.remind}</Pill>
+          {asks === 'remind' ? <TextButton onClick={() => setAsks(null)}>{words.back}</TextButton> : asks !== 'stop' && stop}
         </div>}
         {asks === 'stop' && stop}
       </section>
@@ -217,6 +235,7 @@ function Standing({ pack, rule, may, busy, canOpen, act, api, take }: {
             {asks === 'again' ? (
               <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void act('again', () => api.again(note)).then((ok) => { if (ok) { setAsks(null); setNote(''); } }); }}>
                 <Field label={words.whatChange}>{(f) => <LongBox {...f} required maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />}</Field>
+                {before?.({ what: 'again', note })}
                 <div className="flex flex-wrap gap-3"><Pill type="submit" filled busy={busy === 'again'}>{words.sendAgain}</Pill><TextButton onClick={() => setAsks(null)}>{words.back}</TextButton></div>
               </form>
             ) : (
