@@ -78,6 +78,18 @@ describe('reach, focus, count, order (qa-kit 0.51.0)', () => {
     expect(readReachable(['button', 'Save'], document).error).toContain('covers it');
   });
 
+  it("the walk's own banner over a button is not in a person's way; what lies under the banner still is", () => {
+    document.body.innerHTML = '<main><button>Save</button><div id="veil">Cookie banner</div></main><div data-walk-overlay=""><p id="own">Porter is walking</p></div>';
+    const button = document.querySelector('button')!;
+    const own = document.getElementById('own')!;
+    button.getBoundingClientRect = () => ({ top: 100, bottom: 140, left: 10, right: 110, width: 100, height: 40, x: 10, y: 100, toJSON: () => ({}) });
+    document.elementFromPoint = () => own;
+    document.elementsFromPoint = () => [own, own.parentElement!, button];
+    expect(readReachable(['button', 'Save'], document).holds).toBe(true);
+    document.elementsFromPoint = () => [own, document.getElementById('veil')!, button];
+    expect(readReachable(['button', 'Save'], document).error).toContain('covers it');
+  });
+
   it('focus, count and order', async () => {
     document.body.innerHTML = `<main>
       <label for="a">Amount</label><input id="a" />

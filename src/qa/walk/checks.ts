@@ -136,7 +136,9 @@ export function readReachable(target: WalkTarget, root: ParentNode | null): Read
       why.push(`it is cut off by ${p.tagName.toLowerCase()}${p.getAttribute('role') ? `[role=${p.getAttribute('role')}]` : ''} (overflow ${s.overflowY}), with no way to scroll to it`);
     }
   }
-  const top = why.length === 0 && typeof document.elementFromPoint === 'function' ? document.elementFromPoint(cx, cy) : null;
+  let top = why.length === 0 && typeof document.elementFromPoint === 'function' ? document.elementFromPoint(cx, cy) : null;
+  // The walk's own banner lies over the foot of a phone's window, where a dialog keeps its button; a person never has it.
+  if (top?.closest(WALK_OWN)) top = document.elementsFromPoint?.(cx, cy).find((e) => !e.closest(WALK_OWN)) ?? null;
   if (top && top !== el && !el.contains(top) && !top.contains(el)) {
     why.push(`${top.tagName.toLowerCase()} "${nameOf(top).trim().slice(0, 40)}" covers it`);
   }
