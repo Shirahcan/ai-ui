@@ -72,7 +72,7 @@ export function Cautions({ of, labels }: { of: Comparison; labels: CompareLabels
   );
 }
 
-interface PaneProps {
+export interface ComparePaneProps {
   side: CompareSide;
   name: string;
   api: CompareApi;
@@ -86,7 +86,7 @@ interface PaneProps {
 }
 
 /** One version's pages, its changes marked, brought to the change being read. */
-export function ComparePane({ side, name, api, library, found, at, onPick, zoom, labels, onError }: PaneProps) {
+export function ComparePane({ side, name, api, library, found, at, onPick, zoom, labels, onError }: ComparePaneProps) {
   const { words } = useDocumentWords();
   const box = useRef<HTMLDivElement>(null);
   const [file, setFile] = useState<Blob | null>(null);

@@ -584,6 +584,7 @@ const api = useMemo(() => comparisonApi('/ai/compare', id, requests), [id]);   /
 * Side by side with every change marked where there is room (860px); a list on a phone, with "Show on the page".
 * Polls until it is ready. A dropped answer is asked again; a refusal is said, with "Try again".
 * ⚠ "Nothing changed" is only said when every page of both was read. Pages nobody could read are named.
+* To lay a page out yourself (1.235): `useComparison(api)` follows it, `ComparePane` draws one version's pages with its changes marked and brings the one you give it as `at` on screen, `wordsThatDiffer` marks the words of a change, `pageList` says the pages nobody could read.
 * English and French; every word is in `COMPARE_LABELS`, to be said your own way. Needs `providePdfLibrary`; without it only the list is shown.
 * `PdfPages` now takes `over(page)`, drawn on top of a page: place it in percentages and any zoom lines up.
 

@@ -9,6 +9,12 @@ export { CompareTool } from './CompareTool';
 export type { CompareToolProps } from './CompareTool';
 export { CompareKept } from './CompareKept';
 export type { CompareKeptProps, KeptDocument } from './CompareKept';
+// The pieces of the comparison, for a product that lays its own page out (1.235).
+export { ComparePane } from './compareParts';
+export type { ComparePaneProps } from './compareParts';
+export { useComparison } from './useComparison';
+export { pageList, wordsThatDiffer } from './compare';
+export type { Piece } from './compare';
 export { comparisonApi } from './comparisonApi';
 export type { CompareRequests } from './comparisonApi';
 export { COMPARE_LABELS } from './compareLabels';
