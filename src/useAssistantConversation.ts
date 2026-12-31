@@ -213,7 +213,7 @@ async function refusal(response: Response): Promise<string> {
 
   return response.status === 429
     ? "You've sent a lot of messages - please wait a moment and try again."
-    : "The assistant couldn't answer that just now. Your question is saved - press Retry.";
+    : "I couldn't answer that just now. Your question is saved - press Try again.";
 }
 
 export function useAssistantConversation(options: AssistantConversationOptions): AssistantConversation {
@@ -383,7 +383,7 @@ export function useAssistantConversation(options: AssistantConversationOptions):
      * done leaves a truncated paragraph that reads as finished, and the reader acts on half an answer.
      */
     if (!finished && !signal.aborted) {
-      fail('The answer was cut off before it finished. Your question is saved - press Retry.', question);
+      fail('My answer was cut off before it finished. Your question is saved - press Try again.', question);
     }
 
     return true;
@@ -411,7 +411,7 @@ export function useAssistantConversation(options: AssistantConversationOptions):
     } catch (e) {
       // The person's own Stop is not a failure to report back at them.
       if (!isAbortError(e) && !controller.signal.aborted) {
-        fail("I couldn't reach the assistant just now. Your question is saved - press Retry.", question);
+        fail("I couldn't be reached just now. Your question is saved - press Try again.", question);
       }
     } finally {
       if (controllerRef.current === controller) {
