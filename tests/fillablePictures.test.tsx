@@ -1,7 +1,7 @@
 /** Logos and pictures on a document (Portify plan pictures-on-documents-2026-12-30). A page is drawn at twice its size in points. */
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { alignment, looksSoft, onLike, pagesOf, usePhotoFrame, usePictureEditor, type FoundPicture, type PictureEditor, type PictureFile } from '../src/fillable';
+import { alignment, looksSoft, onLike, pagesOf, readingOrder, usePhotoFrame, usePictureEditor, type FoundPicture, type PictureEditor, type PictureFile } from '../src/fillable';
 import { aligned, dotsPerInch, inBox, samePlace, scaled, widened } from '../src/fillable/pictures';
 import { cropOf } from '../src/fillable/usePhotoFrame';
 
@@ -180,5 +180,13 @@ describe('fitting a photo to its box', () => {
     again.result.current.crop.forEach((v, i) => expect(v).toBeCloseTo(result.current.crop[i]!));
     act(() => result.current.setCloser(9));
     expect(result.current.closer).toBe(4);
+  });
+});
+
+describe('the order blanks are met in', () => {
+  it('meets a photo where it starts, and a tall signature on the line it stands on', () => {
+    const at = (id: string, rect: [number, number, number, number], type: 'text' | 'photo' | 'signature' = 'text') => ({ id, page: 0, rect, type, label: id });
+    const order = readingOrder([at('date', [160, 130, 340, 146]), at('photo', [60, 100, 159, 228], 'photo'), at('name', [60, 300, 200, 316]), at('mark', [220, 284, 400, 316], 'signature')]);
+    expect(order.map((b) => b.id)).toEqual(['photo', 'date', 'name', 'mark']);
   });
 });

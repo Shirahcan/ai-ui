@@ -95,7 +95,10 @@ export function missing(blanks: Blank[], answers: Answers, role: string | null, 
   return said;
 }
 
+/** The line a blank is met on: what stands on a line shares its foot, and a tall box (a photo, a long answer) is met where it starts. */
+const lineOf = ({ rect: [, top, , foot] }: Blank) => Math.round((foot - top > 40 ? top + 16 : foot) / 6);
+
 /** Page by page, line by line, left to right: how a reader meets them. */
 export function readingOrder(blanks: Blank[]): Blank[] {
-  return [...blanks].sort((a, b) => a.page - b.page || Math.round(a.rect[3] / 6) - Math.round(b.rect[3] / 6) || a.rect[0] - b.rect[0]);
+  return [...blanks].sort((a, b) => a.page - b.page || lineOf(a) - lineOf(b) || a.rect[0] - b.rect[0]);
 }
