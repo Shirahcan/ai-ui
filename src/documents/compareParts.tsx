@@ -3,7 +3,7 @@ import { aiVar } from '../theme';
 import { Note, Spinner, TextButton } from './parts';
 import { pageList, wordsThatDiffer, type CompareApi, type CompareChange, type CompareSide, type Comparison, type Piece } from './compare';
 import type { CompareLabels } from './compareLabels';
-import type { PdfLibrary } from './pdf';
+import { pdfLibrary, type PdfLibrary } from './pdf';
 import { PdfPages, type WhyNot } from './PdfPages';
 import { useDocumentWords } from './words';
 
@@ -76,7 +76,8 @@ export interface ComparePaneProps {
   side: CompareSide;
   name: string;
   api: CompareApi;
-  library: () => Promise<PdfLibrary>;
+  /** Yours from `providePdfLibrary` when it is left out; without either, only words can be shown. */
+  library?: () => Promise<PdfLibrary>;
   found: Comparison;
   at: CompareChange | null;
   onPick: (change: CompareChange) => void;
@@ -86,7 +87,7 @@ export interface ComparePaneProps {
 }
 
 /** One version's pages, its changes marked, brought to the change being read. */
-export function ComparePane({ side, name, api, library, found, at, onPick, zoom, labels, onError }: ComparePaneProps) {
+export function ComparePane({ side, name, api, library = pdfLibrary() ?? undefined, found, at, onPick, zoom, labels, onError }: ComparePaneProps) {
   const { words } = useDocumentWords();
   const box = useRef<HTMLDivElement>(null);
   const [file, setFile] = useState<Blob | null>(null);
@@ -157,7 +158,7 @@ export function ComparePane({ side, name, api, library, found, at, onPick, zoom,
     <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-2" aria-label={title}>
       <p className="m-0 truncate text-xs text-slate-600" title={name}><b className="font-semibold text-slate-900">{labels[side]}</b> {name}</p>
       <div ref={box} tabIndex={0} role="region" aria-label={title} className="min-h-0 flex-1 overflow-auto rounded-2xl border border-slate-100 bg-slate-100 p-2 outline-none focus-visible:ring-2">
-        {cannot
+        {cannot || !library
           ? <Note><p className="m-0 mb-2">{labels.noPages}</p><TextButton onClick={() => { setCannot(false); setFile(null); setRound((n) => n + 1); }}>{labels.retry}</TextButton></Note>
           : file
             ? <PdfPages bytes={file} name={title} library={library} zoom={zoom} sizes={sizes} over={over} onPages={() => setDrawn(true)} onCannot={refuse} />
