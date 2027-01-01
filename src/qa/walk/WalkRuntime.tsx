@@ -133,6 +133,15 @@ const liveCopies = new Set<symbol>();
 let tabBusySince = 0;
 const TAKE_OVER_AFTER_MS = 75_000;
 
+/**
+ * This page was told to load (a `reload`, or a `goto` to the same page) and is on its way out: nothing acts on it any more.
+ * A new tick started on it while a slow server was still answering, and the next step looked for its button on the OLD page:
+ * a demo's video showed "I could not find ..." for three seconds (Portify 2027-01-01). The page that comes starts at 0.
+ * Bounded, for a load the browser never makes.
+ */
+let leavingUntil = 0;
+const LEAVING_MS = 30_000;
+
 const DONE = (walkId: string, idx: number) => `qa-walk-done:${walkId}:${idx}`;
 
 /** The outcome of a step this tab already took, so a refused record re-sends it instead of acting again. */
@@ -306,6 +315,10 @@ function TabWalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: WalkRunt
   };
 
   const tick = useCallback(async () => {
+    if (Date.now() < leavingUntil) {
+      waitingOnLoop.current = true;
+      return;
+    }
     // Held by a copy still mounted (this one included): wait. Held by one that unmounted mid-step: let it finish the
     // step, and take over only once it has held the loop longer than a step can take.
     if (tabBusy && tabBusy !== me.current && (liveCopies.has(tabBusy) || Date.now() - tabBusySince < TAKE_OVER_AFTER_MS)) {
@@ -661,6 +674,7 @@ function TabWalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: WalkRunt
           // Recorded, so the walk resumes after the load on the next step. A `goto` to the same page with another query
           // loads THAT address (runner.ts, 2026-12-08).
           const load = step.verb === 'goto' ? outcome.evidence?.load : undefined;
+          leavingUntil = Date.now() + LEAVING_MS;
           if (typeof load === 'string') window.location.assign(load);
           else window.location.reload();
           return;
