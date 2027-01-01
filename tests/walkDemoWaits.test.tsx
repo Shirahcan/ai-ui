@@ -69,4 +69,37 @@ describe('the waits a demo announces', () => {
     expect(heard.slice(first).includes('settled wt')).toBe(true);
     expect(at[1], 'the step that keeps its wait announced none').toBe(at[0]);
   }, 15000);
+
+  it('never calls a page settled that is about to be loaded again', async () => {
+    const heard: string[] = [];
+    vi.stubGlobal('BroadcastChannel', class {
+      onmessage = null;
+      postMessage(m: { type: string }) { if (m.type === 'waiting' || m.type === 'settled') heard.push(m.type); }
+      close() {}
+    });
+    document.body.innerHTML = '<main><p>Here</p></main>';
+    const steps = [step(1, 'reload')];
+    let walk: Walk = {
+      id: 'wr', unit_key: 'demo:9', engine: 'tab', status: 'running', cursor: 0, steps, mode: 'demo',
+      acting_as: null, error: null, saved: {}, finding_id: null, results: [], started_at: null, ended_at: null,
+    };
+    let recorded = false;
+    const adapter: WalkAdapter = {
+      live: vi.fn(async () => ({ walk: walk.status === 'running' ? walk : null, writing: null })),
+      record: vi.fn(async (_id, idx, outcome: WalkOutcome) => {
+        recorded = true;
+        walk = { ...walk, cursor: idx + 1, status: 'passed', results: [{ idx, status: outcome.status, evidence: null, error: null }] };
+        return walk;
+      }),
+      stop: vi.fn(async () => (walk = { ...walk, status: 'stopped' })),
+      specimen: vi.fn(), navigate: vi.fn(), whoAmI: () => null, actAs: vi.fn(),
+      titleOf: () => 'A client pays', demoMissing: vi.fn(async () => undefined), repair: vi.fn(async () => false),
+      demoNarration: () => null,
+    };
+    await act(async () => {
+      render(<WalkRuntime adapter={adapter} pollMs={30} />);
+    });
+    await waitFor(() => expect(recorded).toBe(true), { timeout: 12000 });
+    expect(heard.at(-1), 'the next page says it').toBe('waiting');
+  }, 15000);
 });
