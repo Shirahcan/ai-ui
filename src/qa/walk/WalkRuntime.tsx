@@ -573,7 +573,9 @@ function TabWalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: WalkRunt
               ? { ...ran, evidence: { ...ran.evidence, settled_ms: settled.waited_ms } }
               : { status: 'failed', evidence: { ...ran.evidence, waiting_on: settled.waiting_on ?? [] }, error: notSettled(settled) };
           }
-          if (ran.evidence?.reloaded !== true) waits('settled');
+          // Not when the page is loaded again right after this (`reload` carries the page's address, a full `goto` true):
+          // said here, "settled" came 5 ms after "waiting" and 15 to 20 s of loading stayed in every review video (2027-01-01).
+          if (!ran.evidence?.reloaded) waits('settled');
           // The page has taken the action: the ring that stayed on through it goes.
           ringOff?.();
           // This runtime was taken down while the page took the step (the page moved on, or the shell swapped): the
