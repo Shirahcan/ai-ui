@@ -205,6 +205,9 @@ export function anchoredRingCss(name: string): string {
 
 let anchorSeq = 0;
 
+/** How far from the window's edge a bar may begin and still be one that rests on the bar at the edge, in pixels. */
+const NEXT_TO_EDGE = 96;
+
 /**
  * The element that carries a ring's anchor name: the target itself, or, for words inside an editable region, the
  * element holding that region. A rich text editor (ProseMirror, TipTap) owns every node inside it and redraws any it
@@ -258,7 +261,12 @@ export function highlight(target: WalkTarget | null, kind: HighlightKind = 'ring
       const at = window.getComputedStyle(n).position;
       if (at !== 'fixed' && at !== 'sticky') continue;
       const b = n.getBoundingClientRect();
-      return b.height > 0 && b.height < window.innerHeight / 3 && (b.top <= 1 || b.bottom >= window.innerHeight - 1) && n.closest('[role="dialog"], [role="alertdialog"]') === null;
+      const atEdge = b.top <= 1 || b.bottom >= window.innerHeight - 1;
+      // A wide bar that rests on another one is a bar too: the "Back" bar of a step stands on a phone's bottom menu, so a
+      // phone film said "I have read the number" with that number behind it, neither scrolled to nor ringed (2027-01-01).
+      const onAnother = (b.top <= NEXT_TO_EDGE || b.bottom >= window.innerHeight - NEXT_TO_EDGE)
+        && b.width >= window.innerWidth / 2 && n.querySelector('[role="menu"], [role="listbox"]') === null;
+      return b.height > 0 && b.height < window.innerHeight / 3 && (atEdge || onAnother) && n.closest('[role="dialog"], [role="alertdialog"]') === null;
     }
     return false;
   };

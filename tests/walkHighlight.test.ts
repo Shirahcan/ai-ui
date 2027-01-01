@@ -105,6 +105,33 @@ describe('highlight', () => {
     }
   });
 
+  it('scrolls to and rings what a second bar hides, one that rests on the phone\'s bottom menu', () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = '<main><input id="number" aria-label="Application number"></main><div id="bar" style="position:sticky"><button id="back">Back</button></div>';
+    const number = document.getElementById('number')!;
+    sized(number, 700);
+    const bar = document.getElementById('bar')!;
+    const at = (bottom: number, width: number) => {
+      bar.getBoundingClientRect = () => ({ top: bottom - 50, bottom, left: 0, right: width, width, height: 50, x: 0, y: 0, toJSON: () => ({}) });
+    };
+    const scrolled = vi.fn();
+    number.scrollIntoView = scrolled;
+    Object.defineProperty(document, 'elementsFromPoint', { configurable: true, value: () => [document.getElementById('back')!, bar, number] });
+    try {
+      at(window.innerHeight - 64, window.innerWidth);
+      highlight(['textbox', 'Application number'])();
+      expect(scrolled).toHaveBeenCalledTimes(1);
+      // A small window there, or a wide one in the middle of the page, does cover it.
+      at(window.innerHeight - 64, window.innerWidth / 4);
+      highlight(['textbox', 'Application number'])();
+      at(window.innerHeight / 2, window.innerWidth);
+      highlight(['textbox', 'Application number'])();
+      expect(scrolled).toHaveBeenCalledTimes(1);
+    } finally {
+      delete (document as { elementsFromPoint?: unknown }).elementsFromPoint;
+    }
+  });
+
   it('moves to the open dialog when the same name is also behind it', () => {
     vi.useFakeTimers();
     document.body.innerHTML = '<main><button id="behind">Send request</button></main>';
