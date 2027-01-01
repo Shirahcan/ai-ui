@@ -208,6 +208,9 @@ let anchorSeq = 0;
 /** How far from the window's edge a bar may begin and still be one that rests on the bar at the edge, in pixels. */
 const NEXT_TO_EDGE = 96;
 
+/** How long a ringed element stays put out of sight before its scroll is taken for lost. */
+const STANDS_STILL_MS = 400;
+
 /**
  * The element that carries a ring's anchor name: the target itself, or, for words inside an editable region, the
  * element holding that region. A rich text editor (ProseMirror, TipTap) owns every node inside it and redraws any it
@@ -318,6 +321,32 @@ export function highlight(target: WalkTarget | null, kind: HighlightKind = 'ring
     ring = fresh;
     startFollowing();
   };
+  // One smooth scroll is asked for when the element is found, and it can be lost: another scroll, or a page that grows
+  // above it, leaves it out of sight, and a film then spoke of a setting nobody saw (Portify, 2027-01-01). So while the
+  // page stands still with the element's middle outside the window, it is brought in at once. Twice at most, so a person
+  // who scrolls away from a ring that stays on is not pulled back for ever.
+  let stood: { at: number; top: number } | null = null;
+  let broughtIn = 0;
+  const arrive = (e: Element, r: DOMRect) => {
+    const middle = r.top + r.height / 2;
+    if (broughtIn >= 2 || (middle >= 0 && middle <= window.innerHeight)) {
+      stood = null;
+      return;
+    }
+    const now = Date.now();
+    if (!stood || Math.abs(stood.top - r.top) > 1) {
+      stood = { at: now, top: r.top };
+      return;
+    }
+    if (now - stood.at < STANDS_STILL_MS) return;
+    stood = null;
+    broughtIn += 1;
+    try {
+      e.scrollIntoView({ block: 'center', behavior: 'auto' });
+    } catch {
+      // An element that cannot scroll is still ringed where it is.
+    }
+  };
   const place = () => {
     // A dialog that opened on top wins: the same name behind its overlay is not what a person is looking at.
     const dialogs = document.querySelectorAll('[role="dialog"], [role="alertdialog"]');
@@ -372,6 +401,7 @@ export function highlight(target: WalkTarget | null, kind: HighlightKind = 'ring
       ring.style.display = 'none';
       return;
     }
+    arrive(el, r);
     ring.style.display = '';
     // Anchored, the browser places it; otherwise its position is copied from the element (every frame, below).
     if (anchored && aroundIt(el)) return;

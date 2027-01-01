@@ -132,6 +132,31 @@ describe('highlight', () => {
     }
   });
 
+  it('brings in what its first scroll never reached, and twice at most', () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = '<main><button id="far">How hard Porter may be</button></main>';
+    const far = document.getElementById('far')!;
+    sized(far, 3000);
+    const scrolled = vi.fn();
+    far.scrollIntoView = scrolled;
+    const done = highlight(['button', 'How hard Porter may be']);
+    expect(scrolled).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1000);
+    expect(scrolled).toHaveBeenLastCalledWith({ block: 'center', behavior: 'auto' });
+    vi.advanceTimersByTime(5000);
+    expect(scrolled).toHaveBeenCalledTimes(3);
+    done();
+
+    // On the page already: its one scroll is all it gets.
+    sized(far, 300);
+    far.scrollIntoView = scrolled;
+    scrolled.mockClear();
+    const again = highlight(['button', 'How hard Porter may be']);
+    vi.advanceTimersByTime(3000);
+    expect(scrolled).toHaveBeenCalledTimes(1);
+    again();
+  });
+
   it('moves to the open dialog when the same name is also behind it', () => {
     vi.useFakeTimers();
     document.body.innerHTML = '<main><button id="behind">Send request</button></main>';
