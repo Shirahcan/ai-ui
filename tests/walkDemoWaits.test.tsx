@@ -23,8 +23,8 @@ describe('the waits a demo announces', () => {
     const heard: string[] = [];
     vi.stubGlobal('BroadcastChannel', class {
       onmessage = null;
-      postMessage(m: { type: string; runId?: string; still?: boolean }) {
-        if (m.type === 'waiting' || m.type === 'settled') heard.push(`${m.type} ${m.runId}${m.still ? ' still' : ''}`);
+      postMessage(m: { type: string; runId?: string; still?: boolean; away?: boolean }) {
+        if (m.type === 'waiting' || m.type === 'settled') heard.push(`${m.type} ${m.runId}${m.still ? ' still' : ''}${m.away ? ' away' : ''}`);
       }
       close() {}
     });
@@ -33,6 +33,7 @@ describe('the waits a demo announces', () => {
       step(1, 'click', { target: ['button', 'Open'] }),
       step(2, 'click', { target: ['button', 'Ask'], keep_wait: true }),
       step(3, 'wait_for', { target: ['button', 'Ask'] }),
+      step(4, 'goto', { path: '/next' }),
     ];
     let walk: Walk = {
       id: 'wt', unit_key: 'demo:9', engine: 'tab', status: 'running', cursor: 0, steps, mode: 'demo',
@@ -48,14 +49,17 @@ describe('the waits a demo announces', () => {
         return walk;
       }),
       stop: vi.fn(async () => (walk = { ...walk, status: 'stopped' })),
-      specimen: vi.fn(), navigate: vi.fn(), whoAmI: () => null, actAs: vi.fn(),
+      specimen: vi.fn(), navigate: vi.fn((to: string) => window.history.pushState({}, '', to)), whoAmI: () => null, actAs: vi.fn(),
       titleOf: () => 'A client pays', demoMissing: vi.fn(async () => undefined), repair: vi.fn(async () => false),
       demoNarration: () => null,
     };
     await act(async () => {
       render(<WalkRuntime adapter={adapter} pollMs={30} />);
     });
-    await waitFor(() => expect(at).toHaveLength(3), { timeout: 12000 });
+    await waitFor(() => expect(at).toHaveLength(4), { timeout: 12000 });
+    const away = heard.map((h, i) => (h.endsWith(' away') ? i : -1)).filter((i) => i >= 0);
+    expect(away.length, 'leaving the page says so').toBeGreaterThan(0);
+    expect(heard.slice(0, away[0]).some((h) => h.endsWith(' still')), 'and only then, never at a press or a wait').toBe(true);
     const only = heard.filter((h) => h.endsWith(' still'));
     expect(only.length, 'the step that only waits says so').toBeGreaterThan(0);
     expect(heard.filter((h) => h.startsWith('waiting')).slice(0, at[1]).some((h) => h.endsWith(' still')), 'a press never does').toBe(false);

@@ -142,6 +142,9 @@ const TAKE_OVER_AFTER_MS = 75_000;
 let leavingUntil = 0;
 const LEAVING_MS = 30_000;
 
+/** The steps that take the demo off the page it is on, or load that page again. */
+const LEAVES = ['goto', 'back', 'reload'];
+
 const DONE = (walkId: string, idx: number) => `qa-walk-done:${walkId}:${idx}`;
 
 /** The outcome of a step this tab already took, so a refused record re-sends it instead of acting again. */
@@ -391,7 +394,7 @@ function TabWalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: WalkRunt
           return;
         }
         setPhase('switching');
-        if (w.mode === 'demo') announceWait(w.id, 'waiting');
+        if (w.mode === 'demo') announceWait(w.id, 'waiting', false, true);
         await adapter.actAs(w.acting_as);
         return;
       }
@@ -481,7 +484,9 @@ function TabWalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: WalkRunt
           // What a recorder may leave out: from the press (or the `goto`) to a settled page. A step ending `keep-wait`
           // (qa-kit 0.78.0) says nothing, so its wait stays in the video: the wait is what the viewer should see.
           const waits = (state: 'waiting' | 'settled') => {
-            if (demo && (state === 'settled' || step.args.keep_wait !== true)) announceWait(walkId, state, state === 'waiting' && step.verb === 'wait_for');
+            if (demo && (state === 'settled' || step.args.keep_wait !== true)) {
+              announceWait(walkId, state, state === 'waiting' && step.verb === 'wait_for', state === 'waiting' && LEAVES.includes(step.verb));
+            }
           };
           // The page this step starts on has settled, whichever page sent it off (a full load, a change of person).
           waits('settled');
@@ -530,7 +535,7 @@ function TabWalkRuntime({ adapter, pollMs = 2000, idlePollMs = 15000 }: WalkRunt
           lastAction.current = Math.max(lastAction.current, lastActionAt(walkId));
           const acted = Date.now();
           // These leave for a page (or wait for one) as they run, and may unload this one before they return.
-          if (['click', 'goto', 'back', 'wait_for'].includes(step.verb) && step.args.no_wait !== true) waits('waiting');
+          if (['click', 'wait_for', ...LEAVES].includes(step.verb) && step.args.no_wait !== true) waits('waiting');
           let ran: WalkOutcome = ready.how === 'timeout'
             ? { status: 'failed', evidence: { page: ready.path, waited_ms: ready.waited_ms, because: ready.because ?? [] },
                 error: `The page ${ready.path} never finished loading (waited ${Math.round(ready.waited_ms / 1000)} s${becauseText(ready)}), so this step was not taken.` }
