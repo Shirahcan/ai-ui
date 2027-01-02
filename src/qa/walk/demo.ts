@@ -233,7 +233,8 @@ export function highlight(target: WalkTarget | null, kind: HighlightKind = 'ring
   let ringed = '';
   let left: string | null = null;
   let anchored = anchorsSupported();
-  const name = `--qa-hl-${++anchorSeq}`;
+  const mine = ++anchorSeq;
+  const name = `--qa-hl-${mine}`;
   // The element carrying this ring's anchor name, and the anchor names it had of its own (put back when it is let go).
   let held: { el: HTMLElement; own: string } | null = null;
   const letGo = () => {
@@ -324,12 +325,13 @@ export function highlight(target: WalkTarget | null, kind: HighlightKind = 'ring
   // One smooth scroll is asked for when the element is found, and it can be lost: another scroll, or a page that grows
   // above it, leaves it out of sight, and a film then spoke of a setting nobody saw (Portify, 2027-01-01). So while the
   // page stands still with the element's middle outside the window, it is brought in at once. Twice at most, so a person
-  // who scrolls away from a ring that stays on is not pulled back for ever.
+  // who scrolls away from a ring that stays on is not pulled back for ever. Only the NEWEST ring does it: two that
+  // stand together pulled the page to and fro between them, and it came to rest on the older one (2027-01-02).
   let stood: { at: number; top: number } | null = null;
   let broughtIn = 0;
   const arrive = (e: Element, r: DOMRect) => {
     const middle = r.top + r.height / 2;
-    if (broughtIn >= 2 || (middle >= 0 && middle <= window.innerHeight)) {
+    if (mine !== anchorSeq || broughtIn >= 2 || (middle >= 0 && middle <= window.innerHeight)) {
       stood = null;
       return;
     }

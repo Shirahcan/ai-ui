@@ -157,6 +157,33 @@ describe('highlight', () => {
     again();
   });
 
+  it('never pulls the page back to an older ring while a newer one stands', () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = '<main><button id="old">Marriage Certificate</button><button id="new">How hard Porter may be</button></main>';
+    const older = document.getElementById('old')!;
+    const newer = document.getElementById('new')!;
+    sized(older, 300);
+    sized(newer, 3000);
+    const back = vi.fn();
+    const on = vi.fn();
+    older.scrollIntoView = back;
+    newer.scrollIntoView = on;
+    const first = highlight(['button', 'Marriage Certificate']);
+    const second = highlight(['button', 'How hard Porter may be']);
+    expect(back).toHaveBeenCalledTimes(1);
+
+    // The page went to the newer one, which leaves the older one out of sight.
+    sized(older, -2000);
+    sized(newer, 300);
+    older.scrollIntoView = back;
+    newer.scrollIntoView = on;
+    vi.advanceTimersByTime(5000);
+    expect(back).toHaveBeenCalledTimes(1);
+    expect(on).toHaveBeenCalledTimes(1);
+    second();
+    first();
+  });
+
   it('moves to the open dialog when the same name is also behind it', () => {
     vi.useFakeTimers();
     document.body.innerHTML = '<main><button id="behind">Send request</button></main>';
